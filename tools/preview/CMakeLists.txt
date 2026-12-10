@@ -69,10 +69,12 @@ set(SRCS
   ${ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
   ${ROOT}/src/ReaderFontSizes.cpp
   ${ROOT}/lib/Serialization/PersistableStore.cpp
-  ${ROOT}/src/components/HomeCoverCache.cpp
   ${SDK}/font/FreeInkFont/src/FontAlloc.c
   ${ROOT}/src/components/UITheme.cpp
   ${ROOT}/src/components/CoverGridHomeUi.cpp
+  ${ROOT}/src/components/elementx/ExUi.cpp
+  ${ROOT}/src/components/elementx/ExIcons.cpp
+  ${ROOT}/src/components/elementx/ExFonts.cpp
   ${ROOT}/src/components/UiAppHost.cpp
   ${ROOT}/src/components/themes/BaseTheme.cpp
   ${ROOT}/src/components/themes/lyra/LyraTheme.cpp

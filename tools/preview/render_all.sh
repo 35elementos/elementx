@@ -19,7 +19,7 @@ python3 "$HERE/gen_fake_sd.py" "$SD"
 
 P="$BUILD/preview"
 for style in 0 1 2 3 4 5 6; do
-  "$P" desktop --clock-style "$style" --sd "$SD" "$@" -o "$OUT/desktop_clock$style.png"
+  "$P" desktop --clock-style "$style" --time 9:41 --name Wellington --sd "$SD" "$@" -o "$OUT/desktop_clock$style.png"
 done
 cp "$OUT/desktop_clock0.png" "$OUT/desktop.png"
 for screen in $("$P" 2>&1 | sed -n "s/^screens://p" || true); do

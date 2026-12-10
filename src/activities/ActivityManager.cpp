@@ -22,6 +22,7 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
+#include "home/ToolsHubActivity.h"
 #include "library/LibraryListActivity.h"
 #include "library/LibraryGridActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -308,6 +309,15 @@ void ActivityManager::goToLibraryList() {
   auto activity = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput, true);
   if (!activity) {
     LOG_ERR("ACT", "OOM: library list");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
+void ActivityManager::goToTools() {
+  auto activity = makeUniqueNoThrow<ToolsHubActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: tools hub");
     return;
   }
   replaceActivity(std::move(activity));

@@ -1,0 +1,209 @@
+#include "ExUi.h"
+
+#include <GfxRenderer.h>
+#include <HalClock.h>
+#include <HalPowerManager.h>
+#include <WiFi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "CrossPointSettings.h"
+
+namespace ex {
+namespace {
+constexpr float kW = 480.0f / 454.0f;
+constexpr float kH = 800.0f / 774.0f;
+constexpr float kS = 1.045f;
+
+Color grayOf(int g) { return g == 1 ? Color::LightGray : (g == 2 ? Color::DarkGray : Color::Black); }
+}  // namespace
+
+int X(float css) { return static_cast<int>(lroundf(css * kW)); }
+int Y(float css) { return static_cast<int>(lroundf(css * kH)); }
+int S(float css) { return static_cast<int>(lroundf(css * kS)); }
+
+int fontPx(int fontId) {
+  switch (fontId) {
+    case F_10_XB: return 10;
+    case F_11_B: return 11;
+    case F_12_MD: return 12;
+    case F_13_SB:
+    case F_13_MD: return 13;
+    case F_14_MD:
+    case F_14_SB: return 14;
+    case F_20_SB: return 20;
+    case F_24_SB: return 24;
+    case F_CLOCK_90_L: return 90;
+    case F_CARD_60_SB: return 60;
+    case F_CARDC_40_SB: return 40;
+    case F_ARC_45_L: return 45;
+    case F_MIN_148_XB: return 148;
+    case F_TYPO_82_B:
+    case F_TYPO_82_L: return 82;
+    case F_WORDS_43_L:
+    case F_WORDS_43_B: return 43;
+    case F_RETRO_67_MONO: return 67;
+    default: return 14;
+  }
+}
+
+void textBL(const GfxRenderer& r, int fontId, int x, int baseline, const char* text, Align a, bool black) {
+  if (!text || !*text) return;
+  const int w = r.getTextWidth(fontId, text);
+  if (a == Align::Center) x -= w / 2;
+  if (a == Align::Right) x -= w;
+  r.drawText(fontId, x, baseline - r.getFontAscenderSize(fontId), text, black);
+}
+
+void textCY(const GfxRenderer& r, int fontId, int x, int cy, const char* text, Align a, bool black) {
+  // Montserrat cap height is 0.70 em; centre that band on cy.
+  const int cap = static_cast<int>(fontPx(fontId) * 0.70f + 0.5f);
+  textBL(r, fontId, x, cy + cap / 2, text, a, black);
+}
+
+std::string fit(const GfxRenderer& r, int fontId, const char* text, int maxW) {
+  return r.truncatedText(fontId, text, maxW);
+}
+
+void icon(const GfxRenderer& r, Ic id, int size, int x, int y, bool ink) {
+  const IconBitmap& ib = kIcons[static_cast<int>(id)];
+  const IconSized* best = &ib.s[0];
+  for (const auto& s : ib.s)
+    if (s.size <= size) best = &s;
+  const int sz = best->size;
+  const int rowBytes = (sz + 7) / 8;
+  for (int row = 0; row < sz; row++)
+    for (int col = 0; col < sz; col++)
+      if ((best->bits[row * rowBytes + (col >> 3)] >> (7 - (col & 7))) & 1) r.drawPixel(x + col, y + row, ink);
+}
+
+void iconCenter(const GfxRenderer& r, Ic id, int size, int cx, int cy, bool ink) {
+  icon(r, id, size, cx - size / 2, cy - size / 2, ink);
+}
+
+void disc(const GfxRenderer& r, int cx, int cy, int d, bool black) {
+  r.fillRoundedRect(cx - d / 2, cy - d / 2, d, d, d / 2, black ? Color::Black : Color::White);
+}
+
+void roundBox(const GfxRenderer& r, Box b, int rad, bool fillWhite, int borderPx, int borderGray) {
+  if (borderGray > 0 && borderPx > 0) {
+    r.fillRoundedRect(b.x, b.y, b.w, b.h, rad, grayOf(borderGray));
+    r.fillRoundedRect(b.x + borderPx, b.y + borderPx, b.w - 2 * borderPx, b.h - 2 * borderPx,
+                      std::max(0, rad - borderPx), Color::White);
+  } else if (fillWhite) {
+    r.fillRoundedRect(b.x, b.y, b.w, b.h, rad, Color::White);
+  }
+}
+
+void card(const GfxRenderer& r, Box b, int rad, bool focus) {
+  r.fillRoundedRect(b.x, b.y + 2, b.w, b.h, rad, Color::LightGray);  // soft drop edge
+  roundBox(r, b, rad, true, 1, 2);
+  if (focus) {
+    r.fillRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, rad + 3, Color::Black);
+    r.fillRoundedRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, rad + 1, Color::White);
+    roundBox(r, b, rad, true, 1, 2);
+  }
+}
+
+void tile(const GfxRenderer& r, Box b, int rad, bool active, bool focus) {
+  if (active) {
+    r.fillRoundedRect(b.x, b.y, b.w, b.h, rad, Color::Black);
+  } else {
+    roundBox(r, b, rad, true, 1, 2);
+  }
+  if (focus) {
+    r.fillRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, rad + 3, Color::Black);
+    r.fillRoundedRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, rad + 1, Color::White);
+    if (active) r.fillRoundedRect(b.x, b.y, b.w, b.h, rad, Color::Black);
+    else roundBox(r, b, rad, true, 1, 2);
+  }
+}
+
+void iconCircle(const GfxRenderer& r, int cx, int cy, int d, Ic id, int iconSize, bool active, bool focus) {
+  const Box b{cx - d / 2, cy - d / 2, d, d};
+  tile(r, b, d / 2, active, focus);
+  iconCenter(r, id, iconSize, cx, cy, !active);
+}
+
+void progress(const GfxRenderer& r, Box b, int percent) {
+  percent = std::clamp(percent, 0, 100);
+  r.fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2, Color::LightGray);
+  const int fw = b.w * percent / 100;
+  if (fw > 0) r.fillRoundedRect(b.x, b.y, std::max(fw, b.h), b.h, b.h / 2, Color::Black);
+}
+
+void statusBar(const GfxRenderer& r) {
+  const int cy = 23;  // text centre (device px, measured on the prototype screenshot)
+  struct tm t{};
+  if (halClock.isAvailable() && halClock.localTime(t)) {
+    char buf[12];
+    if (!halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) buf[0] = '\0';
+    textCY(r, F_13_SB, X(18), cy, buf, Align::Left);
+  }
+  const int right = r.getScreenWidth() - X(18);
+  char pct[8];
+  const int level = std::clamp<int>(powerManager.getBatteryPercentage(), 0, 100);
+  snprintf(pct, sizeof(pct), "%d%%", level);
+  textCY(r, F_13_SB, right, cy, pct, Align::Right);
+  const int tw = r.getTextWidth(F_13_SB, pct);
+  // Battery glyph 23x12 css: outline body, proportional fill, nub.
+  const int bw = S(23), bh = S(12);
+  const int bx = right - tw - S(4) - bw, by = cy - bh / 2;
+  const int body = bw - 2;
+  r.fillRoundedRect(bx, by, body, bh, 3, Color::Black);
+  r.fillRoundedRect(bx + 1, by + 1, body - 2, bh - 2, 2, Color::White);
+  const int fillW = (body - 4) * level / 100;
+  if (fillW > 0) r.fillRoundedRect(bx + 2, by + 2, std::max(fillW, 2), bh - 4, 1, Color::Black);
+  r.fillRect(bx + body, by + bh / 2 - 2, 2, 4, true);
+  if (WiFi.status() == WL_CONNECTED) {
+    const int wsz = 16;
+    icon(r, Ic::Wifi, wsz, bx - S(8) - wsz, cy - wsz / 2, true);
+  }
+}
+
+Box dockBox() {
+  const int w = X(292), h = Y(68);
+  return Box{(480 - w) / 2, Y(690), w, h};
+}
+
+Box dockButton(int i) {
+  const Box d = dockBox();
+  const int bd = S(48);
+  const int step = X(55);
+  const int x0 = d.x + X(11);
+  return Box{x0 + i * step, d.y + (d.h - bd) / 2, bd, bd};
+}
+
+void dock(const GfxRenderer& r, int active, int focus) {
+  static constexpr Ic kIc[DOCK_COUNT] = {Ic::House, Ic::Bookmark, Ic::BookOpen, Ic::Nut, Ic::Sliders};
+  const Box d = dockBox();
+  r.fillRoundedRect(d.x, d.y + 2, d.w, d.h, d.h / 2, Color::LightGray);  // drop edge
+  roundBox(r, d, d.h / 2, true, 1, 2);
+  for (int i = 0; i < DOCK_COUNT; i++) {
+    const Box b = dockButton(i);
+    const int cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    iconCircle(r, cx, cy, b.w, kIc[i], 24, i == active, i == focus);
+    if (i == active) disc(r, cx, b.y + b.h - S(7), 4, false);
+  }
+}
+
+void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus) {
+  card(r, b, 16, focus);
+  const int d = S(38);
+  const int cx = b.x + X(14) + d / 2, cy = b.y + b.h / 2;
+  iconCircle(r, cx, cy, d, id, S(20), false);
+  const int tx = cx + d / 2 + X(12);
+  const int chev = 18;
+  const int maxW = b.x + b.w - X(14) - chev - X(8) - tx;
+  if (subtitle && *subtitle) {
+    textCY(r, F_14_SB, tx, cy - S(8), fit(r, F_14_SB, title, maxW).c_str());
+    textCY(r, F_12_MD, tx, cy + S(9), fit(r, F_12_MD, subtitle, maxW).c_str());
+  } else {
+    textCY(r, F_14_SB, tx, cy, fit(r, F_14_SB, title, maxW).c_str());
+  }
+  iconCenter(r, Ic::ChevronRight, chev, b.x + b.w - X(14) - chev / 2, cy);
+}
+
+}  // namespace ex

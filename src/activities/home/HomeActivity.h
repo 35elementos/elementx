@@ -6,6 +6,7 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "activities/ActivityResult.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -14,6 +15,8 @@ class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;
+  int gridFocus = 0;           // Desktop key focus: 0 card, 1..5 dock
+  bool gridFocusShown = false;  // focus ring appears after the first key press (always on button-only boards)
   bool recentsLoading = false;
   bool recentsLoaded = false;
   bool firstRenderDone = false;
@@ -70,6 +73,8 @@ class HomeActivity final : public Activity {
     if (idx == i) return HomeMenuItem::SETTINGS_MENU;
     return HomeMenuItem::NONE;
   }
+  void openDock(int index);
+  void openClockStyle();
   void onRecentBookSelected(const std::string& path);
   void onFileBrowserOpen();
   void onLibraryOpen();

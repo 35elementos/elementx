@@ -39,11 +39,6 @@ static void renderDesktop(GfxRenderer& renderer) {
   std::vector<RecentBook> recent;
   if (!RECENT_BOOKS.getBooks().empty()) recent.push_back(RECENT_BOOKS.getBooks().front());
   ui->begin(recent, /*hasOpds=*/true, /*hasContinueReading=*/!recent.empty());
-  ui->setSelection(0);
-  // First pass records the slot size; HomeActivity then repoints the cover paths and draws again.
-  renderer.clearScreen();
-  UITheme::getInstance().drawCoverGridHome(*ui);
-  if (ui->takeThumbHeightChanged()) ui->refreshCoverPaths();
   renderer.clearScreen();
   UITheme::getInstance().drawCoverGridHome(*ui);
 }

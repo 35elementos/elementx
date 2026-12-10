@@ -1,0 +1,67 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "ExFonts.h"
+#include "ExIcons.h"
+
+class GfxRenderer;
+
+// ElementX shared drawing helpers. All geometry is the prototype's CSS px (454x774 screen) mapped
+// onto the 480x800 panel; e-ink adaptation per docs/design/GLOBAL.md (flat white surfaces, gray
+// dither outlines, solid black for active state, no shadows/gradients).
+namespace ex {
+
+// CSS px -> device px. X/Y map positions per axis (480/454, 800/774); S maps sizes uniformly.
+int X(float css);
+int Y(float css);
+int S(float css);
+
+struct Box {
+  int x, y, w, h;
+  bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
+// Pixel height of a face (cap-height centering).
+int fontPx(int fontId);
+
+enum class Align : uint8_t { Left, Center, Right };
+// Text with the cap-height centre on cy.
+void textCY(const GfxRenderer& r, int fontId, int x, int cy, const char* text, Align a = Align::Left,
+            bool black = true);
+// Text with its baseline on `baseline`.
+void textBL(const GfxRenderer& r, int fontId, int x, int baseline, const char* text, Align a = Align::Left,
+            bool black = true);
+// Ellipsised copy of text that fits maxW.
+std::string fit(const GfxRenderer& r, int fontId, const char* text, int maxW);
+
+// Icon bitmap (nearest available size <= size) with its top-left at x,y; ink=false draws white.
+void icon(const GfxRenderer& r, Ic id, int size, int x, int y, bool ink = true);
+void iconCenter(const GfxRenderer& r, Ic id, int size, int cx, int cy, bool ink = true);
+
+// Shapes (gray dither outlines; White/Black fills).
+void disc(const GfxRenderer& r, int cx, int cy, int d, bool black);
+void roundBox(const GfxRenderer& r, Box b, int rad, bool fillWhite, int borderPx, int borderGray /*0 none,1 light,2 dark,3 black*/);
+// Flat card: white fill, dark-gray 1px border, light-gray 2px drop edge underneath. focus -> 2px black ring.
+void card(const GfxRenderer& r, Box b, int rad = 22, bool focus = false);
+// Selectable tile (tool tile, cell): active = solid black.
+void tile(const GfxRenderer& r, Box b, int rad, bool active, bool focus = false);
+// Round icon button/badge: d diameter; active = black fill with white icon.
+void iconCircle(const GfxRenderer& r, int cx, int cy, int d, Ic id, int iconSize, bool active, bool focus = false);
+// Slim pill progress bar (track light gray, fill black).
+void progress(const GfxRenderer& r, Box b, int percent);
+
+// Status bar: time left, Wi-Fi + battery glyph + % right (y 0-36).
+void statusBar(const GfxRenderer& r);
+
+// Floating dock.
+enum Dock : int { DOCK_HOME = 0, DOCK_LIBRARY, DOCK_READING, DOCK_TOOLS, DOCK_SETTINGS, DOCK_COUNT };
+Box dockBox();
+Box dockButton(int index);  // touch/visual box of one round button
+void dock(const GfxRenderer& r, int active, int focus = -1);
+
+// List row: icon circle + title + subtitle + chevron.
+void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus = false);
+
+}  // namespace ex

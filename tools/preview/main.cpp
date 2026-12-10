@@ -1,5 +1,5 @@
 // ElementX host-side screen preview.
-//   preview <screen> [--lang pt|en] [--clock-style N] [--clock-format 0|1] [--theme N]
+//   preview <screen> [--lang pt|en] [--clock-style N] [--time H:M] [--name NAME] [--clock-format 0|1] [--theme N]
 //                    [--sd DIR] [--gray] -o out.png
 // Renders the firmware's real UI drawing code into the 480x800 portrait
 // framebuffer of the X4 Pro and writes it as an 8-bit grayscale PNG.
@@ -19,11 +19,13 @@
 #include <string>
 #include <vector>
 
+#include <cstring>
 #include "CrossPointSettings.h"
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "components/elementx/ExFonts.h"
 #include "host_state.h"
 #include "png_writer.h"
 #include "screens.h"
@@ -54,6 +56,7 @@ static void setupFonts() {
   renderer.insertFont(UI_10_FONT_ID, fUi10);
   renderer.insertFont(UI_12_FONT_ID, fUi12);
   renderer.insertFont(SMALL_FONT_ID, fSmall);
+  ex::registerFonts(renderer);
 }
 
 static bool writeFile(const std::string& path, const std::string& data) {
@@ -87,6 +90,7 @@ static const char* nextArg(int& i, int argc, char** argv) { return ++i < argc ? 
 
 int main(int argc, char** argv) {
   std::string screen, out = "out.png", lang = "pt", sdDir = "./fakesd";
+  std::string userName; int hour = 6, minute = 54;
   int clockStyle = 0, clockFormat = 0, theme = CrossPointSettings::COVER_GRID;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -95,12 +99,14 @@ int main(int argc, char** argv) {
     else if (a == "--clock-style") clockStyle = atoi(nextArg(i, argc, argv));
     else if (a == "--clock-format") clockFormat = atoi(nextArg(i, argc, argv));
     else if (a == "--theme") theme = atoi(nextArg(i, argc, argv));
+    else if (a == "--time") sscanf(nextArg(i, argc, argv), "%d:%d", &hour, &minute);
+    else if (a == "--name") userName = nextArg(i, argc, argv);
     else if (a == "--sd") sdDir = nextArg(i, argc, argv);
     else if (a[0] != '-') screen = a;
     else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }
   if (screen.empty()) {
-    fprintf(stderr, "usage: preview <screen> [--lang pt|en] [--clock-style N] [--clock-format 0|1] [--theme N] [--sd DIR] -o out.png\nscreens:");
+    fprintf(stderr, "usage: preview <screen> [--lang pt|en] [--clock-style N] [--time H:M] [--name NAME] [--clock-format 0|1] [--theme N] [--sd DIR] -o out.png\nscreens:");
     for (const auto& s : previewScreens()) fprintf(stderr, " %s", s.name);
     fprintf(stderr, "\n");
     return 2;
@@ -109,7 +115,7 @@ int main(int argc, char** argv) {
   // Injected device state: Thu 10 Dec 2026, 06:54, battery 99%.
   g_host.now = {};
   g_host.now.tm_year = 2026 - 1900; g_host.now.tm_mon = 11; g_host.now.tm_mday = 10;
-  g_host.now.tm_hour = 6; g_host.now.tm_min = 54; g_host.now.tm_wday = 4; g_host.now.tm_yday = 343;
+  g_host.now.tm_hour = hour; g_host.now.tm_min = minute; g_host.now.tm_wday = 4; g_host.now.tm_yday = 343;
   g_host.battery = 99;
   g_host.sdRoot = sdDir;
   Storage.begin();
@@ -117,6 +123,7 @@ int main(int argc, char** argv) {
 
   SETTINGS.uiTheme = (uint8_t)theme;
   SETTINGS.clockStyle = (uint8_t)clockStyle;
+  strncpy(SETTINGS.userName, userName.c_str(), sizeof(SETTINGS.userName) - 1);
   SETTINGS.clockFormat = (uint8_t)clockFormat;
   SETTINGS.orientation = CrossPointSettings::PORTRAIT;
   I18N.setLanguage(lang == "en" ? Language::EN : Language::PT);

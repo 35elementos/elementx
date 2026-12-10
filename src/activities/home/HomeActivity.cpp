@@ -26,6 +26,7 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "activities/settings/ClockSettingsActivity.h"
 
 int HomeActivity::getMenuItemCount() const {
   int count = 4;  // File Browser, Library, File transfer, Settings
@@ -131,7 +132,7 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
   for (RecentBook& book : recentBooks) {
     // The cover grid shares one slot size; generating at any other height
     // would rescale the dithered thumb at draw time and alias badly.
-    const int thumbHeight = coverGridUi ? coverGridUi->thumbHeightFor() : coverHeight;
+    const int thumbHeight = coverHeight;
     if (coverGridUi) {
       loadGridCover(book, thumbHeight, showingLoading, popupRect);
       ++progress;
@@ -206,8 +207,9 @@ void HomeActivity::onEnter() {
   loadRecentBooks(coverGridUi ? 1 : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
-    resolveGridCoverPaths();
     coverGridUi->begin(recentBooks, hasLibrarySlot(), hasContinueReading);
+    recentsLoaded = true;  // the Desktop shows no cover art
+    gridFocus = hasContinueReading ? 0 : 1;
   }
 
   const auto base = static_cast<int>(recentBooks.size());
@@ -330,6 +332,55 @@ void HomeActivity::loop() {
     });
   }
 
+  if (coverGridUi) {
+    // ElementX Desktop: card + dock. Focus 0 = card, 1..5 = dock buttons (Início, Biblioteca, Leitura,
+    // Ferramentas, Ajustes). Touch taps hit the drawn boxes; keys move the focus ring.
+    const int hit = coverGridUi->selectedAction(mappedInput);
+    if (hit >= 0) {
+      if (hit == CoverGridHomeUi::HIT_CARD) {
+        hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen();
+      } else if (hit == CoverGridHomeUi::HIT_CLOCK_LONG) {
+        openClockStyle();
+      } else {
+        openDock(hit);
+      }
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading) {
+      onRecentBookSelected(recentBooks[0].path);
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      gridFocus == 0 ? (hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen())
+                     : openDock(gridFocus - 1);
+      return;
+    }
+    auto move = [this](int dir) {
+      gridFocusShown = true;
+      int f = gridFocus + dir;
+      if (gridFocus == 0 && dir != 0) f = dir > 0 ? 1 : 5;  // card -> dock
+      if (f < 1) f = 5;
+      if (f > 5) f = 1;
+      gridFocus = f;
+      requestUpdate();
+    };
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [&move] { move(+1); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [&move] { move(-1); });
+    auto toCard = [this] {
+      gridFocusShown = true;
+      gridFocus = hasContinueReading ? 0 : 1;
+      requestUpdate();
+    };
+    auto toDock = [this] {
+      gridFocusShown = true;
+      if (gridFocus == 0) gridFocus = 1;
+      requestUpdate();
+    };
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [&toCard] { toCard(); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [&toDock] { toDock(); });
+    return;
+  }
+
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up) {
     selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
@@ -347,47 +398,6 @@ void HomeActivity::loop() {
   // files missing from the SD card).
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading && !recentBooks.empty()) {
     onRecentBookSelected(recentBooks[0].path);
-    return;
-  }
-
-  if (coverGridUi) {
-    const int touched = coverGridUi->selectedAction(mappedInput);
-    if (touched >= 0 && touched < menuCount) {
-      selectorIndex = touched;
-      activateSelection();
-      return;
-    }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      activateSelection();
-      return;
-    }
-    // Side page buttons walk the covers, front Left/Right walk the tabs
-    // (selectorIndex is flat: books first, then the tab items). A press while
-    // selection sits in the other band jumps into this band first.
-    const int bookCount = static_cast<int>(recentBooks.size());
-    const auto cycleBand = [this](const int base, const int count, const int dir) {
-      if (count <= 0) return;
-      int idx = selectorIndex - base;
-      if (idx < 0 || idx >= count) {
-        idx = dir > 0 ? 0 : count - 1;
-      } else {
-        idx = (idx + count + dir) % count;
-      }
-      selectorIndex = base + idx;
-      requestUpdate();
-    };
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up},
-                                         [&cycleBand, bookCount] { cycleBand(0, bookCount, -1); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down},
-                                         [&cycleBand, bookCount] { cycleBand(0, bookCount, +1); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this, &cycleBand] {
-      const int bookCount = static_cast<int>(recentBooks.size());
-      cycleBand(bookCount, getMenuItemCount() - bookCount, -1);
-    });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this, &cycleBand] {
-      const int bookCount = static_cast<int>(recentBooks.size());
-      cycleBand(bookCount, getMenuItemCount() - bookCount, +1);
-    });
     return;
   }
 
@@ -458,7 +468,7 @@ void HomeActivity::render(RenderLock&&) {
   renderer.clearScreen();
   if (coverGridUi) {
     halClock.refresh();  // paint the live minute, not the 10 s RTC cache
-    coverGridUi->setSelection(selectorIndex);
+    coverGridUi->setFocus(gridFocus, gridFocusShown || !BoardConfig::hasTouch());
     UITheme::getInstance().drawCoverGridHome(*coverGridUi);
     {
       struct tm t{};
@@ -474,29 +484,8 @@ void HomeActivity::render(RenderLock&&) {
         mode = HalDisplay::HALF_REFRESH;
       }
     }
-    // Front Left/Right walk the tabs, so their hints read Left/Right; the
-    // side page buttons (unhinted) walk the covers.
-    const auto labels = mappedInput.mapLabels(hasContinueReading ? tr(STR_RESUME) : "", tr(STR_SELECT),
-                                              tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer(mode);
-    // Slot heights are recorded during the draw above; a change (first layout
-    // pass, orientation switch) means the paths must point at those sizes and
-    // any missing thumbs must be generated. Refreshing the paths right away
-    // lets the next pass draw already-cached thumbs before generation runs.
-    const bool coverSpecChanged = coverGridUi->takeThumbHeightChanged();
-    if (coverSpecChanged) {
-      coverGridUi->refreshCoverPaths();
-      recentsLoaded = false;
-    }
-    if (!firstRenderDone) {
-      firstRenderDone = true;
-      requestUpdate();
-    } else if (!recentsLoaded && !recentsLoading) {
-      loadRecentCovers(CoverGridHomeUi::THUMB_HEIGHT);
-      coverGridUi->refreshCoverPaths();
-      requestUpdate();
-    }
+    if (!firstRenderDone) firstRenderDone = true;
     return;
   }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
@@ -561,6 +550,26 @@ void HomeActivity::render(RenderLock&&) {
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
     loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
   }
+}
+
+void HomeActivity::openDock(int index) {
+  switch (index) {
+    case ex::DOCK_LIBRARY: onLibraryOpen(); break;
+    case ex::DOCK_READING: hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen(); break;
+    case ex::DOCK_TOOLS: activityManager.goToTools(); break;
+    case ex::DOCK_SETTINGS: onSettingsOpen(); break;
+    default: break;  // Início: already here
+  }
+}
+
+void HomeActivity::openClockStyle() {
+  // Long-press on the clock: the existing clock-style picker (same setting as Ajustes).
+  auto activity = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput);
+  if (!activity) return;
+  startActivityForResult(std::move(activity), [this](const ActivityResult&) {
+    coverGridUi->resetUi();
+    requestUpdate();
+  });
 }
 
 void HomeActivity::onRecentBookSelected(const std::string& path) { activityManager.goToReader(path); }

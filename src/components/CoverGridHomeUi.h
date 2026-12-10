@@ -1,66 +1,50 @@
 #pragma once
 
-#include <array>
 #include <string>
 #include <vector>
 
-#include "HomeCoverCache.h"
 #include "RecentBooksStore.h"
 #include "UiAppHost.h"
-#include "components/bars/tab-bar.h"
-#include "components/media/book-card.h"
-#include "components/media/cover-grid.h"
+#include "elementx/ExUi.h"
 
+// ElementX Desktop ("Início"): status bar, date, clock (7 styles), greeting, continue-reading
+// card and the floating dock. Drawn directly with the ex:: helpers; the FreeInkUI app is kept
+// only for the render/touch-snapshot protocol.
 class CoverGridHomeUi final : public UiAppHost {
  public:
-  static constexpr int THUMB_HEIGHT = 400;
-  static constexpr int GRID_COLUMNS = 3;
-  static constexpr int GRID_ROWS = 2;
-  static constexpr int MAX_BOOKS = 1 + GRID_COLUMNS * GRID_ROWS;
-  static_assert(MAX_BOOKS <= HomeCoverCache::MAX_COVERS);
+  // selectedAction() results besides dock indices 0..4 (ex::Dock).
+  static constexpr int HIT_NONE = -1;
+  static constexpr int HIT_CARD = 100;
+  static constexpr int HIT_CLOCK_LONG = 101;
+  // Focus values for key navigation: 0 = card, 1..5 = dock buttons.
+  static constexpr int FOCUS_CARD = 0;
+
   explicit CoverGridHomeUi(GfxRenderer& renderer);
   void begin(const std::vector<RecentBook>& books, bool hasOpds, bool hasContinueReading);
-  void refreshCoverPaths();
-  void setSelection(int selection) { selected = selection; }
+  void setFocus(int focus, bool visible) {
+    focusIndex = focus;
+    focusVisible = visible;
+  }
+  // Touch release / long-press on the clock zone resolved against the drawn layout.
   int selectedAction(const MappedInputManager& input);
-  // Exact generation height, shared by every slot and recorded during draw.
-  // Thumbs must be generated at the drawn size: rescaling a dithered 1-bit
-  // image aliases badly.
-  int thumbHeightFor() const;
-  bool takeThumbHeightChanged();
-  // Desktop date/clock block in the chosen clock style; also reused by the lock screen.
+
+  // Desktop date/clock/greeting block in the chosen clock style; also reused by the lock screen.
+  // y = top of the date line. Height is measured from y to the bottom of the greeting.
   static int desktopHeaderHeight(GfxRenderer& renderer);
   static void drawDesktopHeader(GfxRenderer& renderer, int y);
+  static ex::Box clockZone();
+  static ex::Box cardBox();
 
  private:
   static void screenFn(UiScreen& screen, void* user);
-  static void onAction(const freeink::ui::ActionEvent& event, void* user);
   void draw(UiScreen& screen);
-  void drawHeaderBand();
-  void drawEmpty(UiScreen& screen);
-  void drawCurrent(UiScreen& screen, freeink::ui::Rect rect, int coverRowHeight);
-  freeink::ui::Rect layoutGrid(freeink::ui::Rect rect);
-  void drawTabs(UiScreen& screen, freeink::ui::Rect rect);
-  bool paintFramedCover(freeink::ui::DrawTarget& target, freeink::ui::Rect rect, size_t index);
-  void refreshCoverPath(size_t index);
-  void noteThumbHeight(int slotHeight);
+  void drawCard();
 
-  HomeCoverCache coverCache;
   GfxRenderer& renderer;
   const std::vector<RecentBook>* books = nullptr;
-  std::array<std::string, MAX_BOOKS> coverPaths;
-  int thumbHeight = 0;
-  bool thumbHeightChanged = false;
-  int selected = 0;
-  int pending = -1;
   int progress = -1;
-  bool hasOpds = false;
-  bool hasContinueReading = false;
+  int focusIndex = 0;
+  bool focusVisible = false;
+  bool hasBook = false;
   char progressText[12]{};
-  // Component styles and interaction tables stay off the render task's stack.
-  freeink::ui::BookCardProps card;
-  freeink::ui::CoverGridProps grid;
-  freeink::ui::Rect gridBounds{};
-  freeink::ui::TabBarProps tabs;
-  std::array<freeink::ui::TabItem, 5> tabItems;
 };

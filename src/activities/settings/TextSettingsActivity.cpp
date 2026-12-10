@@ -27,7 +27,11 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_CHARACTER_SPACING, StrId::STR_EXTRA_SPACING,
-    StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
+    StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN,     StrId::STR_ORIENTATION};
+
+// ElementX: the four fixed orientations shown in the Aa Layout tab, in ORIENTATION enum order.
+constexpr StrId ORIENTATION_ROW_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
+                                         StrId::STR_LANDSCAPE_CCW};
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW};
 
@@ -448,6 +452,17 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
+    case LayoutRow::Orientation:
+      // ElementX: writes the same SETTINGS.orientation used by Settings -> Reader and the
+      // Control Center tile, so all stay in sync; the reader reflows on return (it compares
+      // appliedOrientation against SETTINGS.orientation before the next render).
+      optionPopup_.show(StrId::STR_ORIENTATION, ORIENTATION_ROW_IDS, static_cast<int>(std::size(ORIENTATION_ROW_IDS)),
+                        SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT, [](int idx) {
+                          SETTINGS.orientation = static_cast<uint8_t>(idx % CrossPointSettings::ORIENTATION_COUNT);
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      break;
 
     default:
       break;
@@ -477,6 +492,8 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
     }
     case LayoutRow::ScreenMargin:
       return std::to_string(SETTINGS.screenMargin);
+    case LayoutRow::Orientation:
+      return I18N.get(ORIENTATION_ROW_IDS[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]);
 
     default:
       return "";

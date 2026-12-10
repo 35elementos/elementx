@@ -37,6 +37,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     ParaIndentation,
     Alignment,
     ScreenMargin,
+    Orientation,  // ElementX: page rotation (4 orientations) lives in the Aa menu, not the reader toolbar.
     Count
   };
   enum class StyleRow { FocusReading, Hyphenation, EmbeddedStyle, AntiAliasing, Count };

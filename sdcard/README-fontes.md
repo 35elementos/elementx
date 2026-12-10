@@ -1,7 +1,7 @@
 # Fontes de leitura para o ElementX (cartão SD)
 
 Famílias incluídas (todas licença SIL OFL, veja `OFL.txt` em cada pasta):
-**Newsreader** (padrão), **EBGaramond**, **Bitter**, **PlayfairDisplay**, **Montserrat**.
+**Newsreader** (padrão), **Garamond**, **Bitter**, **Playfair**, **Montserrat**.
 Cada uma traz regular, negrito, itálico e negrito-itálico, nos tamanhos
 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 27 e 31 pt (cobre 70% a 220% do tamanho padrão de 14 pt).
 Cobertura: Latin básico, Latin-1, Latin Estendido-A e pontuação comum (português e línguas europeias).
@@ -22,7 +22,7 @@ Copiar pelo cartão é bem mais rápido para o pacote completo.
 ## Como escolher a fonte
 
 Com um livro aberto, toque no centro da tela, escolha **Fonte** (Aa) e toque numa fonte do
-carrossel de chips (Newsreader, EBGaramond, Bitter, PlayfairDisplay, Montserrat). O tamanho
+carrossel de chips (Newsreader, Garamond, Bitter, Playfair, Montserrat). O tamanho
 (70% a 220%) é ajustado no mesmo painel.
 
 Se a Newsreader estiver instalada, ela passa a ser a fonte de leitura na primeira inicialização

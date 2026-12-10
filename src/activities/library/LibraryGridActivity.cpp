@@ -7,9 +7,11 @@
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <JpegToBmpConverter.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PngToBmpConverter.h>
 #include <Xtc.h>
 
 #include <algorithm>
@@ -19,12 +21,94 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
+#include "activities/ActivityResult.h"
+#include "activities/home/FileBrowserActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExUi.h"
 #include "fontIds.h"
+#include "util/BookProgress.h"
+
+using ex::Box;
 
 namespace {
-constexpr int HEADER_H = 44;
-constexpr int PAD = 14;
+constexpr int CARD_W = 210, CARD_X[2] = {22, 248}, ROW_GAP = 16, PAD = 12;
+constexpr int COVER_W = CARD_W - 2 * PAD, COVER_H = 243;
+constexpr int THUMB_H = 310;  // thumbnail request height; 186 wide, cropped to the 3:4 slot (object-fit: cover)
+constexpr int CACHE_MAX = 12;
+constexpr int SCROLL_TOP = 52;  // content top when the header has scrolled away
+
+bool isPt() {
+  const auto l = I18n::getInstance().getLanguage();
+  return l == Language::PT || l == Language::P2;
+}
+
+// Latin-1 aware uppercase for UTF-8 labels.
+std::string upperUtf8(const std::string& s) {
+  std::string o;
+  for (size_t i = 0; i < s.size(); ++i) {
+    const unsigned char c = s[i];
+    if (c >= 'a' && c <= 'z') {
+      o += static_cast<char>(c - 32);
+    } else if (c == 0xC3 && i + 1 < s.size()) {
+      const unsigned char d = s[i + 1];
+      o += static_cast<char>(c);
+      o += static_cast<char>((d >= 0xA0 && d <= 0xBE && d != 0xB7) ? d - 0x20 : d);
+      ++i;
+    } else {
+      o += static_cast<char>(c);
+    }
+  }
+  return o;
+}
+
+std::string lowerAscii(const std::string& s) {
+  std::string o = s;
+  for (auto& c : o)
+    if (c >= 'A' && c <= 'Z') c += 32;
+  return o;
+}
+
+// Case-insensitive (ASCII; UTF-8 bytes compare as-is) substring test; `q` already lowercase.
+bool contains(const std::string& hay, const std::string& q) {
+  return q.empty() || lowerAscii(hay).find(q) != std::string::npos;
+}
+
+// Greedy word wrap into at most two lines (second ellipsised). Returns the line count.
+int wrapTitle(const GfxRenderer& r, const std::string& t, int w1, int w2, std::string out[2]) {
+  if (r.getTextWidth(ex::F_14_SB, t.c_str()) <= w1) {
+    out[0] = t;
+    return 1;
+  }
+  size_t cut = 0, pos = 0;
+  while ((pos = t.find(' ', pos)) != std::string::npos) {
+    if (r.getTextWidth(ex::F_14_SB, t.substr(0, pos).c_str()) > w1) break;
+    cut = pos;
+    ++pos;
+  }
+  if (cut == 0) {  // one long word: hard split by width
+    out[0] = r.truncatedText(ex::F_14_SB, t.c_str(), w1, EpdFontFamily::REGULAR);
+    return 1;
+  }
+  out[0] = t.substr(0, cut);
+  out[1] = ex::fit(r, ex::F_14_SB, t.substr(cut + 1).c_str(), w2);
+  return 2;
+}
+
+struct Lay {
+  int title0, authorCy, btnCy, barCy, capCy, h;
+};
+Lay layoutFor(int lines, bool hasCover) {
+  Lay l{};
+  l.title0 = 273 - 11 + 11;  // relative to card top
+  const int last = l.title0 + 19 * (lines - 1);
+  l.authorCy = last + 20;
+  l.btnCy = hasCover ? -1 : l.authorCy + 28;
+  l.barCy = hasCover ? l.authorCy + 22 : l.btnCy + 29;
+  l.capCy = l.barCy + 14;
+  l.h = l.capCy + 21;
+  return l;
+}
 }  // namespace
 
 void LibraryGridActivity::onEnter() {
@@ -42,7 +126,7 @@ void LibraryGridActivity::onEnter() {
   }
   total = index.isOpen() ? index.bookCount() : 0;
   lockConfirm = mappedInput.isPressed(MappedInputManager::Button::Confirm);
-  pageDirty = true;
+  dirty = true;
   requestUpdate(true);
 }
 
@@ -51,217 +135,556 @@ void LibraryGridActivity::onExit() {
   Activity::onExit();
 }
 
-void LibraryGridActivity::metricsFor(int& coverH, int& coverW) const {
-  const Rect area = UITheme::getInstance().getScreenSafeArea(const_cast<GfxRenderer&>(renderer), true);
-  const int cellW = area.width / 2;
-  const int cellH = (area.height - HEADER_H) / 2;
-  const int textH = renderer.getLineHeight(NOTOSANS_14_FONT_ID) + renderer.getLineHeight(NOTOSANS_12_FONT_ID) + 8;
-  coverH = std::max(40, cellH - textH - 2 * PAD);
-  coverW = std::min(coverH * 2 / 3, cellW - 2 * PAD);
-  coverH = std::min(coverH, coverW * 3 / 2);
+std::string LibraryGridActivity::groupName(const std::string& path, bool pt) const {
+  const size_t last = path.rfind('/');
+  if (last == std::string::npos || last == 0) return pt ? "Sem coleção" : "No collection";
+  const size_t prev = path.rfind('/', last - 1);
+  const std::string n = path.substr(prev == std::string::npos ? 0 : prev + 1,
+                                    last - (prev == std::string::npos ? 0 : prev + 1));
+  return n.empty() ? (pt ? "Sem coleção" : "No collection") : n;
 }
 
-void LibraryGridActivity::loadCover(Cell& cell, const int height, bool& popupShown) {
-  auto announce = [&]() {
-    if (popupShown) return;
-    popupShown = true;
-    GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  };
+void LibraryGridActivity::rebuild() {
+  entries.clear();
+  rows.clear();
+  anchors.clear();
+  groups.clear();
+  cache.clear();
+  anchor = 0;
+  sel = 0;
+  if (!index.isOpen()) return;
+  const bool pt = isPt();
+  const auto order = sort == S_RECENT ? library::SortOrder::RecentDesc
+                                      : (sort == S_TITLE ? library::SortOrder::TitleAsc : library::SortOrder::AuthorAsc);
+  const std::string q = lowerAscii(query);
+  const bool need = filter != F_ALL || !q.empty();
+  if (need && total > 40) GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+  library::ClixRecord rec{};
+  std::string path, title, author;
+  for (int row = 0; row < total; ++row) {
+    const uint16_t ord = index.ordinalForRow(order, static_cast<uint16_t>(row));
+    if (ord == 0xFFFF) continue;
+    uint16_t group = 0;
+    if (need || filter == F_COLLECTIONS) {
+      if (!index.readRecord(ord, rec) || !index.readPath(rec, path)) continue;
+      if (!q.empty()) {
+        if (!index.readTitle(rec, title) || title.empty()) index.readName(rec, title);
+        index.readAuthor(rec, author);
+        if (!contains(title, q) && !contains(author, q)) continue;
+      }
+      if (filter == F_READING) {
+        const int pct = loadBookProgress(path);
+        if (pct <= 0 || pct >= 100) continue;
+      }
+      if (filter == F_COLLECTIONS) {
+        const std::string g = groupName(path, pt);
+        size_t gi = 0;
+        while (gi < groups.size() && groups[gi] != g) ++gi;
+        if (gi == groups.size()) groups.push_back(g);
+        group = static_cast<uint16_t>(gi);
+      }
+    }
+    entries.push_back({ord, group});
+  }
+  if (filter == F_COLLECTIONS) {
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.group < b.group; });
+  }
+  // Rows: collections get a header row per group; cards are 2 per row.
+  size_t i = 0;
+  while (i < entries.size()) {
+    if (filter == F_COLLECTIONS && (i == 0 || entries[i].group != entries[i - 1].group)) {
+      rows.push_back({entries[i].group, 0, true});
+    }
+    uint8_t n = 1;
+    if (i + 1 < entries.size() && entries[i + 1].group == entries[i].group) n = 2;
+    rows.push_back({static_cast<uint16_t>(i), n, false});
+    i += n;
+  }
+  for (size_t r = 0; r < rows.size(); ++r) {
+    if (rows[r].header || r == 0 || !rows[r - 1].header) anchors.push_back(static_cast<uint16_t>(r));
+  }
+}
+
+void LibraryGridActivity::loadThumb(Cell& cell) {
+  cell.thumbPath.clear();
+  cell.hasCover = false;
+  std::string tmpl;
+  bool generated = false;
   if (FsHelpers::hasReflowableBookExtension(cell.path)) {
     auto epub = makeUniqueNoThrow<Epub>(cell.path, "/.crosspoint");
     if (!epub) return;
-    cell.coverBmpPath = epub->getThumbBmpPath();
-    if (Storage.exists(UITheme::getCoverThumbPath(cell.coverBmpPath, height).c_str())) return;
-    announce();
-    if (epub->generateThumbBmpFromSource(height)) return;
+    tmpl = epub->getThumbBmpPath();
+    cell.thumbPath = UITheme::getCoverThumbPath(tmpl, THUMB_H);
+    if (!Storage.exists(cell.thumbPath.c_str())) generated = epub->generateThumbBmpFromSource(THUMB_H);
+    else generated = true;
   } else if (FsHelpers::hasXtcExtension(cell.path)) {
     auto xtc = makeUniqueNoThrow<Xtc>(cell.path, "/.crosspoint");
     if (!xtc) return;
-    cell.coverBmpPath = xtc->getThumbBmpPath();
-    if (Storage.exists(UITheme::getCoverThumbPath(cell.coverBmpPath, height).c_str())) return;
-    announce();
-    if (xtc->load() && xtc->generateThumbBmp(height)) return;
+    tmpl = xtc->getThumbBmpPath();
+    cell.thumbPath = UITheme::getCoverThumbPath(tmpl, THUMB_H);
+    if (!Storage.exists(cell.thumbPath.c_str())) generated = xtc->load() && xtc->generateThumbBmp(THUMB_H);
+    else generated = true;
+  } else {
+    return;
   }
-  cell.coverBmpPath.clear();
+  if (!generated) return;
+  HalFile f;
+  if (Storage.openFileForRead("LIB", cell.thumbPath, f)) {
+    Bitmap bmp(f);
+    cell.hasCover = bmp.parseHeaders() == BmpReaderError::Ok && bmp.getWidth() > 0 && bmp.getHeight() > 0;
+    f.close();
+  }
 }
 
-void LibraryGridActivity::loadPage() {
-  int coverH, coverW;
-  metricsFor(coverH, coverW);
-  library::ClixRecord record{};
-  bool popup = false;
-  for (int i = 0; i < PER_PAGE; ++i) {
-    Cell& c = cells[i];
-    c = Cell{};
-    const int row = page * PER_PAGE + i;
-    if (row >= total || !index.isOpen()) continue;
-    const uint16_t ord = index.ordinalForRow(library::SortOrder::RecentDesc, static_cast<uint16_t>(row));
-    if (ord == 0xFFFF || !index.readRecord(ord, record) || !index.readPath(record, c.path)) continue;
-    if (!index.readTitle(record, c.title) && !index.readName(record, c.title)) c.title = c.path;
-    index.readAuthor(record, c.author);
-    c.valid = true;
-    loadCover(c, coverH, popup);
+bool LibraryGridActivity::loadCell(int entry, Cell& out) {
+  out = Cell{};
+  if (entry < 0 || entry >= static_cast<int>(entries.size())) return false;
+  library::ClixRecord rec{};
+  if (!index.readRecord(entries[entry].ordinal, rec) || !index.readPath(rec, out.path)) return false;
+  if (!index.readTitle(rec, out.title) || out.title.empty()) {
+    if (!index.readName(rec, out.title)) out.title = out.path;
   }
-  pageDirty = false;
+  index.readAuthor(rec, out.author);
+  out.entry = entry;
+  out.pct = loadBookProgress(out.path);
+  loadThumb(out);
+  return true;
 }
 
-void LibraryGridActivity::loop() {
-  if (pageDirty) {
-    RenderLock lock(*this);
-    loadPage();
+const LibraryGridActivity::Cell* LibraryGridActivity::cellFor(int entry) {
+  for (const auto& c : cache)
+    if (c.entry == entry) return &c;
+  if (static_cast<int>(cache.size()) >= CACHE_MAX) cache.erase(cache.begin());
+  Cell c;
+  if (!loadCell(entry, c)) return nullptr;
+  cache.push_back(std::move(c));
+  return &cache.back();
+}
+
+void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, int lines) {
+  ex::card(renderer, b, 22, focus);
+  const Lay l = layoutFor(lines, c.hasCover);
+  const Box cover{b.x + PAD, b.y + 11, COVER_W, COVER_H};
+  const bool current = !RECENT_BOOKS.getBooks().empty() && RECENT_BOOKS.getBooks().front().path == c.path;
+  if (current) renderer.fillRoundedRect(cover.x - 2, cover.y - 2, cover.w + 4, cover.h + 4, 16, Color::Black);
+  bool drawn = false;
+  if (c.hasCover) {
+    HalFile f;
+    if (Storage.openFileForRead("LIB", c.thumbPath, f)) {
+      Bitmap bmp(f);
+      if (bmp.parseHeaders() == BmpReaderError::Ok) {
+        drawn = GUI.drawCoverThumbFill(renderer, bmp, Rect{cover.x, cover.y, cover.w, cover.h}, 0);
+      }
+      f.close();
+    }
+    if (drawn) renderer.drawRect(cover.x, cover.y, cover.w, cover.h);
+  }
+  if (!drawn) {
+    ex::roundBox(renderer, cover, 14, true, 1, 1);
+    const int cx = cover.x + cover.w / 2, cy = cover.y + cover.h / 2;
+    ex::iconCenter(renderer, ex::Ic::BookOpen, 24, cx, cy - 8);
+    ex::textCY(renderer, ex::F_10_XB, cx, cy + 19, pt ? "SEM CAPA" : "NO COVER", ex::Align::Center);
+  }
+  // Title (current book: dot before the first line), author.
+  const int tx = b.x + PAD;
+  std::string t[2];
+  const int dotIndent = current ? 14 : 0;
+  const int n = wrapTitle(renderer, c.title, COVER_W - dotIndent, COVER_W, t);
+  ex::textCY(renderer, ex::F_14_SB, tx + dotIndent, b.y + l.title0, t[0].c_str());
+  if (current) ex::disc(renderer, tx + 4, b.y + l.title0, 8, true);
+  if (n > 1) ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.title0 + 19, t[1].c_str());
+  ex::textCY(renderer, ex::F_12_MD, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_12_MD, c.author.c_str(), COVER_W).c_str());
+  if (!c.hasCover) {
+    ex::textCY(renderer, ex::F_11_B, tx, b.y + l.btnCy, pt ? "+ Adicionar capa" : "+ Add cover");
+  }
+  const int pct = c.pct < 0 ? 0 : c.pct;
+  ex::progress(renderer, Box{tx, b.y + l.barCy - 2, COVER_W, 5}, pct);
+  char cap[24];
+  if (pct >= 100) snprintf(cap, sizeof(cap), "%s", pt ? "Conclu\xC3\xAD" "do" : "Completed");
+  else if (pct == 0) snprintf(cap, sizeof(cap), "%s", pt ? "Novo" : "New");
+  else snprintf(cap, sizeof(cap), pt ? "%d%% lido" : "%d%% read", pct);
+  ex::textCY(renderer, ex::F_11_B, tx, b.y + l.capCy, cap);
+}
+
+void LibraryGridActivity::render(RenderLock&&) {
+  const bool pt = isPt();
+  const bool page0 = anchor == 0 || anchors.empty();
+  const int startRow = anchors.empty() ? 0 : anchors[std::min<int>(anchor, anchors.size() - 1)];
+
+  // Prefetch visible cards before painting so a cover-generation popup does not land mid-frame.
+  if (!rows.empty()) {
+    int e0 = rows[startRow].header ? rows[std::min<size_t>(startRow + 1, rows.size() - 1)].first : rows[startRow].first;
+    for (int i = e0; i < e0 + 6 && i < static_cast<int>(entries.size()); ++i) cellFor(i);
+  }
+
+  renderer.clearScreen();
+  hits.clear();
+  ex::statusBar(renderer);
+  int y;
+  if (page0) {
+    ex::textCY(renderer, ex::F_24_SB, ex::X(20), 81, pt ? "Biblioteca" : tr(STR_LIBRARY));
+    ex::iconCircle(renderer, 437, 81, ex::S(40), ex::Ic::Search, 20, searchOpen, ctrlFocus == 0 && focusShown);
+    if (searchOpen) {
+      const Box in{22, 114, 436, 38};
+      ex::roundBox(renderer, in, 19, true, 1, 2);
+      const std::string shown = query.empty() ? std::string(pt ? "Buscar por t\xC3\xADtulo ou autor" : "Search by title or author") : query;
+      ex::textCY(renderer, ex::F_13_MD, in.x + 16, in.y + in.h / 2, ex::fit(renderer, ex::F_13_MD, shown.c_str(), in.w - 32).c_str());
+    }
+    const int cy = controlsCY();
+    static constexpr ex::Ic kIc[6] = {ex::Ic::Grid, ex::Ic::BookOpen, ex::Ic::Folder, ex::Ic::Clock, ex::Ic::SortAZ, ex::Ic::User};
+    for (int i = 0; i < 6; ++i) {
+      const bool filt = i < 3;
+      const int cx = filt ? 139 + (i * 71) / 2 : 270 + ((i - 3) * 71) / 2 + (i > 3 ? 1 : 0);
+      const bool active = filt ? i == filter : i - 3 == sort;
+      if (ctrlFocus == i + 1 && focusShown) {
+        renderer.fillRoundedRect(cx - 18, cy - 18, 36, 36, 18, Color::Black);
+        renderer.fillRoundedRect(cx - 16, cy - 16, 32, 32, 16, Color::White);
+      }
+      if (i == 4) ex::textCY(renderer, ex::F_11_B, cx, cy, "AZ", ex::Align::Center);  // prototype: letters only
+      else ex::iconCenter(renderer, kIc[i], 18, cx, cy);
+      if (active) ex::disc(renderer, cx, cy + 15, 4, true);
+    }
+    renderer.fillRect(240, cy - 13, 1, 26, true);
+    y = 157 + searchShift();
+  } else {
+    y = SCROLL_TOP;
+  }
+
+  if (rows.empty()) {
+    const char* msg = (filter == F_READING && query.empty())
+                          ? (pt ? "Nenhum livro em andamento. Toque em um livro em \xE2\x80\x9C" "Todos\xE2\x80\x9D para come\xC3\xA7" "ar."
+                                : "No books in progress. Tap a book in \xE2\x80\x9C" "All\xE2\x80\x9D to start.")
+                          : (pt ? "Nenhum livro encontrado." : "No books found.");
+    // wrap to the content width
+    std::string rest = msg;
+    int cy = y + 32;
+    while (!rest.empty()) {
+      std::string line = rest;
+      while (renderer.getTextWidth(ex::F_13_MD, line.c_str()) > 436 && line.find(' ') != std::string::npos) {
+        line = line.substr(0, line.rfind(' '));
+      }
+      ex::textCY(renderer, ex::F_13_MD, 23, cy, line.c_str());
+      cy += 15;
+      rest = rest.size() > line.size() ? rest.substr(line.size() + 1) : "";
+    }
+    y = cy + 40;
+  } else {
+    bool firstRow = true;
+    size_t r = startRow;
+    for (; r < rows.size() && y < renderer.getScreenHeight(); ++r) {
+      const Row& row = rows[r];
+      if (row.header) {
+        if (firstRow && page0) y -= 7;
+        const std::string g = upperUtf8(groups[row.first]);
+        ex::textCY(renderer, ex::F_10_XB, 23, y + 13, ex::fit(renderer, ex::F_10_XB, g.c_str(), 430).c_str());
+        y += 27;
+        firstRow = false;
+        continue;
+      }
+      firstRow = false;
+      const Cell* cs[2] = {nullptr, nullptr};
+      std::string tt[2][2];
+      int lines[2] = {1, 1};
+      int h = 0;
+      for (int k = 0; k < row.count; ++k) {
+        cs[k] = cellFor(row.first + k);
+        if (!cs[k]) continue;
+        const bool cur = !RECENT_BOOKS.getBooks().empty() && RECENT_BOOKS.getBooks().front().path == cs[k]->path;
+        lines[k] = wrapTitle(renderer, cs[k]->title, COVER_W - (cur ? 14 : 0), COVER_W, tt[k]);
+        h = std::max(h, layoutFor(lines[k], cs[k]->hasCover).h);
+      }
+      for (int k = 0; k < row.count; ++k) {
+        if (!cs[k]) continue;
+        const Box b{CARD_X[k], y, CARD_W, h};
+        drawCard(*cs[k], b, pt, focusShown && ctrlFocus < 0 && sel == row.first + k, lines[k]);
+        const Lay l = layoutFor(lines[k], cs[k]->hasCover);
+        hits.push_back({b, Box{b.x + PAD, b.y + 11, COVER_W, COVER_H},
+                        cs[k]->hasCover ? Box{0, 0, 0, 0} : Box{b.x + PAD, b.y + l.btnCy - 14, 130, 28}, row.first + k});
+      }
+      y += h + ROW_GAP;
+    }
+    if (r >= rows.size()) y += 0;  // y already includes the trailing gap
+  }
+  // Footer note (shown once the last row is on screen, and on empty states).
+  if (rows.empty() || (!rows.empty() && hits.size() && hits.back().entry == static_cast<int>(entries.size()) - 1) ||
+      (!rows.empty() && !hits.empty() && hits.back().entry + 1 >= static_cast<int>(entries.size()))) {
+    char note[160];
+    if (pt) {
+      snprintf(note, sizeof(note), "%d %s \xC2\xB7 toque na capa para abrir \xC2\xB7 segure a capa para adicionar ou trocar a capa", total,
+               total == 1 ? "livro" : "livros");
+    } else {
+      snprintf(note, sizeof(note), "%d %s \xC2\xB7 tap a cover to open \xC2\xB7 hold a cover to add or change it", total,
+               total == 1 ? "book" : "books");
+    }
+    std::string rest = note;
+    int cy = rows.empty() ? y - 40 + 55 : y + 8;
+    while (!rest.empty()) {
+      std::string line = rest;
+      while (renderer.getTextWidth(ex::F_12_MD, line.c_str()) > 420 && line.find(' ') != std::string::npos) {
+        line = line.substr(0, line.rfind(' '));
+      }
+      ex::textCY(renderer, ex::F_12_MD, 240, cy, line.c_str(), ex::Align::Center);
+      cy += 15;
+      rest = rest.size() > line.size() ? rest.substr(line.size() + 1) : "";
+    }
+  }
+  ex::dock(renderer, ex::DOCK_LIBRARY, -1);
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
+void LibraryGridActivity::scrollTo(int a) {
+  anchor = std::clamp(a, 0, std::max(0, static_cast<int>(anchors.size()) - 1));
+  requestUpdate();
+}
+
+int LibraryGridActivity::anchorOfRow(int row) const {
+  int a = 0;
+  for (size_t i = 0; i < anchors.size(); ++i)
+    if (anchors[i] <= row) a = static_cast<int>(i);
+  return a;
+}
+
+void LibraryGridActivity::setFilter(int f) {
+  filter = f;
+  dirty = true;
+  requestUpdate();
+}
+void LibraryGridActivity::setSort(int s) {
+  sort = s;
+  dirty = true;
+  requestUpdate();
+}
+
+void LibraryGridActivity::openSearch() {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_LIBRARY_SEARCH), query, 48,
+                                                           InputType::Text);
+  if (!keyboard) return;
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    query = std::get<KeyboardResult>(result.data).text;
+    dirty = true;
     requestUpdate();
+  });
+}
+
+void LibraryGridActivity::openManage() {
+  index.close();
+  activityManager.goToLibraryList();
+}
+
+void LibraryGridActivity::openCoverPicker(const Cell& c) {
+  const std::string path = c.path, thumb = c.thumbPath, title = c.title;
+  if (thumb.empty()) return;  // formats without a cover cache (e.g. txt)
+  startActivityForResult(
+      std::make_unique<FileBrowserActivity>(renderer, mappedInput, "/", FileBrowserActivity::Mode::PickImage),
+      [this, thumb, title](const ActivityResult& result) {
+        if (result.isCancelled) return;
+        const auto* p = std::get_if<FilePathResult>(&result.data);
+        if (!p) return;
+        const size_t slash = thumb.rfind('/');
+        if (slash != std::string::npos) Storage.ensureDirectoryExists(thumb.substr(0, slash).c_str());
+        HalFile in, out;
+        bool ok = false;
+        if (Storage.openFileForRead("LIB", p->path, in) && Storage.openFileForWrite("LIB", thumb, out)) {
+          ok = FsHelpers::hasPngExtension(p->path)
+                   ? PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(in, out, COVER_W, THUMB_H)
+                   : JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(in, out, COVER_W, THUMB_H);
+        }
+        in.close();
+        out.close();
+        if (!ok) Storage.remove(thumb.c_str());
+        cache.clear();
+        const std::string msg = ok ? (isPt() ? "Capa adicionada a \xE2\x80\x9C" : "Cover added to \xE2\x80\x9C") + title + "\xE2\x80\x9D"
+                                   : std::string(isPt() ? "N\xC3\xA3o foi poss\xC3\xADvel usar a imagem" : "Could not use that image");
+        GUI.drawPopup(renderer, msg.c_str());
+        requestUpdate();
+      });
+}
+
+void LibraryGridActivity::activateCtrl(int id) {
+  if (id == 0) {
+    searchOpen = !searchOpen;
+    if (searchOpen) openSearch();
+    requestUpdate();
+  } else if (id <= 3) {
+    setFilter(id - 1);
+  } else {
+    setSort(id - 4);
+  }
+}
+
+int LibraryGridActivity::ctrlAt(int x, int y) const {
+  if ((x - 437) * (x - 437) + (y - 81) * (y - 81) <= 26 * 26) return 0;
+  const int cy = controlsCY();
+  if (std::abs(y - cy) > 20) return -1;
+  for (int i = 0; i < 6; ++i) {
+    const int cx = i < 3 ? 139 + (i * 71) / 2 : 270 + ((i - 3) * 71) / 2 + (i > 3 ? 1 : 0);
+    if (std::abs(x - cx) <= 18) return i + 1;
+  }
+  return -1;
+}
+
+void LibraryGridActivity::dockAction(int index_) {
+  switch (index_) {
+    case ex::DOCK_HOME: this->index.close(); onGoHome(); break;
+    case ex::DOCK_READING:
+      if (!RECENT_BOOKS.getBooks().empty()) {
+        const std::string path = RECENT_BOOKS.getBooks().front().path;
+        this->index.close();
+        onSelectBook(path);
+      }
+      break;
+    case ex::DOCK_TOOLS: this->index.close(); activityManager.goToTools(); break;
+    case ex::DOCK_SETTINGS: this->index.close(); activityManager.goToSettings(); break;
+    default: break;
+  }
+}
+
+void LibraryGridActivity::handleTap(int x, int y) {
+  const Box d = ex::dockBox();
+  if (y >= d.y - 4 && y < d.y + d.h + 4) {
+    for (int i = 0; i < ex::DOCK_COUNT; i++) {
+      const Box b = ex::dockButton(i);
+      if (x >= b.x - ex::X(3) && x < b.x + ex::X(55) - ex::X(3)) {
+        dockAction(i);
+        return;
+      }
+    }
     return;
   }
-  using B = MappedInputManager::Button;
-  if (mappedInput.wasReleased(B::Back)) {
-    onGoHome();
-    return;
+  const bool page0 = anchor == 0 || anchors.empty();
+  if (page0) {
+    const int c = ctrlAt(x, y);
+    if (c >= 0) {
+      activateCtrl(c);
+      return;
+    }
+    if (searchOpen && Box{22, 114, 436, 38}.contains(x, y)) {
+      openSearch();
+      return;
+    }
   }
-  if (mappedInput.wasReleased(B::Confirm)) {
-    if (lockConfirm) {
-      lockConfirm = false;
-    } else if (cells[sel].valid) {
-      const std::string path = cells[sel].path;
+  for (const auto& h : hits) {
+    if (!h.card.contains(x, y)) continue;
+    if (h.btn.w > 0 && h.btn.contains(x, y)) {
+      if (const Cell* c = cellFor(h.entry)) openCoverPicker(*c);
+      return;
+    }
+    if (const Cell* c = cellFor(h.entry)) {
+      const std::string path = c->path;
       index.close();
       onSelectBook(path);
     }
     return;
   }
-  const int pages = pageCount();
-  if (mappedInput.wasLongPressed(B::Confirm, 700)) {
-    index.close();
-    activityManager.goToLibraryList();
-    return;
-  }
-  auto gotoPage = [&](int p, int s) {
-    page = (p + pages) % pages;
-    sel = s;
-    pageDirty = true;
-  };
-  int tx = 0, ty = 0;
-  if (mappedInput.wasScreenTapped(tx, ty)) {
-    const Rect area = UITheme::getInstance().getScreenSafeArea(renderer, true);
-    if (ty < area.y + HEADER_H) {
-      const int rel = (tx - area.x) * 100 / std::max(1, area.width);
-      if (rel < 20) {
-        gotoPage(page - 1, 0);
-      } else if (rel >= 50 && rel < 70) {
-        gotoPage(page + 1, 0);
-      } else if (rel >= 70) {
-        index.close();
-        activityManager.goToLibraryList();
-      }
-    } else {
-      const int cellW = area.width / 2;
-      const int cellH = (area.height - HEADER_H) / 2;
-      const int col = (tx - area.x) / std::max(1, cellW);
-      const int row = (ty - area.y - HEADER_H) / std::max(1, cellH);
-      const int i = row * 2 + col;
-      if (col >= 0 && col < 2 && row >= 0 && row < 2 && cells[i].valid) {
-        const std::string path = cells[i].path;
-        index.close();
-        onSelectBook(path);
-      }
-    }
-    return;
-  }
-  if (mappedInput.wasReleased(B::Right)) {
-    gotoPage(page + 1, 0);
-  } else if (mappedInput.wasReleased(B::Left)) {
-    gotoPage(page - 1, 0);
-  } else if (mappedInput.wasReleased(B::Down)) {
-    if (sel + 1 < PER_PAGE && cells[sel + 1].valid) {
-      ++sel;
-      requestUpdate();
-    } else {
-      gotoPage(page + 1, 0);
-    }
-  } else if (mappedInput.wasReleased(B::Up)) {
-    if (sel > 0) {
-      --sel;
-      requestUpdate();
-    } else {
-      gotoPage(page - 1, PER_PAGE - 1);
-    }
-  }
 }
 
-void LibraryGridActivity::render(RenderLock&&) {
-  renderer.clearScreen();
-  const Rect area = UITheme::getInstance().getScreenSafeArea(renderer, true);
-  const int cellW = area.width / 2;
-  const int cellH = (area.height - HEADER_H) / 2;
-  int coverH, coverW;
-  metricsFor(coverH, coverW);
+void LibraryGridActivity::handleLong(int x, int y) {
+  for (const auto& h : hits) {
+    if (!h.card.contains(x, y)) continue;
+    if (h.cover.contains(x, y)) {
+      if (const Cell* c = cellFor(h.entry)) openCoverPicker(*c);
+    } else {
+      openManage();  // hold on card text -> Gerenciar
+    }
+    return;
+  }
+  if (y < 110 && x < 380 && (anchor == 0 || anchors.empty())) openManage();  // hold the title -> Gerenciar
+}
 
-  // Header: [<] Library X/Y [>] [Manage]; each zone is also a touch target.
-  const auto lang = I18n::getInstance().getLanguage();
-  const bool pt = lang == Language::PT || lang == Language::P2;
-  char pg[32];
-  snprintf(pg, sizeof(pg), "%s  %d/%d", pt ? "Biblioteca" : tr(STR_LIBRARY), page + 1, pageCount());
-  const int hy = area.y + 8;
-  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 20 / 100 + 4, hy, pg, true, EpdFontFamily::BOLD);
-  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 8 / 100, hy, "<", true, EpdFontFamily::BOLD);
-  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 60 / 100, hy, ">", true, EpdFontFamily::BOLD);
-  const char* manage = pt ? "Gerenciar" : "Manage";
-  const int mw = renderer.getTextWidth(NOTOSANS_12_FONT_ID, manage);
-  const int mx = area.x + area.width * 70 / 100 + (area.width * 30 / 100 - mw) / 2;
-  renderer.drawRect(mx - 8, hy - 4, mw + 16, 32);
-  renderer.drawText(NOTOSANS_12_FONT_ID, mx, hy + 2, manage);
-  renderer.fillRect(area.x + PAD, area.y + HEADER_H - 6, area.width - 2 * PAD, 1);
-
-  for (int i = 0; i < PER_PAGE; ++i) {
-    const Cell& c = cells[i];
-    if (!c.valid) continue;
-    const int cx = area.x + (i % 2) * cellW;
-    const int cy = area.y + HEADER_H + (i / 2) * cellH;
-    const int cvx = cx + (cellW - coverW) / 2;
-    const int cvy = cy + PAD;
-    const Rect slot{cvx, cvy, coverW, coverH};
-    bool drawn = false;
-    if (!c.coverBmpPath.empty()) {
-      HalFile f;
-      if (Storage.openFileForRead("LIB", UITheme::getCoverThumbPath(c.coverBmpPath, coverH), f)) {
-        Bitmap bmp(f);
-        if (bmp.parseHeaders() == BmpReaderError::Ok && bmp.getWidth() > 0 && bmp.getHeight() > 0) {
-          drawn = GUI.drawCoverThumbFill(renderer, bmp, slot, 0);
-        }
-        f.close();
+void LibraryGridActivity::loop() {
+  if (dirty) {
+    RenderLock lock(*this);
+    rebuild();
+    dirty = false;
+    requestUpdate();
+    return;
+  }
+  using B = MappedInputManager::Button;
+  if (mappedInput.wasReleased(B::Back)) {
+    index.close();
+    onGoHome();
+    return;
+  }
+  if (mappedInput.wasLongPressed(B::Confirm, 700)) {
+    lockConfirm = true;
+    openManage();
+    return;
+  }
+  if (mappedInput.wasReleased(B::Confirm)) {
+    if (lockConfirm) {
+      lockConfirm = false;
+    } else if (ctrlFocus >= 0) {
+      activateCtrl(ctrlFocus);
+    } else if (const Cell* c = cellFor(sel)) {
+      const std::string path = c->path;
+      index.close();
+      onSelectBook(path);
+    }
+    return;
+  }
+  int tx = 0, ty = 0;
+  if (mappedInput.wasScreenLongPress(tx, ty)) {
+    handleLong(tx, ty);
+    return;
+  }
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    handleTap(tx, ty);
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Up) {
+    scrollTo(anchor + 1);
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Down) {
+    scrollTo(anchor - 1);
+    return;
+  }
+  // Keys. Controls strip (focus 0..6) above the cards; Left/Right/Up/Down move a card selection.
+  const int n = static_cast<int>(entries.size());
+  auto moveSel = [&](int to) {
+    focusShown = true;
+    sel = std::clamp(to, 0, std::max(0, n - 1));
+    for (size_t r = 0; r < rows.size(); ++r) {
+      if (!rows[r].header && sel >= rows[r].first && sel < rows[r].first + rows[r].count) {
+        anchor = anchorOfRow(static_cast<int>(r));
+        break;
       }
     }
-    if (!drawn) {
-      // Framed title block fallback.
-      GUI.drawCoverPlaceholder(renderer, slot);
-      const std::string t = renderer.truncatedText(NOTOSANS_12_FONT_ID, c.title.c_str(), coverW - 12);
-      renderer.drawText(NOTOSANS_12_FONT_ID, cvx + 6, cvy + coverH / 2 - 8, t.c_str());
+    requestUpdate();
+  };
+  const bool right = mappedInput.wasReleased(B::Right), left = mappedInput.wasReleased(B::Left);
+  const bool down = mappedInput.wasReleased(B::Down), up = mappedInput.wasReleased(B::Up);
+  if (!(right || left || down || up)) return;
+  if (ctrlFocus >= 0) {
+    focusShown = true;
+    if (right) ctrlFocus = (ctrlFocus + 1) % 7;
+    if (left) ctrlFocus = (ctrlFocus + 6) % 7;
+    if (down) {
+      ctrlFocus = -1;
+      if (n > 0) moveSel(0);
     }
-    renderer.drawRect(cvx, cvy, coverW, coverH);
-    if (i == sel) renderer.drawRect(cvx - 5, cvy - 5, coverW + 10, coverH + 10, 3, true);
-
-    int ty = cvy + coverH + 10;
-    const int maxW = cellW - 2 * PAD;
-    const std::string title = renderer.truncatedText(NOTOSANS_14_FONT_ID, c.title.c_str(), maxW);
-    renderer.drawText(NOTOSANS_14_FONT_ID, cx + (cellW - renderer.getTextWidth(NOTOSANS_14_FONT_ID, title.c_str())) / 2,
-                      ty, title.c_str());
-    ty += renderer.getLineHeight(NOTOSANS_14_FONT_ID);
-    if (!c.author.empty()) {
-      const std::string au = renderer.truncatedText(NOTOSANS_12_FONT_ID, c.author.c_str(), maxW);
-      renderer.drawText(NOTOSANS_12_FONT_ID, cx + (cellW - renderer.getTextWidth(NOTOSANS_12_FONT_ID, au.c_str())) / 2,
-                        ty, au.c_str());
+    requestUpdate();
+    return;
+  }
+  if (n == 0) {
+    ctrlFocus = 1 + filter;
+    focusShown = true;
+    requestUpdate();
+    return;
+  }
+  if (right) moveSel(sel + 1);
+  else if (left) moveSel(sel - 1);
+  else if (down) moveSel(sel + 2);
+  else if (up) {
+    if (sel < 2 || (filter == F_COLLECTIONS && anchor == 0 && sel < 2)) {
+      anchor = 0;
+      ctrlFocus = 1 + filter;
+      focusShown = true;
+      requestUpdate();
+    } else {
+      moveSel(sel - 2);
     }
   }
-  if (total == 0) {
-    renderer.drawCenteredText(NOTOSANS_14_FONT_ID, area.y + area.height / 2, tr(STR_LIBRARY));
-  }
-
-  {
-    const char* hint = pt ? "Segure OK: gerenciar" : "Hold OK: manage";
-    const int hw = renderer.getTextWidth(SMALL_FONT_ID, hint);
-    renderer.drawText(SMALL_FONT_ID, area.x + (area.width - hw) / 2,
-                      area.y + area.height - renderer.getLineHeight(SMALL_FONT_ID), hint);
-  }
-
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_PREV_PAGE), tr(STR_NEXT_PAGE));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

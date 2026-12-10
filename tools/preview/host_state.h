@@ -16,5 +16,9 @@ struct HostState {
   bool haveGray = false;
   std::map<std::string, int> progress;
   int displayCalls = 0;
+  // Library preview state: --filter 0-2 --sort 0-2 --query TEXT --anchor N --search-open
+  int libFilter = 0, libSort = 0, libAnchor = 0;
+  bool libSearchOpen = false;
+  std::string libQuery;
 };
 extern HostState g_host;

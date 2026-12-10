@@ -26,4 +26,14 @@ for screen in $("$P" 2>&1 | sed -n "s/^screens://p" || true); do
   [ "$screen" = desktop ] && continue
   "$P" "$screen" --sd "$SD" "$@" -o "$OUT/$screen.png" || echo "WARN: $screen failed" >&2
 done
+L="$P library --time 9:41 --name Wellington --sd $SD"
+$L "$@" -o "$OUT/library.png"
+$L --filter 2 "$@" -o "$OUT/library_colecoes.png"
+$L --filter 1 "$@" -o "$OUT/library_lendo.png"
+$L --sort 1 "$@" -o "$OUT/library_titulo.png"
+$L --sort 2 "$@" -o "$OUT/library_autor.png"
+$L --search-open "$@" -o "$OUT/library_busca.png"
+$L --search-open --query machado "$@" -o "$OUT/library_busca_machado.png"
+$L --filter 1 --query zzz "$@" -o "$OUT/library_lendo_vazio.png"
+$L --anchor 2 "$@" -o "$OUT/library_p3.png"
 echo "Rendered into $OUT"

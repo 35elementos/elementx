@@ -102,6 +102,11 @@ int main(int argc, char** argv) {
     else if (a == "--time") sscanf(nextArg(i, argc, argv), "%d:%d", &hour, &minute);
     else if (a == "--name") userName = nextArg(i, argc, argv);
     else if (a == "--sd") sdDir = nextArg(i, argc, argv);
+    else if (a == "--filter") g_host.libFilter = atoi(nextArg(i, argc, argv));
+    else if (a == "--sort") g_host.libSort = atoi(nextArg(i, argc, argv));
+    else if (a == "--anchor") g_host.libAnchor = atoi(nextArg(i, argc, argv));
+    else if (a == "--query") g_host.libQuery = nextArg(i, argc, argv);
+    else if (a == "--search-open") g_host.libSearchOpen = true;
     else if (a[0] != '-') screen = a;
     else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }

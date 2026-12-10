@@ -6,6 +6,8 @@
 
 #include <I18n.h>
 
+#include <algorithm>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "MappedInputManager.h"
+#include "host_state.h"
 #include "activities/reader/ReaderToolbarUi.h"
 
 // The library activity keeps its page state private; the preview fills it
@@ -43,19 +46,75 @@ static void renderDesktop(GfxRenderer& renderer) {
   UITheme::getInstance().drawCoverGridHome(*ui);
 }
 
-// LibraryGridActivity::render() with a page of four recent books.
+// LibraryGridActivity::render() over a fake six-book library (the prototype's LIB data). The activity's
+// rebuild()/loadCell() need the on-card index, so the preview applies the same filter/sort/search/group rules
+// here and fills entries/rows/anchors/cache before calling the real render().
 static void renderLibrary(GfxRenderer& renderer) {
   MappedInputManager input(gpio, renderer);
   LibraryGridActivity act(renderer, input);
-  const auto& recent = RECENT_BOOKS.getBooks();
-  act.total = (int)recent.size();
-  for (int i = 0; i < LibraryGridActivity::PER_PAGE && i < (int)recent.size(); ++i) {
-    auto& c = act.cells[i];
-    c.path = recent[i].path; c.title = recent[i].title; c.author = recent[i].author;
-    c.coverBmpPath = recent[i].coverBmpPath; c.valid = true;
+  struct Bk { const char* title; const char* author; int pct; const char* col; };
+  static const Bk lib[] = {
+      {"Dom Casmurro", "Machado de Assis", 64, "Machado de Assis"},
+      {"Mem\xC3\xB3rias P\xC3\xB3stumas de Br\xC3\xA1s Cubas", "Machado de Assis", 100, "Machado de Assis"},
+      {"O Corti\xC3\xA7o", "Alu\xC3\xADsio Azevedo", 0, "Cl\xC3\xA1ssicos brasileiros"},
+      {"Iracema", "Jos\xC3\xA9 de Alencar", 23, "Cl\xC3\xA1ssicos brasileiros"},
+      {"O Alienista", "Machado de Assis", 0, "Machado de Assis"},
+      {"A Moreninha", "Joaquim Manuel de Macedo", 0, "Cl\xC3\xA1ssicos brasileiros"},
+  };
+  const int N = sizeof(lib) / sizeof(lib[0]);
+  std::vector<int> order;
+  for (int i = 0; i < N; ++i) order.push_back(i);
+  if (g_host.libSort == 1) std::stable_sort(order.begin(), order.end(), [](int a, int b) { return strcmp(lib[a].title, lib[b].title) < 0; });
+  if (g_host.libSort == 2) std::stable_sort(order.begin(), order.end(), [](int a, int b) { int c = strcmp(lib[a].author, lib[b].author); return c ? c < 0 : strcmp(lib[a].title, lib[b].title) < 0; });
+  std::string q = g_host.libQuery;
+  for (auto& c : q) c = tolower(c);
+  std::vector<int> sel;
+  for (int i : order) {
+    std::string hay = std::string(lib[i].title) + " " + lib[i].author;
+    for (auto& c : hay) c = tolower(c);
+    if (!q.empty() && hay.find(q) == std::string::npos) continue;
+    if (g_host.libFilter == 1 && !(lib[i].pct > 0 && lib[i].pct < 100)) continue;
+    sel.push_back(i);
   }
-  act.page = 0;
-  act.sel = 0;
+  std::vector<std::string> names;
+  std::vector<int> grp;
+  if (g_host.libFilter == 2) {
+    for (int i : sel) {
+      size_t g = 0;
+      while (g < names.size() && names[g] != lib[i].col) ++g;
+      if (g == names.size()) names.push_back(lib[i].col);
+    }
+    std::stable_sort(sel.begin(), sel.end(), [&](int a, int b) {
+      auto gi = [&](int x) { size_t g = 0; while (names[g] != lib[x].col) ++g; return g; };
+      return gi(a) < gi(b);
+    });
+  }
+  for (size_t k = 0; k < sel.size(); ++k) {
+    uint16_t g = 0;
+    if (g_host.libFilter == 2) { while (names[g] != lib[sel[k]].col) ++g; }
+    act.entries.push_back({(uint16_t)sel[k], g});
+    auto& c = act.cache.emplace_back();
+    c.entry = (int)k;
+    c.title = lib[sel[k]].title; c.author = lib[sel[k]].author; c.pct = lib[sel[k]].pct;
+    c.path = sel[k] == 0 ? "/Books/dom-casmurro.epub" : std::string("/Books/") + std::to_string(sel[k]) + ".epub";
+    // One book carries a cover (Iracema) to show both card variants.
+    if (sel[k] == 3) { c.thumbPath = "/covers/o_cortico.bmp"; c.hasCover = false; }
+  }
+  act.groups = names;
+  size_t i = 0;
+  while (i < act.entries.size()) {
+    if (g_host.libFilter == 2 && (i == 0 || act.entries[i].group != act.entries[i - 1].group))
+      act.rows.push_back({act.entries[i].group, 0, true});
+    uint8_t n = (i + 1 < act.entries.size() && act.entries[i + 1].group == act.entries[i].group) ? 2 : 1;
+    act.rows.push_back({(uint16_t)i, n, false});
+    i += n;
+  }
+  for (size_t r = 0; r < act.rows.size(); ++r)
+    if (act.rows[r].header || r == 0 || !act.rows[r - 1].header) act.anchors.push_back((uint16_t)r);
+  act.total = N;
+  act.filter = g_host.libFilter; act.sort = g_host.libSort;
+  act.searchOpen = g_host.libSearchOpen; act.query = g_host.libQuery;
+  act.anchor = g_host.libAnchor;
   act.render(RenderLock(RenderLock::Mode::Try));
 }
 

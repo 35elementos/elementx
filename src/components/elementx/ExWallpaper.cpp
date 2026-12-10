@@ -6,7 +6,9 @@
 #include <HalStorage.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <vector>
 #include <cstring>
 #include <functional>
 
@@ -23,7 +25,7 @@
 namespace wallpaper {
 namespace {
 
-constexpr int kThumbW = 196, kThumbH = 118;
+constexpr int kThumbW = 232, kThumbH = 232;
 constexpr char kListFile[] = "/.crosspoint/wallpapers.txt";
 constexpr int kMaxSelection = 60;
 const char* const kNames[kBuiltinCount] = {"Samambaia", "Renda portuguesa", "Fronde", "Cascata"};
@@ -111,7 +113,7 @@ std::string derived(const std::string& path, bool thumb) {
 #ifdef ELEMENTX_HOST_PREVIEW
   return "";
 #else
-  const std::string dst = cachePathFor(thumb ? "wpt_" : "wps_", path);
+  const std::string dst = cachePathFor(thumb ? "wpt2_" : "wps_", path);
   if (Storage.exists(dst.c_str())) return dst;
   if (!Storage.exists(path.c_str())) return "";
   Storage.ensureDirectoryExists("/.crosspoint");
@@ -120,8 +122,8 @@ std::string derived(const std::string& path, bool thumb) {
   if (thumb) {
     HalFile in, out;
     if (Storage.openFileForRead("WLP", path, in) && Storage.openFileForWrite("WLP", tmp, out)) {
-      ok = FsHelpers::hasPngExtension(path) ? PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(in, out, kThumbW, kThumbH)
-                                            : JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(in, out, kThumbW, kThumbH);
+      ok = FsHelpers::hasPngExtension(path) ? PngToBmpConverter::pngFileToBmpStreamWithSize(in, out, kThumbW, kThumbH)
+                                            : JpegToBmpConverter::jpegFileToBmpStreamWithSize(in, out, kThumbW, kThumbH);
     }
     in.close();
     out.close();
@@ -149,6 +151,65 @@ void drawBmpFit(const GfxRenderer& r, const std::string& bmpPath, int x, int y, 
     const int dw = static_cast<int>(bmp.getWidth() * s), dh = static_cast<int>(bmp.getHeight() * s);
     r.drawBitmap(bmp, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   }
+  f.close();
+}
+
+// Fills the box with the bitmap (same aspect scales exactly; others centre-cropped), area-averaged and ordered-dithered
+// from the source grays so thin detail stays visible on the 1-bit UI.
+void drawFillDithered(const GfxRenderer& r, const std::string& bmpPath, int x, int y, int cw, int ch) {
+  static const uint8_t kBayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+  if (bmpPath.empty()) return;
+  HalFile f;
+  if (!Storage.openFileForRead("WLP", bmpPath, f)) return;
+  Bitmap bmp(f);
+  if (bmp.parseHeaders() != BmpReaderError::Ok || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) {
+    f.close();
+    return;
+  }
+  const int W = bmp.getWidth(), H = bmp.getHeight();
+  const float s = std::max(static_cast<float>(cw) / W, static_cast<float>(ch) / H);
+  const float ox = (W - cw / s) / 2, oy = (H - ch / s) / 2;
+  std::vector<uint8_t> row((W + 3) / 4 + bmp.getRowBytes() + 4);
+  std::vector<uint32_t> acc(cw);
+  std::vector<uint16_t> cnt(cw);
+  int cur = -1;
+  auto put = [&](int dx, int dy, int v) {
+    if (v < kBayer[(dy & 3) * 4 + (dx & 3)] * 16 + 8) r.drawPixel(x + dx, y + dy);
+  };
+  auto flush = [&] {
+    if (cur < 0) return;
+    for (int dx = 0; dx < cw; ++dx) {
+      if (cnt[dx]) put(dx, cur, static_cast<int>(acc[dx] / cnt[dx]));
+      acc[dx] = 0;
+      cnt[dx] = 0;
+    }
+  };
+  auto lum = [&](int sx) { return static_cast<int>((row[sx >> 2] >> (6 - ((sx & 3) * 2))) & 3) * 85; };
+  for (int i = 0; i < H; ++i) {
+    if (bmp.readNextRow(row.data(), row.data() + (W + 3) / 4) != BmpReaderError::Ok) break;
+    const int sy = bmp.isTopDown() ? i : H - 1 - i;
+    const int d0 = static_cast<int>(std::floor((sy - oy) * s));
+    const int d1 = static_cast<int>(std::floor((sy + 1 - oy) * s));
+    if (d1 <= 0 && d0 < 0) continue;
+    if (d0 >= ch) continue;
+    if (s <= 1.0f) {
+      const int d = std::clamp(d0, 0, ch - 1);
+      if (d != cur) {
+        flush();
+        cur = d;
+      }
+      const int a = std::max(0, static_cast<int>(std::ceil(ox))), b = std::min(W, static_cast<int>(std::floor(ox + cw / s)));
+      for (int sx = a; sx < b; ++sx) {
+        const int dx = std::clamp(static_cast<int>(std::floor((sx - ox) * s)), 0, cw - 1);
+        acc[dx] += lum(sx);
+        ++cnt[dx];
+      }
+    } else {
+      for (int d = std::max(d0, 0); d <= std::min(std::max(d1 - 1, d0), ch - 1); ++d)
+        for (int dx = 0; dx < cw; ++dx) put(dx, d, lum(std::clamp(static_cast<int>(ox + (dx + 0.5f) / s), 0, W - 1)));
+    }
+  }
+  flush();
   f.close();
 }
 
@@ -229,11 +290,11 @@ void removeFromSelection(const std::string& path) {
 int activeCount() { return useCustom() ? static_cast<int>(selection().size()) : kBuiltinCount; }
 
 void drawThumb(const GfxRenderer& r, const std::string& path, int x, int y, int w, int h) {
-  drawBmpFit(r, derived(path, true), x, y, w, h, false);
+  drawFillDithered(r, derived(path, true), x, y, w, h);
 }
 
 void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int h) {
-  drawBmpFit(r, builtinBmp(index), x, y, w, h, false);
+  drawFillDithered(r, builtinBmp(index), x, y, w, h);
 }
 
 std::string pickForSleep() {

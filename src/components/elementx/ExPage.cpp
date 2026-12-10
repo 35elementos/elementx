@@ -156,6 +156,18 @@ void Page::layout(const GfxRenderer& g) {
         size_t i = 0;
         L.rowY.assign(b.tiles.size(), 0);
         L.rowH.assign(b.tiles.size(), 0);
+        if (!b.tiles.empty() && b.tiles[0].photo) {
+          // Album grid: 3 portrait cells per row (3:5 picture, label underneath).
+          const int cw = (kW - 20) / 3, ph = (cw - 16) * 5 / 3, h = 8 + ph + 8 + 18 + 4;
+          for (size_t k = 0; k < b.tiles.size(); ++k) {
+            const int c = static_cast<int>(k % 3), rr = static_cast<int>(k / 3);
+            L.rowY[k] = rr * (h + 10);
+            L.rowH[k] = h;
+            targets_.push_back({Target::TileT, static_cast<int>(bi), static_cast<int>(k), Box{kX + c * (cw + 10), y + rr * (h + 10), cw, h}});
+          }
+          L.h = static_cast<int>((b.tiles.size() + 2) / 3) * (h + 10) - 10;
+          break;
+        }
         auto tileH = [&](const Tile& t) {
           if (t.photo) return 154;
           const int tl = static_cast<int>(wrapLines(g, F_14_SB, t.title, colW - 36).size());
@@ -535,14 +547,14 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const Box tb{bx.x, ty, bx.w, th};
           card(r, tb, 22, ti == focus && ti >= 0);
           if (t.photo) {
-            const Box ph{tb.x + 8, ty + 8, tb.w - 16, 120};
+            const Box ph{tb.x + 8, ty + 8, tb.w - 16, (tb.w - 16) * 5 / 3};
             t.photo(r, ph.x, ph.y, ph.w, ph.h);
             r.drawRect(ph.x, ph.y, ph.w, ph.h);
-            textCY(r, F_12_MD, tb.x + 14, ty + 141, fit(r, F_12_MD, t.title.c_str(), tb.w - 28).c_str());
+            textCY(r, F_12_MD, tb.x + 8, ty + 8 + ph.h + 8 + 9, fit(r, F_12_MD, t.title.c_str(), tb.w - 16).c_str());
             if (t.selected && t.selected()) {
               r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
-              disc(r, tb.x + tb.w - 24, ty + 24, 28, true);
-              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 18, tb.x + tb.w - 24, ty + 24, false);
+              disc(r, tb.x + tb.w - 22, ty + 22, 26, true);
+              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 18, tb.x + tb.w - 22, ty + 22, false);
             }
             continue;
           }

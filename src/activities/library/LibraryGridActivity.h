@@ -25,7 +25,7 @@ class LibraryGridActivity final : public Activity {
     bool valid = false;
   };
   void loadPage();
-  void loadCover(Cell& cell, int height);
+  void loadCover(Cell& cell, int height, bool& popupShown);
   void metricsFor(int& coverH, int& coverW) const;
   int pageCount() const { return total == 0 ? 1 : (total + PER_PAGE - 1) / PER_PAGE; }
 

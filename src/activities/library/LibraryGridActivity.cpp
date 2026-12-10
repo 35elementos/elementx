@@ -61,18 +61,25 @@ void LibraryGridActivity::metricsFor(int& coverH, int& coverW) const {
   coverH = std::min(coverH, coverW * 3 / 2);
 }
 
-void LibraryGridActivity::loadCover(Cell& cell, const int height) {
+void LibraryGridActivity::loadCover(Cell& cell, const int height, bool& popupShown) {
+  auto announce = [&]() {
+    if (popupShown) return;
+    popupShown = true;
+    GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+  };
   if (FsHelpers::hasReflowableBookExtension(cell.path)) {
     auto epub = makeUniqueNoThrow<Epub>(cell.path, "/.crosspoint");
     if (!epub) return;
     cell.coverBmpPath = epub->getThumbBmpPath();
     if (Storage.exists(UITheme::getCoverThumbPath(cell.coverBmpPath, height).c_str())) return;
+    announce();
     if (epub->generateThumbBmpFromSource(height)) return;
   } else if (FsHelpers::hasXtcExtension(cell.path)) {
     auto xtc = makeUniqueNoThrow<Xtc>(cell.path, "/.crosspoint");
     if (!xtc) return;
     cell.coverBmpPath = xtc->getThumbBmpPath();
     if (Storage.exists(UITheme::getCoverThumbPath(cell.coverBmpPath, height).c_str())) return;
+    announce();
     if (xtc->load() && xtc->generateThumbBmp(height)) return;
   }
   cell.coverBmpPath.clear();
@@ -93,11 +100,7 @@ void LibraryGridActivity::loadPage() {
     if (!index.readTitle(record, c.title) && !index.readName(record, c.title)) c.title = c.path;
     index.readAuthor(record, c.author);
     c.valid = true;
-    if (!popup) {
-      popup = true;
-      GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-    }
-    loadCover(c, coverH);
+    loadCover(c, coverH, popup);
   }
   pageDirty = false;
 }

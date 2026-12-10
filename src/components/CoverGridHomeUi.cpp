@@ -60,7 +60,7 @@ void CoverGridHomeUi::draw(UiScreen&) {
 
 void CoverGridHomeUi::drawCard() {
   const Box c = cardBox();
-  card(renderer, c, 22, focusVisible && focusIndex == FOCUS_CARD);
+  card(renderer, c, 22, focusVisible && focusIndex == FOCUS_CARD, true);
   const int cy = c.y + c.h / 2;
   const int tile = S(42);
   const int tcx = c.x + X(15) + tile / 2;
@@ -139,18 +139,6 @@ void drawDigits(const GfxRenderer& r, int font, const char* s, int centerX, int 
     // Digit faces use Montserrat's tabular (tnum) glyphs, as the prototype: equal advances, '1' has its foot.
     textBL(r, font, x + (adv - gw) / 2, baseline, ch, Align::Left);
     x += adv + ls;
-  }
-}
-
-// Ordered-dither (Bayer 4x4) thinning of whatever black ink lies in the box: a pixel stays black only when its
-// threshold is below ink(y) (0..1). White pixels are untouched, so it only lightens text drawn into the box.
-template <typename F>
-void thinInk(const GfxRenderer& r, int x0, int y0, int w, int h, F ink) {
-  static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-  for (int y = y0; y < y0 + h; ++y) {
-    const float k = ink(y);
-    for (int x = x0; x < x0 + w; ++x)
-      if ((B[y & 3][x & 3] + 0.5f) / 16.0f > k) r.drawPixel(x, y, false);
   }
 }
 
@@ -248,15 +236,6 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       const int cell = r.getTextWidth(F_RETRO_67_MONO, "0") + 6;  // prototype digits sit in wider cells
       const int tw = 5 * cell - 6;
       int x = b.x + (b.w - tw) / 2;
-      {  // faint "88:88" ghost (8% in the prototype -> ~12% dither), drawn under the digits
-        int gx = x;
-        for (const char* p = "88:88"; *p; ++p) {
-          char ch[2] = {*p, 0};
-          textBL(r, F_RETRO_67_MONO, gx + (cell - 6 - r.getTextWidth(F_RETRO_67_MONO, ch)) / 2, b.y + 84, ch);
-          gx += cell;
-        }
-        thinInk(r, x - 2, b.y + 84 - 60, tw + 4, 66, [](int) { return 0.07f; });
-      }
       for (const char* p = hhmm; *p; ++p) {
         char ch[2] = {*p, 0};
         textBL(r, F_RETRO_67_MONO, x + (cell - 6 - r.getTextWidth(F_RETRO_67_MONO, ch)) / 2, b.y + 84, ch);
@@ -322,14 +301,6 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       dateLine(93);
       drawDigits(r, F_MIN_148_XB, hh, cx, 227 + dy, 7);
       drawDigits(r, F_MIN_148_XB, mm, cx - 4, 359 + dy, -7);
-      {  // vertical gradient g170 -> g100 -> g45 approximated with a dither ramp
-        const int top = 227 + dy - 108, bot = 359 + dy + 2;
-        thinInk(r, cx - 130, top, 260, bot - top, [&](int yy) {
-          const float t = static_cast<float>(yy - top) / (bot - top);
-          const float g = t < 0.5f ? 170 - (170 - 100) * (t / 0.5f) : 100 - (100 - 45) * ((t - 0.5f) / 0.5f);
-          return 0.3f + 0.7f * (255.0f - g) / 255.0f;
-        });
-      }
       dateLine(386);
       greetLine(405);
       break;

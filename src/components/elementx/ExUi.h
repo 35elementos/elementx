@@ -44,7 +44,9 @@ void iconCenter(const GfxRenderer& r, Ic id, int size, int cx, int cy, bool ink 
 void disc(const GfxRenderer& r, int cx, int cy, int d, bool black);
 void roundBox(const GfxRenderer& r, Box b, int rad, bool fillWhite, int borderPx, int borderGray /*0 none,1 light,2 dark,3 black*/);
 // Flat card: white fill, dark-gray 1px border, light-gray 2px drop edge underneath. focus -> 2px black ring.
-void card(const GfxRenderer& r, Box b, int rad = 22, bool focus = false);
+// floating=true (dock, continue card, sheets/popups): solid hard shadow, +1 px right / +3 px down.
+void card(const GfxRenderer& r, Box b, int rad = 22, bool focus = false, bool floating = false);
+void hardShadow(const GfxRenderer& r, Box b, int rad);
 // Selectable tile (tool tile, cell): active = solid black.
 void tile(const GfxRenderer& r, Box b, int rad, bool active, bool focus = false);
 // Round icon button/badge: d diameter; active = black fill with white icon.

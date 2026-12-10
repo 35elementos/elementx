@@ -17,7 +17,8 @@ constexpr float kW = 480.0f / 454.0f;
 constexpr float kH = 800.0f / 774.0f;
 constexpr float kS = 1.045f;
 
-Color grayOf(int g) { return g == 1 ? Color::LightGray : (g == 2 ? Color::DarkGray : Color::Black); }
+// Option B: crisp black-and-white. Every outline is a solid 1 px black line; no dither, no shadows.
+Color grayOf(int) { return Color::Black; }
 }  // namespace
 
 int X(float css) { return static_cast<int>(lroundf(css * kW)); }
@@ -97,8 +98,10 @@ void roundBox(const GfxRenderer& r, Box b, int rad, bool fillWhite, int borderPx
   }
 }
 
-void card(const GfxRenderer& r, Box b, int rad, bool focus) {
-  r.fillRoundedRect(b.x, b.y + 2, b.w, b.h, rad, Color::LightGray);  // soft drop edge
+void hardShadow(const GfxRenderer& r, Box b, int rad) { r.fillRoundedRect(b.x + 1, b.y + 3, b.w, b.h, rad, Color::Black); }
+
+void card(const GfxRenderer& r, Box b, int rad, bool focus, bool floating) {
+  if (floating) hardShadow(r, b, rad);
   roundBox(r, b, rad, true, 1, 2);
   if (focus) {
     r.fillRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, rad + 3, Color::Black);
@@ -129,7 +132,8 @@ void iconCircle(const GfxRenderer& r, int cx, int cy, int d, Ic id, int iconSize
 
 void progress(const GfxRenderer& r, Box b, int percent) {
   percent = std::clamp(percent, 0, 100);
-  r.fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2, Color::LightGray);
+  // Track: solid 1 px black hairline centred on the bar; fill: solid black bar of full thickness, rounded ends.
+  r.fillRect(b.x, b.y + b.h / 2, b.w, 1, true);
   const int fw = b.w * percent / 100;
   if (fw > 0) r.fillRoundedRect(b.x, b.y, std::max(fw, b.h), b.h, b.h / 2, Color::Black);
 }
@@ -179,7 +183,7 @@ Box dockButton(int i) {
 void dock(const GfxRenderer& r, int active, int focus) {
   static constexpr Ic kIc[DOCK_COUNT] = {Ic::House, Ic::Bookmark, Ic::BookOpen, Ic::Nut, Ic::Sliders};
   const Box d = dockBox();
-  r.fillRoundedRect(d.x, d.y + 2, d.w, d.h, d.h / 2, Color::LightGray);  // drop edge
+  hardShadow(r, d, d.h / 2);
   roundBox(r, d, d.h / 2, true, 1, 2);
   for (int i = 0; i < DOCK_COUNT; i++) {
     const Box b = dockButton(i);

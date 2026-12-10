@@ -17,6 +17,13 @@ class HomeActivity final : public Activity {
   bool recentsLoading = false;
   bool recentsLoaded = false;
   bool firstRenderDone = false;
+  // Desktop clock auto-refresh: one redraw per minute, aligned to :00. These
+  // never touch the inactivity timer (only input does, see main.cpp).
+  unsigned long nextMinuteCheckMs = 0;  // millis() deadline of the next cheap time check
+  int drawnMinuteKey = -1;              // yday*1440 + minute of the last paint
+  bool autoRedrawPending = false;       // next render() is a clock-driven one
+  uint8_t autoRedrawCount = 0;          // every 10th clock redraw is a full-quality refresh
+  void tickMinute();
   bool hasOpdsServers = false;
   bool hasPlugins = false;
   // The home "library" slot (index 2) shows Plugins when any plugin is

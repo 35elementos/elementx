@@ -4,6 +4,7 @@
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -261,7 +262,30 @@ void HomeActivity::freeCoverBuffer() {
   coverBufferStored = false;
 }
 
+void HomeActivity::tickMinute() {
+  if (!coverGridUi || !firstRenderDone || !halClock.isAvailable()) return;
+  const unsigned long nowMs = millis();
+  if (nextMinuteCheckMs != 0 && static_cast<long>(nowMs - nextMinuteCheckMs) < 0) return;  // cheap early-out
+
+  halClock.refresh();
+  struct tm t{};
+  // A cold RTC without a plausible date (before 2025) means no valid time yet.
+  if (!halClock.localTime(t) || t.tm_year + 1900 < 2025) {
+    nextMinuteCheckMs = nowMs + 30000;
+    return;
+  }
+  // Sleep until just past the next :00 second boundary.
+  nextMinuteCheckMs = nowMs + static_cast<unsigned long>(60 - t.tm_sec) * 1000UL + 200UL;
+  if (nextMinuteCheckMs == 0) nextMinuteCheckMs = 1;
+  const int key = t.tm_yday * 1440 + t.tm_hour * 60 + t.tm_min;
+  if (key != drawnMinuteKey) {
+    autoRedrawPending = true;
+    requestUpdate();
+  }
+}
+
 void HomeActivity::loop() {
+  tickMinute();
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -433,15 +457,29 @@ void HomeActivity::render(RenderLock&&) {
 
   renderer.clearScreen();
   if (coverGridUi) {
+    halClock.refresh();  // paint the live minute, not the 10 s RTC cache
     coverGridUi->setSelection(selectorIndex);
     UITheme::getInstance().drawCoverGridHome(*coverGridUi);
+    {
+      struct tm t{};
+      if (halClock.isAvailable() && halClock.localTime(t)) drawnMinuteKey = t.tm_yday * 1440 + t.tm_hour * 60 + t.tm_min;
+    }
+    // Clock-driven redraws use the fast refresh; every 10th clears ghosting.
+    HalDisplay::RefreshMode mode = cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
+                                                                           : HalDisplay::FAST_REFRESH;
+    if (autoRedrawPending) {
+      autoRedrawPending = false;
+      if (++autoRedrawCount >= 10) {
+        autoRedrawCount = 0;
+        mode = HalDisplay::HALF_REFRESH;
+      }
+    }
     // Front Left/Right walk the tabs, so their hints read Left/Right; the
     // side page buttons (unhinted) walk the covers.
     const auto labels = mappedInput.mapLabels(hasContinueReading ? tr(STR_RESUME) : "", tr(STR_SELECT),
                                               tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-    renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
-                                                                   : HalDisplay::FAST_REFRESH);
+    renderer.displayBuffer(mode);
     // Slot heights are recorded during the draw above; a change (first layout
     // pass, orientation switch) means the paths must point at those sizes and
     // any missing thumbs must be generated. Refreshing the paths right away

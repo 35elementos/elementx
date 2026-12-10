@@ -30,6 +30,9 @@ class HalClock {
   // shows immediately.
   void setTimezone(const char* posixTz);
 
+  // Drop the 10 s read cache so the next localTime() polls the RTC.
+  void refresh() const { _lastPollMs = 0; }
+
   // Current wall-clock time in the configured timezone.
   // Returns false if RTC is not available.
   bool localTime(struct tm& out) const;

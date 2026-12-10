@@ -305,34 +305,6 @@ fui::Rect CoverGridHomeUi::layoutGrid(fui::Rect rect) {
   return rect;
 }
 
-void CoverGridHomeUi::drawGrid(UiScreen& screen) {
-  const auto rect = gridBounds;
-  grid.count = books->size() > 1 ? books->size() - 1 : 0;
-  grid.columns = GRID_COLUMNS;
-  grid.columnLayout = fui::CoverGridColumnLayout::SpaceBetween;
-  grid.action = SELECT;
-  grid.inputMask = fui::InputTouch;
-  grid.selectedIndex = selected > 0 && selected < static_cast<int>(books->size()) ? selected - 1 : -1;
-  // Same thick cover ring as the featured card; the dithered Cell background
-  // was easy to miss behind a dark cover.
-  grid.selectionIndicator = fui::CoverGridSelectionIndicator::CoverFrame;
-  // Thick dithered ring sized for the small thumbs: 6px outside the cover,
-  // 2px over its edge.
-  grid.selectedCoverFrameGap = 6;
-  grid.selectedCoverFrameWidth = 8;
-  grid.cellStyles = card.styles;
-  grid.labelHeight = 0;
-  grid.labelGap = 0;
-  grid.scrollIndicator = false;
-  grid.itemProvider = [](uint16_t index, void*) { return fui::coverGridItem(nullptr, index + 1); };
-  grid.coverPainterUserData = this;
-  grid.coverPainter = [](fui::DrawTarget& target, fui::Rect cover, const fui::CoverGridItem&, uint16_t index,
-                         void* user) {
-    return static_cast<CoverGridHomeUi*>(user)->paintFramedCover(target, cover, index + 1);
-  };
-  fui::coverGrid(screen.frame(), rect, grid);
-}
-
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
   int count = 0;

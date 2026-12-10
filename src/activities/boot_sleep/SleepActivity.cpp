@@ -27,6 +27,7 @@
 #include "CrossPointState.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExWallpaper.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
@@ -802,6 +803,10 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
 }
 
 void SleepActivity::renderCustomSleepScreen() const {
+  // Ferramentas > Papeis de parede: the chosen (or rotating) /wallpaper image wins over the stock sources below.
+  const std::string wallpaperBmp = wallpaper::pickForSleep();
+  if (!wallpaperBmp.empty() && renderCustomSleepBmp(wallpaperBmp)) return;
+
   // /sleep.bmp on the SD root takes priority over both custom sleep directories.
   if (renderCustomSleepBmp("/sleep.bmp")) return;
 

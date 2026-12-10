@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 
 #include "CrossPointSettings.h"
 #include "activities/reader/ReaderSheets.h"
+#include "components/elementx/ExWallpaper.h"
 
 namespace expages {
 namespace {
@@ -17,6 +19,7 @@ using namespace ex;
 
 int g_setupStep = 0;
 int g_transferTab = 0;
+bool g_wpRemove = false;
 
 void save() { SETTINGS.saveToFile(); }
 
@@ -266,7 +269,7 @@ void buildTools(ex::Page& p, const Env& e) {
   tile(Ic::BookText, "Cat\xC3\xA1logos OPDS", "Baixar livros de servidores", [&e] { e.launch(A_OPDS); });
   tile(Ic::Book, "Calibre", "Enviar e receber do PC", [&e] { e.launch(A_CALIBRE); });
   tile(Ic::Sliders, "Calculadora", "Mini-app embutido", [&e] { e.push(P_SOON_CALC); });
-  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "\xC3\x81lbum da tela de bloqueio", [&e] { e.push(P_TELA); });
+  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "\xC3\x81lbum da tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
   tile(Ic::Refresh, "Sincronizar", "Progresso entre aparelhos", [&e] { e.push(P_CONTA); });
   tile(Ic::Check, "Vers\xC3\xA3o de teste 1",
        "Pr\xC3\xA9via clic\xC3\xA1vel do que vai para o aparelho \xC2\xB7 toque em cada item para testar",
@@ -311,7 +314,7 @@ void buildSettingsRoot(ex::Page& p, const Env& e) {
   auto n = [&e](const char* t, const char* d, Ic ic, PageId pg) { return nav(t, d, [&e, pg] { e.push(pg); }, ic); };
   p.blocks.push_back(card({n("Conta", "Vincular / sincronizar dados", Ic::User, P_CONTA),
                            n("Geral", "Data e hora, idioma, bloqueio", Ic::Globe, P_GERAL),
-                           n("Tela", "Bloqueio, atualiza\xC3\xA7\xC3\xA3o, luz", Ic::Monitor, P_TELA),
+                           n("Tela", "Luz, atualiza\xC3\xA7\xC3\xA3o, rota\xC3\xA7\xC3\xA3o, rel\xC3\xB3gio", Ic::Monitor, P_TELA),
                            n("Rede", "Wi-Fi, Bluetooth, Link", Ic::Wifi, P_REDE),
                            n("Bot\xC3\xB5""es", "Teclas laterais, gestos", Ic::Smartphone, P_BOTOES),
                            n("Leitura", "Layout, estilo de leitura", Ic::BookOpen, P_LEITURA),
@@ -441,15 +444,87 @@ void buildTela(ex::Page& p, const Env& e) {
   p.blocks.push_back(card({clk, csz}));
   p.blocks.push_back(sec("CENTRAL DE CONTROLE"));
   p.blocks.push_back(card({nav("Itens da Central", "Escolha os itens que aparecem ao deslizar de cima", [&e] { e.push(P_CENTRAL); })}, 6));
-  p.blocks.push_back(sec("TELA DE BLOQUEIO \xC2\xB7 WALLPAPERS"));
-  const std::vector<std::string> sl = {"Escuro", "Claro", "Personalizada", "Capa", "Capa + personalizada", "Nenhuma",
-                                       "Retomada r\xC3\xA1pida", "Transparente", "Capa transparente"};
-  p.blocks.push_back(card({selU8("Tela de bloqueio", "Imagem mostrada quando o aparelho desliga a tela", &CrossPointSettings::sleepScreen, sl),
-                           soonSw("Trocar a cada bloqueio", "Sorteia sem repetir at\xC3\xA9 o \xC3\xA1lbum acabar", true),
-                           soonInfo("Sobre o wallpaper", "S\xC3\xB3 a imagem aparece \xE2\x80\x94 sem rel\xC3\xB3gio, progresso ou bateria por cima")}));
-  p.blocks.push_back(buttons({btn("Adicionar do aparelho", true, {}, true)}));
-  p.blocks.push_back(note("\xC3\x81lbum de papéis de parede: em breve. Por enquanto a tela de bloqueio usa a op\xC3\xA7\xC3\xA3o acima."));
   p.blocks.push_back(card({nav("Mais ajustes de tela", "Capa, filtro, retomada r\xC3\xA1pida, tema", [&e] { e.launch(A_STOCK_DISPLAY); })}, 6));
+}
+
+void buildWallpapers(ex::Page& p, const Env& e) {
+  p.title = "Pap\xC3\xA9is de parede";
+  Block seg;
+  seg.kind = Block::Seg;
+  seg.options = {"Descanso padr\xC3\xA3o", "Descanso personalizado"};
+  seg.index = [] { return static_cast<int>(SETTINGS.wallpaperMode); };
+  seg.choose = [&e](int i) {
+    SETTINGS.wallpaperMode = static_cast<uint8_t>(i);
+    SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM;
+    SETTINGS.wallpaperLast = 255;
+    g_wpRemove = false;
+    save();
+    e.rebuild();
+  };
+  p.blocks.push_back(std::move(seg));
+
+  auto photoTile = [](const std::string& title) {
+    Tile t;
+    t.title = title;
+    return t;
+  };
+  if (SETTINGS.wallpaperMode == 0) {
+    p.blocks.push_back(sec("IMAGENS PADR\xC3\x83O"));
+    p.blocks.push_back(note("Quatro samambaias que se alternam a cada bloqueio \xE2\x80\x94 s\xC3\xB3 a imagem, sem logo nem informa\xC3\xA7\xC3\xB5""es."));
+    Block g;
+    g.kind = Block::Tiles;
+    for (int i = 0; i < wallpaper::kBuiltinCount; ++i) {
+      Tile t = photoTile(wallpaper::builtinName(i));
+      t.photo = [i](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawBuiltinThumb(r, i, x, y, w, h); };
+      g.tiles.push_back(std::move(t));
+    }
+    p.blocks.push_back(std::move(g));
+  } else {
+    const auto sel = wallpaper::selection();
+    p.blocks.push_back(sec("SUAS IMAGENS"));
+    if (sel.empty()) {
+      p.blocks.push_back(empty(Ic::Image, "Nenhuma imagem escolhida",
+                               "Toque em Adicionar imagens para escolher fotos do cart\xC3\xA3o. Enquanto isso o aparelho usa o descanso padr\xC3\xA3o."));
+    } else {
+      char cnt[96];
+      snprintf(cnt, sizeof(cnt), "%d %s \xC2\xB7 a pr\xC3\xB3xima aparece a cada bloqueio", static_cast<int>(sel.size()), sel.size() == 1 ? "imagem" : "imagens");
+      p.blocks.push_back(note(g_wpRemove ? "Toque em uma imagem para remov\xC3\xAA-la da sele\xC3\xA7\xC3\xA3o." : cnt));
+      Block g;
+      g.kind = Block::Tiles;
+      for (const auto& path : sel) {
+        Tile t = photoTile(wallpaper::baseName(path));
+        t.photo = [path](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawThumb(r, path, x, y, w, h); };
+        if (g_wpRemove) {
+          t.selected = [] { return true; };
+          t.remove = true;
+          t.go = [path, &e] {
+            wallpaper::removeFromSelection(path);
+            e.rebuild();
+          };
+        }
+        g.tiles.push_back(std::move(t));
+      }
+      p.blocks.push_back(std::move(g));
+    }
+    std::vector<Btn> bs = {btn("Adicionar imagens", true, [&e] { e.launch(A_WALLPAPER_PICK); })};
+    if (!sel.empty()) {
+      bs.push_back(btn(g_wpRemove ? "Concluir" : "Remover", false, [&e] {
+        g_wpRemove = !g_wpRemove;
+        e.rebuild();
+      }));
+    }
+    p.blocks.push_back(buttons(std::move(bs)));
+  }
+  p.blocks.push_back(buttons({btn("Adicionar do aparelho", false, [&e] { e.launch(A_WALLPAPER_ADD); })}));
+  p.blocks.push_back(note("Envia imagens do celular ou do computador por Wi-Fi para a pasta wallpaper do cart\xC3\xA3o; depois escolha-as em Adicionar imagens. Aceita BMP, JPG e PNG."));
+  p.blocks.push_back(sec("TELA DE BLOQUEIO"));
+  const std::vector<std::string> sl = {"Escuro", "Claro", "Papel de parede", "Capa", "Capa + papel de parede", "Nenhuma",
+                                       "Retomada r\xC3\xA1pida", "Transparente", "Capa transparente"};
+  p.blocks.push_back(card({selU8("Tela de bloqueio", "Papel de parede \xC3\xA9 o padr\xC3\xA3o; as demais op\xC3\xA7\xC3\xB5""es s\xC3\xA3o do sistema", &CrossPointSettings::sleepScreen, sl),
+                           swU8("Trocar a cada bloqueio", "Desligado: mant\xC3\xA9m a imagem atual", &CrossPointSettings::wallpaperRotate),
+                           mk(Row::Info, "Sobre o wallpaper", "S\xC3\xB3 a imagem aparece \xE2\x80\x94 sem rel\xC3\xB3gio, progresso ou bateria por cima")}));
+  p.blocks.push_back(buttons({btn("Pr\xC3\xA9-visualizar papel atual", false, [&e] { e.launch(A_WALLPAPER_PREVIEW); })}));
+  p.blocks.push_back(buttons({btn("Bloquear tela agora", true, [&e] { e.launch(A_LOCK_NOW); })}));
 }
 
 void buildCentral(ex::Page& p, const Env&) {
@@ -561,9 +636,11 @@ void g_previewStep(int step, int tab) {
   g_setupStep = step;
   g_transferTab = tab;
 }
+void g_previewWallpaperRemove(bool on) { g_wpRemove = on; }
 void resetState() {
   g_setupStep = 0;
   g_transferTab = 0;
+  g_wpRemove = false;
 }
 
 void build(int page, ex::Page& p, const Env& e) {
@@ -577,6 +654,7 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_SOON_HIGHLIGHTS: buildSoon(p, "Destaques e vocabul\xC3\xA1rio", ex::Ic::Bookmark, "Os destaques e o vocabul\xC3\xA1rio chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_SOON_CALC: buildSoon(p, "Calculadora", ex::Ic::Sliders, "A calculadora embutida chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_SOON_TEST1: buildSoon(p, "Vers\xC3\xA3o de teste 1", ex::Ic::Check, "A pr\xC3\xA9via clic\xC3\xA1vel da vers\xC3\xA3o de teste chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
+    case P_WALLPAPERS: buildWallpapers(p, e); break;
     case P_SET_ROOT: buildSettingsRoot(p, e); break;
     case P_CONTA: buildConta(p, e); break;
     case P_GERAL: buildGeral(p, e); break;

@@ -157,6 +157,7 @@ void Page::layout(const GfxRenderer& g) {
         L.rowY.assign(b.tiles.size(), 0);
         L.rowH.assign(b.tiles.size(), 0);
         auto tileH = [&](const Tile& t) {
+          if (t.photo) return 154;
           const int tl = static_cast<int>(wrapLines(g, F_14_SB, t.title, colW - 36).size());
           const int sl = static_cast<int>(wrapLines(g, F_12_MD, t.sub, colW - 28).size());
           return 15 + 42 + 9 + tl * 17 + 4 + sl * 16 + 13;
@@ -533,6 +534,18 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const Box bx = ti >= 0 ? targets_[ti].box : Box{kX, L.y + L.rowY[i], colW, th};
           const Box tb{bx.x, ty, bx.w, th};
           card(r, tb, 22, ti == focus && ti >= 0);
+          if (t.photo) {
+            const Box ph{tb.x + 8, ty + 8, tb.w - 16, 120};
+            t.photo(r, ph.x, ph.y, ph.w, ph.h);
+            r.drawRect(ph.x, ph.y, ph.w, ph.h);
+            textCY(r, F_12_MD, tb.x + 14, ty + 141, fit(r, F_12_MD, t.title.c_str(), tb.w - 28).c_str());
+            if (t.selected && t.selected()) {
+              r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
+              disc(r, tb.x + tb.w - 24, ty + 24, 28, true);
+              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 18, tb.x + tb.w - 24, ty + 24, false);
+            }
+            continue;
+          }
           if (t.wide) {
             iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);
             const int tw = tb.w - 100;

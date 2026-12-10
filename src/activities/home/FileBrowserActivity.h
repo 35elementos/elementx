@@ -10,7 +10,8 @@
 class FileBrowserActivity final : public UiListActivity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
-  enum class Mode { Books, PickFirmware, PickImage };
+  // PickImages = multi-select of JPG/PNG/BMP in any folder; the result path holds the picks, one per line.
+  enum class Mode { Books, PickFirmware, PickImage, PickImages };
 
  private:
   // File actions
@@ -22,6 +23,10 @@ class FileBrowserActivity final : public UiListActivity {
   void deleteSelected();
 
   Mode mode = Mode::Books;
+  std::vector<std::string> picked;  // PickImages: full paths ticked so far
+  bool isMulti() const { return mode == Mode::PickImages; }
+  bool isPicked(const std::string& fullPath) const;
+  void toggleAllHere();
   bool isPicker() const { return mode != Mode::Books; }
 
   // Files state

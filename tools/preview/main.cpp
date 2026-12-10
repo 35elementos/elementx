@@ -121,6 +121,9 @@ int main(int argc, char** argv) {
     else if (a == "--popup") g_host.shPopup = atoi(nextArg(i, argc, argv));
     else if (a == "--step") g_host.shStep = atoi(nextArg(i, argc, argv));
     else if (a == "--tab") g_host.shTab = atoi(nextArg(i, argc, argv));
+    else if (a == "--wpmode") g_host.wpMode = atoi(nextArg(i, argc, argv));
+    else if (a == "--wpindex") g_host.wpIndex = atoi(nextArg(i, argc, argv));
+    else if (a == "--wpremove") g_host.wpRemove = true;
     else if (a == "--bookmark") g_host.rdBookmark = true;
     else if (a == "--dark") g_host.rdDark = true;
     else if (a[0] != '-') screen = a;

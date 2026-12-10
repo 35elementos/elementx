@@ -78,6 +78,7 @@ set(SRCS
   ${ROOT}/src/components/elementx/ExFonts.cpp
   ${ROOT}/src/components/elementx/ExFontChips.cpp
   ${ROOT}/src/components/elementx/ExPage.cpp
+  ${ROOT}/src/components/elementx/ExWallpaper.cpp
   ${ROOT}/src/activities/elementx/ExPages.cpp
   ${ROOT}/src/components/UiAppHost.cpp
   ${ROOT}/src/components/themes/BaseTheme.cpp
@@ -102,5 +103,5 @@ extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActiv
 
 add_executable(preview ${XSRCS} ${SRCS})
 target_include_directories(preview PRIVATE ${INCS})
-target_compile_definitions(preview PRIVATE FREEINK_DEVICE_X4PRO=1 CROSSPOINT_VERSION="2.0.0-x4pro")
+target_compile_definitions(preview PRIVATE ELEMENTX_HOST_PREVIEW=1 FREEINK_DEVICE_X4PRO=1 CROSSPOINT_VERSION="2.0.0-x4pro")
 target_compile_options(preview PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include>;$<$<COMPILE_LANGUAGE:CXX>:Arduino.h>;-w;-O1)

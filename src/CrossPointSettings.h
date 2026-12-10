@@ -251,7 +251,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   };
 
   // Sleep screen settings
-  uint8_t sleepScreen = DARK;
+  uint8_t sleepScreen = CUSTOM;
   // Night mode: inverted output polarity, applied to every activity per
   // render by ActivityManager. The sleep screen opts out itself.
   uint8_t screenInverted = 0;
@@ -395,6 +395,13 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   char dictionaryName[32] = "";
   // Name shown in the Desktop greeting ("Bom dia, <name>"); empty = greeting without a name.
   char userName[24] = "";
+  // Lock-screen wallpapers (Ferramentas > Papeis de parede): 0 = Descanso padrao (4 built-in ferns), 1 = Descanso
+  // personalizado (own images, list in /.crosspoint/wallpapers.txt). Rotate: next image on every lock. Last = index
+  // shown last in the active list.
+  uint8_t wallpaperMode = 0;
+  uint8_t wallpaperRotate = 1;
+  uint8_t wallpaperLast = 255;
+  uint8_t elementxWallpaperMigrated = 0;
   // Master switch for all SD-card plugin discovery/execution. New installs keep
   // this disabled; settings migration enables it when pre-existing plugin files
   // are found so a firmware update never silently disables an existing setup.

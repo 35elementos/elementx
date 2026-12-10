@@ -1,0 +1,39 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+class GfxRenderer;
+
+// Lock-screen wallpapers (Ferramentas > Papeis de parede).
+//  - Descanso padrao: 4 built-in ferns embedded in flash (PNG, decoded once into a cached 2-bit BMP on the SD).
+//  - Descanso personalizado: the user's own images (BMP/JPG/PNG from any SD folder), kept as a list of paths in
+//    /.crosspoint/wallpapers.txt (one per line). JPG/PNG are converted once into cached BMPs under /.crosspoint.
+// On every sleep/lock the next image of the active list is shown (sequential), or the same one when rotation is off.
+namespace wallpaper {
+
+constexpr const char* kUploadDir = "/wallpaper";  // web-upload target ("Adicionar do aparelho")
+constexpr int kBuiltinCount = 4;
+
+const char* builtinName(int i);
+// Selected custom images that still exist (missing / unreadable ones are skipped).
+std::vector<std::string> selection();
+void addToSelection(const std::vector<std::string>& paths);
+void removeFromSelection(const std::string& path);
+// Display name (file name without extension) of a path.
+std::string baseName(const std::string& path);
+
+// Number of images in the active list and the 0-based index shown last (-1 = none yet). The custom list falls back
+// to the built-ins when empty.
+int activeCount();
+
+// Thumbnail of a custom image / built-in index fitted and centred in the box; converts on first use.
+void drawThumb(const GfxRenderer& r, const std::string& path, int x, int y, int w, int h);
+void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int h);
+
+// BMP path to show on this lock/sleep (advances the rotation when enabled); "" if nothing could be prepared.
+std::string pickForSleep();
+// Full-screen draw of the wallpaper shown last (preview, PIN lock background). false if none.
+bool drawFull(const GfxRenderer& r);
+
+}  // namespace wallpaper

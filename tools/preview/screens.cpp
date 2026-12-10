@@ -23,6 +23,7 @@
 #include "components/elementx/ExUi.h"
 #include "components/elementx/ExPage.h"
 #include "activities/elementx/ExPages.h"
+#include "components/elementx/ExWallpaper.h"
 
 // The library activity keeps its page state private; the preview fills it
 // the way loadPage() would and calls the real render().
@@ -209,6 +210,8 @@ static void renderReader(GfxRenderer& renderer) {
 static void renderShell(GfxRenderer& renderer) {
   expages::resetState();
   expages::g_previewStep(g_host.shStep, g_host.shTab);
+  SETTINGS.wallpaperMode = static_cast<uint8_t>(g_host.wpMode);
+  expages::g_previewWallpaperRemove(g_host.wpRemove);
   expages::Env env;
   env.push = [](int) {};
   env.back = [] {};
@@ -224,7 +227,16 @@ static void renderShell(GfxRenderer& renderer) {
   page.render(renderer, expages::dockFor(g_host.shPage), g_host.shFocus);
 }
 
+// Lock/sleep wallpaper as drawn full screen (preview of the album image --wpindex of the active mode).
+static void renderSleep(GfxRenderer& renderer) {
+  SETTINGS.wallpaperMode = static_cast<uint8_t>(g_host.wpMode);
+  SETTINGS.wallpaperLast = static_cast<uint8_t>(g_host.wpIndex);
+  renderer.clearScreen();
+  wallpaper::drawFull(renderer);
+}
+
 static const std::vector<PreviewScreen> kScreens = {
+    {"sleep", renderSleep},
     {"desktop", renderDesktop},
     {"library", renderLibrary},
     {"shell", renderShell},

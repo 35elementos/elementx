@@ -131,6 +131,8 @@ void FileBrowserActivity::loadFiles() {
         if (FsHelpers::checkFileExtension(filename, ".bin")) {
           files.emplace_back(filename);
         }
+      } else if (mode == Mode::PickImages) {
+        if (FsHelpers::hasImageExtension(filename)) files.emplace_back(filename);
       } else if (mode == Mode::PickImage) {
         // Cover picker: JPEG / PNG only.
         if (FsHelpers::hasJpgExtension(filename) || FsHelpers::hasPngExtension(filename)) files.emplace_back(filename);
@@ -142,6 +144,29 @@ void FileBrowserActivity::loadFiles() {
   }
   root.close();
   FsHelpers::sortFileList(files);
+  if (isMulti()) {
+    // Synthetic rows (marked by a leading \x01) first: finish and select-all.
+    files.insert(files.begin(), {std::string("\x01") + "Selecionar todas desta pasta", std::string("\x01") + "Concluir"});
+  }
+}
+
+bool FileBrowserActivity::isPicked(const std::string& fullPath) const {
+  return std::find(picked.begin(), picked.end(), fullPath) != picked.end();
+}
+
+void FileBrowserActivity::toggleAllHere() {
+  std::string base = basepath;
+  if (base.back() != '/') base += "/";
+  bool all = true;
+  for (const auto& f : files)
+    if (f[0] != '\x01' && f.back() != '/' && !isPicked(base + f)) all = false;
+  for (const auto& f : files) {
+    if (f[0] == '\x01' || f.back() == '/') continue;
+    const std::string full = base + f;
+    const auto it = std::find(picked.begin(), picked.end(), full);
+    if (all && it != picked.end()) picked.erase(it);
+    else if (!all && it == picked.end()) picked.push_back(full);
+  }
 }
 
 // fui::ListProps::rowProvider — formats row `index` from files[index] into the
@@ -156,7 +181,24 @@ void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListI
   auto* self = static_cast<FileBrowserActivity*>(ctx);
   if (index >= self->files.size()) return;
   const std::string& entry = self->files[index];
+  if (self->isMulti() && entry[0] == '\x01') {
+    snprintf(self->rowNameBuf, sizeof(self->rowNameBuf), "%s", entry.c_str() + 1);
+    if (entry.compare(1, 8, "Concluir") == 0)
+      snprintf(self->rowNameBuf, sizeof(self->rowNameBuf), "Concluir (%d)", static_cast<int>(self->picked.size()));
+    item.label = self->rowNameBuf;
+    item.icon = listIconFor(UITheme::getFileIcon(std::string("x.bmp")));
+    item.actionValue = static_cast<int16_t>(index);
+    return;
+  }
   formatFileName(entry, self->rowNameBuf, sizeof(self->rowNameBuf));
+  if (self->isMulti() && entry.back() != '/') {
+    std::string full = self->basepath;
+    if (full.back() != '/') full += "/";
+    const char* mark = self->isPicked(full + entry) ? "[x] " : "[ ] ";
+    memmove(self->rowNameBuf + 4, self->rowNameBuf, sizeof(self->rowNameBuf) - 4);
+    memcpy(self->rowNameBuf, mark, 4);
+    self->rowNameBuf[sizeof(self->rowNameBuf) - 1] = '\0';
+  }
   item.label = self->rowNameBuf;
   formatFileExtension(entry, self->rowExtBuf, sizeof(self->rowExtBuf));
   if (self->rowExtBuf[0] != '\0') {
@@ -347,6 +389,32 @@ void FileBrowserActivity::activateSelected() {
 
   const std::string& entry = files[nav.selected];
   bool isDirectory = (entry.back() == '/');
+
+  if (isMulti() && !isDirectory) {
+    if (entry[0] == '\x01') {
+      if (entry.compare(1, 8, "Concluir") == 0) {
+        std::string joined;
+        for (const auto& pth : picked) joined += pth + "\n";
+        ActivityResult res{FilePathResult{joined}};
+        res.isCancelled = false;
+        setResult(std::move(res));
+        finish();
+        return;
+      }
+      RenderLock lock(*this);
+      toggleAllHere();
+    } else {
+      std::string full = basepath;
+      if (full.back() != '/') full += "/";
+      full += entry;
+      RenderLock lock(*this);
+      const auto it = std::find(picked.begin(), picked.end(), full);
+      if (it == picked.end()) picked.push_back(full);
+      else picked.erase(it);
+    }
+    requestUpdate();
+    return;
+  }
 
   // Firmware picker: select file -> return path; navigate into directories normally.
   if (isPicker() && !isDirectory) {
@@ -677,7 +745,9 @@ void FileBrowserActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
 
   std::string folderName =
-      (mode == Mode::PickImage)
+      (mode == Mode::PickImages)
+          ? std::string("Escolher imagens (") + std::to_string(picked.size()) + ")"
+      : (mode == Mode::PickImage)
           ? std::string(I18N.getLanguage() == Language::PT ? "Escolher capa (JPEG/PNG)" : "Choose cover (JPEG/PNG)")
       : (mode == Mode::PickFirmware)
           ? std::string(tr(STR_SELECT_FIRMWARE_FILE))

@@ -3,6 +3,7 @@
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
 #include <HalDisplay.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
 
@@ -14,6 +15,7 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
+#include "activities/home/FileBrowserActivity.h"
 #include "activities/settings/AboutActivity.h"
 #include "activities/settings/BleSettingsActivity.h"
 #include "activities/settings/ClockSettingsActivity.h"
@@ -23,6 +25,10 @@
 #include "activities/settings/OtaUpdateActivity.h"
 #include "activities/settings/SettingsActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "WallpaperPreviewActivity.h"
+#include "components/elementx/ExWallpaper.h"
+
+extern bool g_elementxSleepRequested;
 
 using namespace expages;
 
@@ -220,6 +226,42 @@ void ExShellActivity::launch(int act) {
     case A_FILES: activityManager.goToFileBrowser(); break;
     case A_WEB_TRANSFER:
     case A_CALIBRE: activityManager.goToFileTransfer(); break;
+    case A_WALLPAPER_ADD:
+      Storage.ensureDirectoryExists(wallpaper::kUploadDir);
+      activityManager.goToFileTransfer();
+      break;
+    case A_WALLPAPER_PICK:
+      startActivityForResult(
+          std::make_unique<FileBrowserActivity>(renderer, mappedInput, "/", FileBrowserActivity::Mode::PickImages),
+          [this](const ActivityResult& result) {
+            if (!result.isCancelled) {
+              if (const auto* pr = std::get_if<FilePathResult>(&result.data)) {
+                std::vector<std::string> paths;
+                size_t from = 0, nl;
+                while ((nl = pr->path.find('\n', from)) != std::string::npos) {
+                  if (nl > from) paths.push_back(pr->path.substr(from, nl - from));
+                  from = nl + 1;
+                }
+                if (!paths.empty()) {
+                  wallpaper::addToSelection(paths);
+                  SETTINGS.wallpaperMode = 1;
+                  SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM;
+                  SETTINGS.wallpaperLast = 255;
+                  SETTINGS.saveToFile();
+                }
+              }
+            }
+            rebuild();
+            requestUpdate();
+          });
+      break;
+    case A_WALLPAPER_PREVIEW:
+      startActivityForResult(std::make_unique<WallpaperPreviewActivity>(renderer, mappedInput), [this](const ActivityResult&) {
+        rebuild();
+        requestUpdate();
+      });
+      break;
+    case A_LOCK_NOW: g_elementxSleepRequested = true; break;
     case A_USB: activityManager.goToUsbDrive(); break;
     case A_OPDS: activityManager.goToBrowser(); break;
     case A_EDIT_NAME: {

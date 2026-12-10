@@ -27,3 +27,9 @@ Lido por todo lote futuro. Onde isto conflitar com `SPEC.md` / `GLOBAL.md`, vale
 - Na folha, a paisagem (480 px de altura) não comporta a folha de 416 px: ao aplicar, a folha **fecha** e a página gira inteira. Como a rotação muda todos os pixels, usa-se **um** refresh HALF no final (em vez de FAST, que deixaria fantasmas).
 - Teclas físicas: o botão é focável; Confirmar gira.
 - **Rotação automática removida**: o X4 Pro não tem sensor de movimento. A única função automática de leitura é a virada automática de página por tempo.
+
+## Papéis de parede (tela própria)
+- Papéis de parede: tela própria na Caixa de ferramentas; Ajustes › Tela só com ajustes de tela (sem linha de atalho para os papéis).
+- Papéis de parede padrão: 4 samambaias em silhueta sobre fundo escuro, alternando a cada bloqueio, só imagem (sem logo nem informações). Os modos originais do CrossPoint (logo, capa etc.) ficam só como opção explícita em "Tela de bloqueio".
+- Dois modos no topo da tela: **Descanso padrão** (as 4 imagens embutidas, padrão de fábrica) e **Descanso personalizado** (imagens do cartão escolhidas em qualquer pasta, seleção múltipla; lista em /.crosspoint/wallpapers.txt). Seleção vazia ou arquivos ausentes: volta ao padrão em silêncio.
+- "Trocar a cada bloqueio" (ligado por padrão) vale para os dois modos: sequencial, próxima imagem a cada bloqueio; desligado mantém a atual. "Sobre o wallpaper": só a imagem, sem relógio/progresso/bateria.

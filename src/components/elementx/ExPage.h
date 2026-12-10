@@ -46,6 +46,10 @@ struct Tile {
   Ic icon = Ic::Count;
   std::string title, sub;
   bool wide = false;  // full-width row layout
+  // Photo tile (album cell): title is drawn under the picture; photo() paints the picture into the given box.
+  std::function<void(const GfxRenderer&, int x, int y, int w, int h)> photo;
+  bool remove = false;  // badge shows an X (remove mode) instead of the check
+  std::function<bool()> selected;  // photo tile in use: heavy border + check badge
   std::function<void()> go;
 };
 

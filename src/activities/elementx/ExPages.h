@@ -15,6 +15,7 @@ enum PageId : int {
   P_SOON_HIGHLIGHTS,
   P_SOON_CALC,
   P_SOON_TEST1,
+  P_WALLPAPERS,
   P_SET_ROOT,  // every id from here on is an Ajustes page (dock = Ajustes)
   P_CONTA,
   P_GERAL,
@@ -55,6 +56,10 @@ enum Act : int {
   A_STOCK_CONTROLS,
   A_STOCK_LIBRARY,
   A_STOCK_NETWORK,
+  A_WALLPAPER_ADD,
+  A_WALLPAPER_PICK,
+  A_WALLPAPER_PREVIEW,
+  A_LOCK_NOW,
 };
 
 struct Env {
@@ -71,6 +76,7 @@ void build(int page, ex::Page& p, const Env& env);
 // Dock button highlighted for a page.
 int dockFor(int page);
 void resetState();
+void g_previewWallpaperRemove(bool on);  // host preview only
 void g_previewStep(int step, int tab);  // host preview only: force setup step / transfer tab  // forget transient state (setup step, transfer tab)
 
 }  // namespace expages

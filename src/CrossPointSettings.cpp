@@ -105,6 +105,10 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (userName[0] != '\0') {
     doc["userName"] = userName;
   }
+  doc["wallpaperMode"] = wallpaperMode;
+  doc["wallpaperRotate"] = wallpaperRotate;
+  doc["wallpaperLast"] = wallpaperLast;
+  doc["elementxWallpaperMigrated"] = elementxWallpaperMigrated;
   if (dictionaryName[0] != '\0') {
     doc["dictionaryName"] = dictionaryName;
   }
@@ -306,6 +310,18 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, load manually
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
   copyToField(userName, doc["userName"] | "", sizeof(userName));
+  wallpaperMode = (doc["wallpaperMode"] | 0) ? 1 : 0;
+  wallpaperRotate = (doc["wallpaperRotate"] | 1) ? 1 : 0;
+  wallpaperLast = static_cast<uint8_t>(doc["wallpaperLast"] | 255);
+  elementxWallpaperMigrated = doc["elementxWallpaperMigrated"] | (uint8_t)0;
+  if (!elementxWallpaperMigrated) {
+    // One-time move to the factory default: the 4 built-in wallpapers, rotating, image only.
+    sleepScreen = CUSTOM;
+    wallpaperMode = 0;
+    wallpaperRotate = 1;
+    elementxWallpaperMigrated = 1;
+    needsResave = true;
+  }
   // Language -- stored as code string for stability across enum reorders.
   if (doc["language"].is<const char*>()) {
     language = static_cast<uint8_t>(I18n::languageFromCode(doc["language"].as<const char*>()));

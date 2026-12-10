@@ -1,5 +1,7 @@
 #include "LockScreenActivity.h"
 
+#include "components/elementx/ExWallpaper.h"
+
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <I18n.h>
@@ -201,7 +203,16 @@ void LockScreenActivity::render(RenderLock&&) {
   const auto B = EpdFontFamily::BOLD;
   renderer.clearScreen();
 
-  if (mode == Mode::Unlock && halClock.isAvailable()) {
+  // Wallpaper behind the PIN pad (spec: image on top, white panel for the pad); no header over the picture.
+  bool wallpaperShown = false;
+  if (mode == Mode::Unlock && wallpaper::drawFull(renderer)) {
+    wallpaperShown = true;
+    const int panelTop = std::max(0, g.titleY - 22);
+    renderer.fillRect(0, panelTop, W, renderer.getScreenHeight() - panelTop, false);
+    renderer.drawLine(0, panelTop, W - 1, panelTop);
+  }
+
+  if (!wallpaperShown && mode == Mode::Unlock && halClock.isAvailable()) {
     halClock.refresh();
     CoverGridHomeUi::drawDesktopHeader(renderer, 12);
   }

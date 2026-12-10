@@ -354,6 +354,11 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_CLOCK_FORMAT, &CrossPointSettings::clockFormat,
                          {StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H}, "clockFormat",
                          StrId::STR_CUSTOMISE_STATUS_BAR));
+  // Desktop clock style (CLOCK_STYLE enum); the device picker is in ClockSettingsActivity.
+  emit(SettingInfo::Value(StrId::STR_CLOCK, &CrossPointSettings::clockStyle,
+                          {0, CrossPointSettings::CLOCK_STYLE_COUNT - 1, 1}, "clockStyle",
+                          StrId::STR_CUSTOMISE_STATUS_BAR)
+           .withWebHidden());
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.
   emit(SettingInfo::Value(StrId::STR_TIMEZONE, &CrossPointSettings::clockTimezone, {0, 255, 1}, "clockTimezone",

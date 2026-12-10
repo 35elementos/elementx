@@ -8,6 +8,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -176,9 +177,64 @@ void CoverGridHomeUi::drawHeaderBand() {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
 }
 
+namespace {
+const char* const NUM_PT[] = {"zero",   "um",       "dois",      "três",     "quatro",   "cinco",   "seis",
+                              "sete",   "oito",     "nove",      "dez",      "onze",     "doze",    "treze",
+                              "catorze", "quinze",  "dezesseis", "dezessete", "dezoito", "dezenove"};
+const char* const TENS_PT[] = {"vinte", "trinta", "quarenta", "cinquenta"};
+const char* const NUM_EN[] = {"zero",    "one",     "two",       "three",    "four",    "five",    "six",
+                              "seven",   "eight",   "nine",      "ten",      "eleven",  "twelve",  "thirteen",
+                              "fourteen", "fifteen", "sixteen",  "seventeen", "eighteen", "nineteen"};
+const char* const TENS_EN[] = {"twenty", "thirty", "forty", "fifty"};
+
+void numberWords(char* out, size_t n, int v, bool pt) {
+  if (v < 20) {
+    snprintf(out, n, "%s", pt ? NUM_PT[v] : NUM_EN[v]);
+  } else {
+    const int u = v % 10;
+    if (u == 0) {
+      snprintf(out, n, "%s", pt ? TENS_PT[v / 10 - 2] : TENS_EN[v / 10 - 2]);
+    } else {
+      snprintf(out, n, pt ? "%s e %s" : "%s-%s", pt ? TENS_PT[v / 10 - 2] : TENS_EN[v / 10 - 2],
+               pt ? NUM_PT[u] : NUM_EN[u]);
+    }
+  }
+}
+
+// Filled disc via polygon (the renderer has no circle primitive).
+void disc(GfxRenderer& r, int cx, int cy, int rad, bool state) {
+  constexpr int N = 20;
+  int xs[N], ys[N];
+  for (int i = 0; i < N; i++) {
+    const float a = 6.2831853f * i / N;
+    xs[i] = cx + static_cast<int>(rad * cosf(a) + (cosf(a) >= 0 ? 0.5f : -0.5f));
+    ys[i] = cy + static_cast<int>(rad * sinf(a) + (sinf(a) >= 0 ? 0.5f : -0.5f));
+  }
+  r.fillPolygon(xs, ys, N, state);
+}
+}  // namespace
+
+// Height of the Desktop clock block (date/clock/greeting or the chosen style).
 int CoverGridHomeUi::desktopHeaderHeight() const {
   if (!halClock.isAvailable()) return 0;
-  return renderer.getLineHeight(NOTOSANS_14_FONT_ID) * 2 + renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 12;
+  const int c14 = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  const int c18 = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  switch (SETTINGS.clockStyle) {
+    case CrossPointSettings::CLOCK_STYLE_RETRO:
+      return 2 * c14 + c18 + 16 + 12;
+    case CrossPointSettings::CLOCK_STYLE_CARDS:
+      return c18 + 20 + 8 + c14;
+    case CrossPointSettings::CLOCK_STYLE_WORDS:
+      return c14 + 4 + c18 + 8 + c14;
+    case CrossPointSettings::CLOCK_STYLE_MINIMAL:
+      return 2 * c18 + 4 + 8 + c14;
+    case CrossPointSettings::CLOCK_STYLE_ARC:
+      return c14 + 6 + 10 + 90 + 8 + c14;
+    case CrossPointSettings::CLOCK_STYLE_TYPO:
+      return 2 * c18 + 18 + 8 + c14;
+    default:
+      return 2 * c14 + c18 + 12;
+  }
 }
 
 void CoverGridHomeUi::drawDesktopHeader(int y) {
@@ -206,11 +262,137 @@ void CoverGridHomeUi::drawDesktopHeader(int y) {
   const bool afternoon = t.tm_hour >= 12 && t.tm_hour < 18;
   const char* greeting = pt ? (morning ? "Bom dia" : (afternoon ? "Boa tarde" : "Boa noite"))
                             : (morning ? "Good morning" : (afternoon ? "Good afternoon" : "Good evening"));
-  renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
-  y += renderer.getLineHeight(NOTOSANS_14_FONT_ID) + 6;
-  renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, clock, true, EpdFontFamily::BOLD);
-  y += renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 6;
-  renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, greeting);
+  const int c14 = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  const int c18 = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  const int W = renderer.getScreenWidth();
+  const auto B = EpdFontFamily::BOLD;
+  const int h24 = t.tm_hour;
+  const int hShown = SETTINGS.clockFormat == 1 ? (h24 % 12 == 0 ? 12 : h24 % 12) : h24;
+  char hh[4], mm[4];
+  snprintf(hh, sizeof(hh), "%02d", hShown);
+  snprintf(mm, sizeof(mm), "%02d", t.tm_min);
+
+  switch (SETTINGS.clockStyle) {
+    case CrossPointSettings::CLOCK_STYLE_RETRO: {
+      // LCD-style: clock in a double frame (no seconds: the Desktop does not tick).
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
+      y += c14 + 6;
+      const int tw = renderer.getTextWidth(NOTOSANS_18_FONT_ID, clock, B);
+      const int bw = tw + 48, bh = c18 + 16;
+      const int bx = (W - bw) / 2;
+      renderer.drawRoundedRect(bx, y, bw, bh, 2, 6, true);
+      renderer.drawRoundedRect(bx + 5, y + 5, bw - 10, bh - 10, 1, 3, true);
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y + 8, clock, true, B);
+      y += bh + 6;
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, greeting);
+      break;
+    }
+    case CrossPointSettings::CLOCK_STYLE_CARDS: {
+      const int cw = renderer.getTextWidth(NOTOSANS_18_FONT_ID, "00", B) + 40, ch = c18 + 20, gap = 26;
+      const int x0 = (W - (2 * cw + gap)) / 2;
+      for (int i = 0; i < 2; i++) {
+        const int x = x0 + i * (cw + gap);
+        renderer.fillRoundedRect(x, y, cw, ch, 8, Color::LightGray);
+        renderer.drawRoundedRect(x, y, cw, ch, 1, 8, true);
+        const char* s = i == 0 ? hh : mm;
+        renderer.drawText(NOTOSANS_18_FONT_ID, x + (cw - renderer.getTextWidth(NOTOSANS_18_FONT_ID, s, B)) / 2,
+                          y + 10, s, true, B);
+      }
+      renderer.drawText(NOTOSANS_18_FONT_ID, x0 + cw + (gap - renderer.getTextWidth(NOTOSANS_18_FONT_ID, ":", B)) / 2,
+                        y + 10, ":", true, B);
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y + ch + 8, date);
+      break;
+    }
+    case CrossPointSettings::CLOCK_STYLE_WORDS: {
+      char num[28], light[40], strong[28];
+      const int hour12 = h24 % 12;
+      const char* hw;
+      if (pt) {
+        hw = h24 == 0 ? "meia-noite" : (h24 == 12 ? "meio-dia" : (hour12 == 1 ? "uma" : (hour12 == 2 ? "duas" : NUM_PT[hour12])));
+      } else {
+        hw = NUM_EN[hour12 == 0 ? 12 : hour12];
+      }
+      if (t.tm_min == 0) {
+        if (pt && (h24 == 0 || h24 == 12)) {
+          light[0] = '\0';
+          snprintf(strong, sizeof(strong), "%s", hw);
+        } else {
+          snprintf(light, sizeof(light), "%s", hw);
+          snprintf(strong, sizeof(strong), "%s", pt ? (hour12 == 1 ? "hora" : "horas") : "o'clock");
+        }
+      } else {
+        snprintf(light, sizeof(light), pt ? "%s e" : "%s", hw);
+        if (!pt && t.tm_min < 10) {
+          numberWords(num, sizeof(num), t.tm_min, false);
+          snprintf(strong, sizeof(strong), "oh %s", num);
+        } else {
+          numberWords(strong, sizeof(strong), t.tm_min, pt);
+        }
+      }
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, light);
+      y += c14 + 4;
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, strong, true, B);
+      y += c18 + 8;
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
+      break;
+    }
+    case CrossPointSettings::CLOCK_STYLE_MINIMAL:
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, hh, true, B);
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y + c18 + 4, mm, true, B);
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y + 2 * c18 + 12, date);
+      break;
+    case CrossPointSettings::CLOCK_STYLE_ARC: {
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
+      y += c14 + 6;
+      constexpr int R = 90;
+      const int cx = W / 2, cy = y + 10 + R;
+      // Fixed example sunrise/sunset (no geolocation on the device), as in the prototype.
+      constexpr int RISE = 5 * 60 + 48, SET = 18 * 60 + 12;
+      const int cur = t.tm_hour * 60 + t.tm_min;
+      float p = static_cast<float>(cur - RISE) / (SET - RISE);
+      p = p < 0 ? 0 : (p > 1 ? 1 : p);
+      constexpr int SEG = 36;
+      const int segsDone = static_cast<int>(p * SEG + 0.5f);
+      for (int i = 0; i < SEG; i++) {
+        const float a0 = 3.14159265f * (1.0f - static_cast<float>(i) / SEG);
+        const float a1 = 3.14159265f * (1.0f - static_cast<float>(i + 1) / SEG);
+        renderer.drawLine(cx + static_cast<int>(R * cosf(a0)), cy - static_cast<int>(R * sinf(a0)),
+                          cx + static_cast<int>(R * cosf(a1)), cy - static_cast<int>(R * sinf(a1)),
+                          i < segsDone ? 5 : 1, true);
+      }
+      disc(renderer, cx - R, cy, 4, true);
+      disc(renderer, cx + R, cy, 4, true);
+      const float a = 3.14159265f * (1.0f - p);
+      const int sx = cx + static_cast<int>(R * cosf(a)), sy = cy - static_cast<int>(R * sinf(a));
+      disc(renderer, sx, sy, 11, false);
+      disc(renderer, sx, sy, 8, true);
+      disc(renderer, sx, sy, 3, false);
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, cy - c18 - 6, clock, true, B);
+      const char* rise = "05:48";
+      const char* sset = "18:12";
+      renderer.drawText(NOTOSANS_14_FONT_ID, cx - R - renderer.getTextWidth(NOTOSANS_14_FONT_ID, rise) / 2, cy + 8,
+                        rise);
+      renderer.drawText(NOTOSANS_14_FONT_ID, cx + R - renderer.getTextWidth(NOTOSANS_14_FONT_ID, sset) / 2, cy + 8,
+                        sset);
+      break;
+    }
+    case CrossPointSettings::CLOCK_STYLE_TYPO: {
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, hh, true, B);
+      y += c18 + 4;
+      renderer.fillRect((W - 64) / 2, y, 64, 3, true);
+      y += 14;
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, mm, true, B);
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y + c18 + 8, date);
+      break;
+    }
+    default:
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
+      y += c14 + 6;
+      renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, clock, true, B);
+      y += c18 + 6;
+      renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, greeting);
+      break;
+  }
 }
 
 void CoverGridHomeUi::drawEmpty(UiScreen& screen) {

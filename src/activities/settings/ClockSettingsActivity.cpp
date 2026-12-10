@@ -22,17 +22,32 @@ enum MenuItem {
   ITEM_TIMEZONE = 0,
   ITEM_DST,
   ITEM_FORMAT,
+  ITEM_STYLE,
   ITEM_SHOW_ON_HOME,
   ITEM_SYNC,
 };
 
 const StrId menuNames[ClockSettingsActivity::ITEM_COUNT] = {
-    StrId::STR_TIMEZONE,        StrId::STR_CLOCK_DST,      StrId::STR_CLOCK_FORMAT,
+    StrId::STR_TIMEZONE,        StrId::STR_CLOCK_DST,      StrId::STR_CLOCK_FORMAT,       StrId::STR_CLOCK,
     StrId::STR_CLOCK_IN_HEADER, StrId::STR_CLOCK_SYNC_NOW,
 };
 
 const StrId dstNames[CrossPointSettings::CLOCK_DST_MODE_COUNT] = {StrId::STR_CLOCK_DST_AUTO, StrId::STR_STATE_ON,
                                                                   StrId::STR_STATE_OFF};
+
+bool isPt() {
+  const auto lang = I18n::getInstance().getLanguage();
+  return lang == Language::PT || lang == Language::P2;
+}
+// Prototype style names, in CLOCK_STYLE order.
+const char* styleName(uint8_t s) {
+  static const char* const PT[] = {"Clássico", "Digital retrô", "Cartões", "Palavras", "Minimalista", "Arco do dia",
+                                   "Tipográfico"};
+  static const char* const EN[] = {"Classic", "Retro digital", "Cards", "Words", "Minimalist", "Day arc",
+                                   "Typographic"};
+  if (s >= CrossPointSettings::CLOCK_STYLE_COUNT) s = 0;
+  return isPt() ? PT[s] : EN[s];
+}
 }  // namespace
 
 ClockSettingsActivity::ClockSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -44,6 +59,7 @@ void ClockSettingsActivity::onEnter() {
     rowItems_[i].label = I18N.get(menuNames[i]);
     rowItems_[i].actionValue = static_cast<int16_t>(i);
   }
+  rowItems_[ITEM_STYLE].label = isPt() ? "Estilo do relógio" : "Clock style";
 }
 
 const char* ClockSettingsActivity::headerTitle() const { return tr(STR_CLOCK); }
@@ -65,6 +81,9 @@ void ClockSettingsActivity::activateIndex(const int index) {
       break;
     case ITEM_FORMAT:
       SETTINGS.clockFormat = (SETTINGS.clockFormat + 1) % 2;
+      break;
+    case ITEM_STYLE:
+      SETTINGS.clockStyle = (SETTINGS.clockStyle + 1) % CrossPointSettings::CLOCK_STYLE_COUNT;
       break;
     case ITEM_SHOW_ON_HOME:
       SETTINGS.clockShowInHeader = (SETTINGS.clockShowInHeader + 1) % 2;
@@ -95,6 +114,7 @@ void ClockSettingsActivity::buildScreen(UiScreen& screen) {
   const uint8_t dst = SETTINGS.clockDst < CrossPointSettings::CLOCK_DST_MODE_COUNT ? SETTINGS.clockDst : uint8_t{0};
   rowItems_[ITEM_DST].value = I18N.get(dstNames[dst]);
   rowItems_[ITEM_FORMAT].value = SETTINGS.clockFormat == 1 ? tr(STR_CLOCK_FORMAT_12H) : tr(STR_CLOCK_FORMAT_24H);
+  rowItems_[ITEM_STYLE].value = styleName(SETTINGS.clockStyle);
   GUI.setCheckboxRow(rowItems_[ITEM_SHOW_ON_HOME], SETTINGS.clockShowInHeader);
   // The sync row's value is the current time itself: it confirms the sync,
   // previews format/zone changes, and reads "Not Set" until the first sync.

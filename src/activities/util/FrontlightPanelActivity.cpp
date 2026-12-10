@@ -21,6 +21,7 @@
 #include "util/SlideSwitch.h"
 
 namespace fui = freeink::ui;
+extern bool g_elementxSleepRequested;
 
 namespace {
 constexpr fui::ActionId ACTION_BRIGHTNESS = 1;
@@ -29,6 +30,12 @@ constexpr fui::ActionId ACTION_TOGGLE = 3;
 constexpr fui::ActionId ACTION_BRIGHTNESS_STEP = 4;
 constexpr fui::ActionId ACTION_WARMTH_STEP = 5;
 constexpr fui::ActionId ACTION_TILE = 6;  // value = tile index
+constexpr fui::ActionId ACTION_LOCK = 7;
+
+bool uiIsPortuguese() {
+  const auto lang = I18n::getInstance().getLanguage();
+  return lang == Language::PT || lang == Language::P2;
+}
 
 // iOS-style geometry. The panel is a card hanging from the top of the screen:
 // a grabber, full-width slider pills, then a row of quick-setting icons. The chrome
@@ -82,6 +89,8 @@ void FrontlightPanelActivity::onEnter() {
   app.on(ACTION_BRIGHTNESS_STEP, &FrontlightPanelActivity::onBrightnessStepEvent, this);
   app.on(ACTION_WARMTH_STEP, &FrontlightPanelActivity::onWarmthStepEvent, this);
   app.on(ACTION_TILE, &FrontlightPanelActivity::onTileEvent, this);
+  app.on(
+      ACTION_LOCK, [](const fui::ActionEvent&, void*) { g_elementxSleepRequested = true; }, this);
   app.setScreen(&FrontlightPanelActivity::panelScreen, this);
   requestUpdate();
 }
@@ -302,6 +311,7 @@ int FrontlightPanelActivity::computePanelBottom() const {
   // Icons are touch targets, so a buttons-only board gets no row and the
   // sheet is exactly the frontlight controls.
   if (mappedInput.hasTouch()) y += kQuickControlSize;
+  y += tokens.spaceMd + tokens.rowHeight + tokens.spaceSm;  // "Lock screen" button
   // The sheet's grabber band: content margin + grabber + air to the edge.
   // buildPanelScreen() feeds the same theme spacings into SheetProps.
   y += 2 * (tokens.spaceLg + tokens.spaceMd) + kGrabberHeight;
@@ -431,6 +441,8 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
       if (!switchOwned) screen.frame().hit(slot, ACTION_TILE, static_cast<int16_t>(id), fui::InputTouch);
     }
   }
+  screen.spacer(theme.spaceMd);
+  screen.button(uiIsPortuguese() ? "Bloquear tela" : "Lock screen", ACTION_LOCK);
 }
 
 void FrontlightPanelActivity::render(RenderLock&&) {

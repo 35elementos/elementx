@@ -3,6 +3,7 @@
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <HalPowerManager.h>
 #include <I18n.h>
 
 #include <algorithm>
@@ -158,6 +159,16 @@ void CoverGridHomeUi::drawHeaderBand() {
   // pushed screen's header: the battery/clock hold one position across the
   // whole UI, and the grid is widened to meet them (see the hInset above).
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
+  if (halClock.isAvailable()) {
+    // Desktop: the big clock header replaces the stock band; keep only a battery percentage.
+    char batt[8];
+    snprintf(batt, sizeof(batt), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
+    const int w = renderer.getTextWidth(SMALL_FONT_ID, batt);
+    const int corner = BoardConfig::ACTIVE.cornerRadius;
+    renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - w - std::max(metrics.headerSidePadding, corner),
+                      metrics.topPadding + 4, batt);
+    return;
+  }
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
 }
 
@@ -169,15 +180,28 @@ int CoverGridHomeUi::desktopHeaderHeight() const {
 void CoverGridHomeUi::drawDesktopHeader(int y) {
   struct tm t{};
   if (!halClock.isAvailable() || !halClock.localTime(t)) return;
-  static const char* const DAYS[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
-                                     "Thursday", "Friday", "Saturday"};
-  static const char* const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
-                                       "July",    "August",   "September", "October", "November", "December"};
-  char date[48];
-  snprintf(date, sizeof(date), "%s, %s %d", DAYS[t.tm_wday % 7], MONTHS[t.tm_mon % 12], t.tm_mday);
+  const auto lang = I18n::getInstance().getLanguage();
+  const bool pt = lang == Language::PT || lang == Language::P2;
+  static const char* const DAYS_EN[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
+                                        "Thursday", "Friday", "Saturday"};
+  static const char* const DAYS_PT[] = {"domingo", "segunda-feira", "terça-feira", "quarta-feira",
+                                        "quinta-feira", "sexta-feira", "sábado"};
+  static const char* const MONTHS_EN[] = {"January", "February", "March",     "April",   "May",      "June",
+                                          "July",    "August",   "September", "October", "November", "December"};
+  static const char* const MONTHS_PT[] = {"janeiro", "fevereiro", "março",   "abril",   "maio",     "junho",
+                                          "julho",   "agosto",    "setembro", "outubro", "novembro", "dezembro"};
+  char date[56];
+  if (pt) {
+    snprintf(date, sizeof(date), "%s, %d de %s", DAYS_PT[t.tm_wday % 7], t.tm_mday, MONTHS_PT[t.tm_mon % 12]);
+  } else {
+    snprintf(date, sizeof(date), "%s, %s %d", DAYS_EN[t.tm_wday % 7], MONTHS_EN[t.tm_mon % 12], t.tm_mday);
+  }
   char clock[12];
   if (!halClock.formatTime(clock, sizeof(clock), SETTINGS.clockFormat == 1)) clock[0] = '\0';
-  const char* greeting = t.tm_hour < 12 ? "Good morning" : (t.tm_hour < 18 ? "Good afternoon" : "Good evening");
+  const bool morning = t.tm_hour >= 5 && t.tm_hour < 12;
+  const bool afternoon = t.tm_hour >= 12 && t.tm_hour < 18;
+  const char* greeting = pt ? (morning ? "Bom dia" : (afternoon ? "Boa tarde" : "Boa noite"))
+                            : (morning ? "Good morning" : (afternoon ? "Good afternoon" : "Good evening"));
   renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
   y += renderer.getLineHeight(NOTOSANS_14_FONT_ID) + 6;
   renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, clock, true, EpdFontFamily::BOLD);

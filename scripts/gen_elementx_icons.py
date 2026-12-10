@@ -12,7 +12,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SVG = os.path.join(ROOT, "freeink-sdk/libs/assets/Icons/lucide/icons")
 OUT = os.path.join(ROOT, "src/components/elementx")
 SIZES = [16, 18, 20, 22, 24]
-STROKE = 1.8  # prototype stroke width on a 24 viewBox
+# Stroke in DEVICE pixels per icon size (uniform, whole-ish pixel strokes), converted to viewBox units.
+STROKE_PX = {16: 1.5, 18: 1.8, 20: 2.0, 22: 2.0, 24: 2.0}
+SS = 8  # supersampling
+COV = 0.42  # coverage needed for a pixel to be ink
 
 # (enum name, lucide file or inline svg body, filled)
 ICONS = [
@@ -33,7 +36,7 @@ ICONS = [
 ]
 
 
-def svg_for(name, file, filled):
+def svg_for(name, file, filled, px):
     if file is None:  # "nut": hexagon with inner circle
         src = open(os.path.join(SVG, "hexagon.svg")).read()
         body = re.search(r"<svg[^>]*>(.*)</svg>", src, re.S).group(1) + '<circle cx="12" cy="12" r="3"/>'
@@ -42,12 +45,12 @@ def svg_for(name, file, filled):
         body = re.search(r"<svg[^>]*>(.*)</svg>", src, re.S).group(1)
     fill = "currentColor" if filled else "none"
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" '
-            f'fill="{fill}" stroke="#000" stroke-width="{STROKE}" stroke-linecap="round" '
+            f'fill="{fill}" stroke="#000" stroke-width="{STROKE_PX[px] * 24 / px:.4f}" stroke-linecap="round" '
             f'stroke-linejoin="round" color="#000">{body}</svg>')
 
 
 def bitmap(svg, px):
-    big = px * 4
+    big = px * SS
     png = cairosvg.svg2png(bytestring=svg.encode(), output_width=big, output_height=big)
     im = Image.open(io.BytesIO(png)).convert("RGBA")
     bg = Image.new("RGBA", im.size, (255, 255, 255, 255)); bg.paste(im, mask=im.split()[3])
@@ -59,7 +62,7 @@ def bitmap(svg, px):
             b = 0
             for k in range(8):
                 x = xb + k
-                if x < px and pix[x, y] < 150:
+                if x < px and pix[x, y] < 255 * (1 - COV):
                     b |= 1 << (7 - k)
             out.append(b)
     return out
@@ -73,8 +76,8 @@ def main():
         if file is not None and not os.path.exists(os.path.join(SVG, file + ".svg")):
             print("missing", file, file=sys.stderr); continue
         names.append(name)
-        svg = svg_for(name, file, filled)
         for px in SIZES:
+            svg = svg_for(name, file, filled, px)
             d = bitmap(svg, px)
             cpp.append(f"static const uint8_t k{name}{px}[] = {{{','.join('0x%02X' % b for b in d)}}};")
     cpp.append("\nconst IconBitmap kIcons[] = {")

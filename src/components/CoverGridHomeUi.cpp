@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalPowerManager.h>
+#include <WiFi.h>
 #include <I18n.h>
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include "icons/library.h"
 #include "icons/settings2.h"
 #include "icons/transfer.h"
+#include "icons/wifi.h"
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
@@ -165,8 +167,10 @@ void CoverGridHomeUi::drawHeaderBand() {
     snprintf(batt, sizeof(batt), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
     const int w = renderer.getTextWidth(SMALL_FONT_ID, batt);
     const int corner = BoardConfig::ACTIVE.cornerRadius;
-    renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - w - std::max(metrics.headerSidePadding, corner),
-                      metrics.topPadding + 4, batt);
+    const int x = renderer.getScreenWidth() - w - std::max(metrics.headerSidePadding, corner);
+    renderer.drawText(SMALL_FONT_ID, x, metrics.topPadding + 4, batt);
+    // Wi-Fi glyph (same icon as the Wi-Fi screens) only while connected.
+    if (WiFi.status() == WL_CONNECTED) renderer.drawIcon(WifiIcon, x - 32 - 8, metrics.topPadding - 2, 32);
     return;
   }
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);

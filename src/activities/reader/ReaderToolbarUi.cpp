@@ -21,6 +21,8 @@ constexpr fui::ActionId ACTION_PREV = 3;     // scrub row: previous chapter
 constexpr fui::ActionId ACTION_NEXT = 4;     // scrub row: next chapter
 constexpr fui::ActionId ACTION_SCRUB = 5;    // progress track: dragPermille along the book
 constexpr fui::ActionId ACTION_ROW = 6;      // panel list row, value = row index
+constexpr fui::ActionId ACTION_QUICK = 7;    // toolbar quick row, value = 0 Font, 1 Light, 2 Bookmark, 3 Chapters
+constexpr int16_t kQuickRowH = 48;
 
 // Scrub row: two small round-cornered chapter buttons flanking a thin progress
 // track with a round knob -- the reading page's chrome is light, so the
@@ -48,7 +50,7 @@ void ReaderToolbarUi::begin() {
   resetUi();
   pending_ = Routed{};
   nav_.reset();
-  for (fui::ActionId id = ACTION_DISMISS; id <= ACTION_ROW; ++id) {
+  for (fui::ActionId id = ACTION_DISMISS; id <= ACTION_QUICK; ++id) {
     app.on(id, &ReaderToolbarUi::onAction, this);
   }
   app.setScreen(&ReaderToolbarUi::screenFn, this);
@@ -81,7 +83,7 @@ void ReaderToolbarUi::onAction(const fui::ActionEvent& event, void* user) {
   Routed& out = self->pending_;
   out.value = event.value;
   out.permille = event.dragPermille;
-  if (event.action >= ACTION_DISMISS && event.action <= ACTION_ROW) out.event = static_cast<Event>(event.action);
+  if (event.action >= ACTION_DISMISS && event.action <= ACTION_QUICK) out.event = static_cast<Event>(event.action);
   if (out.event == Event::Scrub && event.dragPermille < 0) out.event = Event::None;
   // A handled action repaints through the reader's own fast path, not through
   // app.invalidate(): the page underneath is the reader's to draw.
@@ -136,7 +138,7 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
   // track and its chapter buttons don't crowd the meta line).
   const int16_t metaH = screen.target().lineHeight(tokens.smallText.font);
   const int16_t contentH = static_cast<int16_t>(tokens.spaceMd + kScrubButton + tokens.spaceLg + metaH +
-                                                tokens.spaceSm + kToolRowH + tokens.spaceSm);
+                                                tokens.spaceSm + kToolRowH + tokens.spaceSm + kQuickRowH + tokens.spaceSm);
   fui::SheetProps sheetProps;
   sheetProps.anchor = fui::SheetEdge::Bottom;
   sheetProps.dismissAction = ACTION_DISMISS;
@@ -206,6 +208,25 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
     const fui::Rect titleRect{line.x, line.y, static_cast<int16_t>(line.width - infoW - tokens.spaceMd), line.height};
     if (model_.chapterTitle) screen.target().text(titleRect, model_.chapterTitle, titleStyle);
     if (model_.pageInfo) screen.target().text(line, model_.pageInfo, infoStyle);
+  }
+
+  // Quick row: one-tap Font / Light / Bookmark / Chapters (outlined text slots).
+  {
+    const fui::Rect row = screen.takeTop(kQuickRowH, tokens.spaceSm);
+    const int16_t gap = tokens.spaceSm;
+    const int16_t slotW = static_cast<int16_t>((row.width - 3 * gap) / 4);
+    fui::TextStyle style = tokens.smallText;
+    style.align = fui::TextAlign::Center;
+    for (int i = 0; i < 4; ++i) {
+      const fui::Rect slot{static_cast<int16_t>(row.x + i * (slotW + gap)), row.y, slotW, row.height};
+      screen.target().stroke(slot, fui::Paint::solid(fui::Color::Black), 1, tokens.controlRadius);
+      if (model_.quickLabels[i]) {
+        const int16_t th = screen.target().lineHeight(style.font);
+        screen.target().text(fui::Rect{slot.x, static_cast<int16_t>(slot.y + (slot.height - th) / 2), slot.width, th},
+                             model_.quickLabels[i], style);
+      }
+      screen.frame().hit(slot, ACTION_QUICK, static_cast<int16_t>(i), fui::InputTouch);
+    }
   }
 
   buildToolRow(screen, fui::LayoutAnchor::Top, 0);  // content band already spaceLg-inset

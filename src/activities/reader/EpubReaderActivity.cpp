@@ -46,6 +46,7 @@
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "ReaderToolbarUi.h"
+#include "activities/util/FrontlightPanelActivity.h"
 #include "ReaderUtils.h"
 #include "RecentBooksStore.h"
 #include "SdCardFont.h"
@@ -2711,6 +2712,14 @@ void EpubReaderActivity::renderOverlay() {
     const float bookProgress = epub->calculateProgress(currentSpineIndex, chapterProgress);
     pageInfo = std::to_string(section->currentPage + 1) + "/" + std::to_string(pageCount) + "   " +
                std::to_string(clampPercent(static_cast<int>(bookProgress * 100.0f + 0.5f))) + "%";
+    {
+      const auto lang = I18n::getInstance().getLanguage();
+      const bool pt = lang == Language::PT || lang == Language::P2;
+      model.quickLabels[0] = pt ? "Aa Fonte" : "Aa Font";
+      model.quickLabels[1] = pt ? "Luz" : "Light";
+      model.quickLabels[2] = pt ? "Marcador" : "Bookmark";
+      model.quickLabels[3] = pt ? "Cap\xC3\xADtulos" : "Chapters";
+    }
     model.chapterTitle = chapterTitle.c_str();
     model.pageInfo = pageInfo.c_str();
     model.progressPermille = static_cast<int>(bookProgress * 1000.0f + 0.5f);
@@ -2825,6 +2834,39 @@ void EpubReaderActivity::handleOverlayInput() {
       case ReaderToolbarUi::Event::Tool:
         focusedTool = routed.value;
         openOverlay(toolOverlay(focusedTool));
+        return;
+      case ReaderToolbarUi::Event::Quick:
+        if (routed.value == 3) {
+          focusedTool = 0;
+          openOverlay(Overlay::Contents);
+        } else if (routed.value == 2) {
+          closeOverlayToPage();
+          addBookmark();
+          showBookmarkMessage = true;
+          bookmarkMessageTime = millis();
+          requestUpdate();
+        } else {
+          const bool font = routed.value == 0;
+          overlay = Overlay::None;
+          overlayPopup.dismiss();
+          discardOverlayPage();
+          {
+            RenderLock lock;
+            settleOverlayRefresh();
+          }
+          auto done = [this](const ActivityResult&) {
+            applyReaderTextSettings();
+            requestUpdate();
+          };
+          if (font) {
+            startActivityForResult(std::make_unique<TextSettingsActivity>(renderer, mappedInput,
+                                                                          &sdFontSystem.registry(),
+                                                                          TextSettingsActivity::Tab::Family),
+                                   done);
+          } else {
+            startActivityForResult(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput), done);
+          }
+        }
         return;
       case ReaderToolbarUi::Event::PrevChapter:
         gotoSpine(currentSpineIndex - 1);

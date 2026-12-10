@@ -192,13 +192,15 @@ void LibraryGridActivity::render(RenderLock&&) {
   metricsFor(coverH, coverW);
 
   // Header: [<] Library X/Y [>] [Manage]; each zone is also a touch target.
+  const auto lang = I18n::getInstance().getLanguage();
+  const bool pt = lang == Language::PT || lang == Language::P2;
   char pg[32];
-  snprintf(pg, sizeof(pg), "%s  %d/%d", tr(STR_LIBRARY), page + 1, pageCount());
+  snprintf(pg, sizeof(pg), "%s  %d/%d", pt ? "Biblioteca" : tr(STR_LIBRARY), page + 1, pageCount());
   const int hy = area.y + 8;
   renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 20 / 100 + 4, hy, pg, true, EpdFontFamily::BOLD);
   renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 8 / 100, hy, "<", true, EpdFontFamily::BOLD);
   renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 60 / 100, hy, ">", true, EpdFontFamily::BOLD);
-  const char* manage = "Manage";
+  const char* manage = pt ? "Gerenciar" : "Manage";
   const int mw = renderer.getTextWidth(NOTOSANS_12_FONT_ID, manage);
   const int mx = area.x + area.width * 70 / 100 + (area.width * 30 / 100 - mw) / 2;
   renderer.drawRect(mx - 8, hy - 4, mw + 16, 32);
@@ -247,6 +249,13 @@ void LibraryGridActivity::render(RenderLock&&) {
   }
   if (total == 0) {
     renderer.drawCenteredText(NOTOSANS_14_FONT_ID, area.y + area.height / 2, tr(STR_LIBRARY));
+  }
+
+  {
+    const char* hint = pt ? "Segure OK: gerenciar" : "Hold OK: manage";
+    const int hw = renderer.getTextWidth(SMALL_FONT_ID, hint);
+    renderer.drawText(SMALL_FONT_ID, area.x + (area.width - hw) / 2,
+                      area.y + area.height - renderer.getLineHeight(SMALL_FONT_ID), hint);
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_PREV_PAGE), tr(STR_NEXT_PAGE));

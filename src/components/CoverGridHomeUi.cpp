@@ -2,13 +2,16 @@
 
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <I18n.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <utility>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "fontIds.h"
 #include "UITheme.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
@@ -129,25 +132,21 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
     rect.width = width;
     return rect;
   };
+  // Clean desktop: date, clock and greeting on top, then the continue-reading card.
+  {
+    const int16_t headerHeight = static_cast<int16_t>(desktopHeaderHeight());
+    const auto header = screen.takeTop(headerHeight, theme.spaceLg);
+    drawDesktopHeader(header.y);
+  }
   if (books->empty()) {
     drawTabs(screen, fitTabWidth(tabRect.inset(fui::Insets{0, COVER_CELL_INSET, 0, COVER_CELL_INSET})));
     drawEmpty(screen);
     drawHeaderBand();
     return;
   }
-  // Hero cover matches the grid covers: the body splits into three equal
-  // cover rows (hero + two grid rows), so the featured section is one row
-  // tall and every cover on screen shares one size. The metadata floor still
-  // applies when the rows would be too short for the hero's text lines.
   const fui::Rect body = screen.body();
-  const int rowGap = std::max<int>(4, body.width / 100);
-  grid.gap = grid.rowGap = rowGap;
-  const int coverRowHeight = std::max(1, (body.height - theme.spaceSm - 2 * rowGap) / 3 + COVER_ROW_EXTRA_HEIGHT);
-  const int16_t featuredHeight = std::min<int>(
-      body.height, std::max<int>(coverRowHeight, screen.target().lineHeight(theme.bodyText.font) * (landscape ? 1 : 2) +
-                                                     screen.target().lineHeight(theme.smallText.font) * 2 + 32));
-  drawCurrent(screen, screen.takeTop(featuredHeight, theme.spaceSm), coverRowHeight);
-  drawGrid(screen);
+  grid.gap = grid.rowGap = std::max<int>(4, body.width / 100);
+  drawCurrent(screen, screen.takeTop(body.height, 0), body.height);
   tabRect.x = gridBounds.x + grid.cellInset.left;
   tabRect.width = gridBounds.width - grid.cellInset.left - grid.cellInset.right;
   drawTabs(screen, fitTabWidth(tabRect));
@@ -160,6 +159,30 @@ void CoverGridHomeUi::drawHeaderBand() {
   // whole UI, and the grid is widened to meet them (see the hInset above).
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
+}
+
+int CoverGridHomeUi::desktopHeaderHeight() const {
+  if (!halClock.isAvailable()) return 0;
+  return renderer.getLineHeight(NOTOSANS_14_FONT_ID) * 2 + renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 12;
+}
+
+void CoverGridHomeUi::drawDesktopHeader(int y) {
+  struct tm t{};
+  if (!halClock.isAvailable() || !halClock.localTime(t)) return;
+  static const char* const DAYS[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
+                                     "Thursday", "Friday", "Saturday"};
+  static const char* const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
+                                       "July",    "August",   "September", "October", "November", "December"};
+  char date[48];
+  snprintf(date, sizeof(date), "%s, %s %d", DAYS[t.tm_wday % 7], MONTHS[t.tm_mon % 12], t.tm_mday);
+  char clock[12];
+  if (!halClock.formatTime(clock, sizeof(clock), SETTINGS.clockFormat == 1)) clock[0] = '\0';
+  const char* greeting = t.tm_hour < 12 ? "Good morning" : (t.tm_hour < 18 ? "Good afternoon" : "Good evening");
+  renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, date);
+  y += renderer.getLineHeight(NOTOSANS_14_FONT_ID) + 6;
+  renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, clock, true, EpdFontFamily::BOLD);
+  y += renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 6;
+  renderer.drawCenteredText(NOTOSANS_14_FONT_ID, y, greeting);
 }
 
 void CoverGridHomeUi::drawEmpty(UiScreen& screen) {

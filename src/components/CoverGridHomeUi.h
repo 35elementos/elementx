@@ -34,6 +34,8 @@ class CoverGridHomeUi final : public UiAppHost {
   static void onAction(const freeink::ui::ActionEvent& event, void* user);
   void draw(UiScreen& screen);
   void drawHeaderBand();
+  int desktopHeaderHeight() const;
+  void drawDesktopHeader(int y);
   void drawEmpty(UiScreen& screen);
   void drawCurrent(UiScreen& screen, freeink::ui::Rect rect, int coverRowHeight);
   void drawGrid(UiScreen& screen);

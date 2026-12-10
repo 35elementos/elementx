@@ -30,6 +30,7 @@ class TextSettingsActivity final : public UiTabListActivity {
   // Row indices per tab. enum class (not plain enum) so a LayoutRow can't be
   // silently confused with a StyleRow of equal value.
   enum class LayoutRow {
+    Presets,  // ElementX: Conforto / Compacto / Acessivel quick presets
     LineSpacing,
     WordSpacing,
     CharacterSpacing,
@@ -62,6 +63,7 @@ class TextSettingsActivity final : public UiTabListActivity {
   // installed point sizes. Call after any family change.
   void rebuildSizeList();
   void confirmLayoutRow(int row);
+  void applyPreset(int preset);
   void confirmStyleRow(int row);
   // Applies the row at the given list index for the active tab (Confirm and tap share this).
   void activateRow(int row);

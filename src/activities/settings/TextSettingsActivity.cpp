@@ -35,6 +35,17 @@ constexpr StrId ORIENTATION_ROW_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCA
 constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
                                         StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW};
 
+bool isPt() {
+  const auto lang = I18n::getInstance().getLanguage();
+  return lang == Language::PT || lang == Language::P2;
+}
+const char* presetsLabel() { return isPt() ? "Atalhos" : "Presets"; }
+const char* presetName(int i) {
+  static const char* const PT[] = {"Conforto", "Compacto", "Acess\xC3\xADvel"};
+  static const char* const EN[] = {"Comfort", "Compact", "Accessible"};
+  return isPt() ? PT[i] : EN[i];
+}
+
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
   if (sdFontFamilyName[0] != '\0' && registry) {
     const auto& families = registry->getFamilies();
@@ -125,7 +136,7 @@ void TextSettingsActivity::rebuildRowItems() {
         item.label = sizes_[i].name.c_str();
         break;
       case Tab::Layout:
-        item.label = I18N.get(LAYOUT_ROW_NAME_IDS[i]);
+        item.label = i == static_cast<int>(LayoutRow::Presets) ? presetsLabel() : I18N.get(LAYOUT_ROW_NAME_IDS[i - 1]);
         break;
       case Tab::Style:
         item.label = I18N.get(STYLE_ROW_NAME_IDS[i]);
@@ -386,8 +397,48 @@ void TextSettingsActivity::applySize(int listIndex) {
   sdFontSystem.ensureLoaded(renderer);
 }
 
+// ElementX presets (prototype TEXT_PRESETS): size as % of the default point size,
+// line spacing, alignment and margin. Only existing settings fields are written.
+void TextSettingsActivity::applyPreset(int preset) {
+  struct Preset {
+    int sizePct;
+    uint8_t lineSpacing;
+    uint8_t align;
+    uint8_t margin;
+  };
+  static constexpr Preset PRESETS[] = {
+      {100, CrossPointSettings::LINE_SPACING_175, CrossPointSettings::JUSTIFIED, 15},
+      {89, CrossPointSettings::LINE_SPACING_145, CrossPointSettings::LEFT_ALIGN, 5},
+      {200, CrossPointSettings::LINE_SPACING_175, CrossPointSettings::LEFT_ALIGN, 30},
+  };
+  if (preset < 0 || preset >= static_cast<int>(std::size(PRESETS))) return;
+  const Preset& p = PRESETS[preset];
+  {
+    RenderLock lock;
+    std::vector<uint8_t> points;
+    for (const auto& s : sizes_) points.push_back(s.pointSize);
+    const int want = CrossPointSettings::DEFAULT_FONT_POINT_SIZE * p.sizePct / 100;
+    SETTINGS.fontPointSize = snapToNearestPointSize(points, static_cast<uint8_t>(want));
+    for (size_t i = 0; i < sizes_.size(); i++) {
+      if (sizes_[i].pointSize == SETTINGS.fontPointSize) currentSizeIndex_ = static_cast<int>(i);
+    }
+    sdFontSystem.ensureLoaded(renderer);
+  }
+  SETTINGS.lineSpacing = p.lineSpacing;
+  SETTINGS.paragraphAlignment = p.align;
+  SETTINGS.screenMargin = p.margin;
+  SETTINGS.saveToFile();
+  requestUpdate();
+}
+
 void TextSettingsActivity::confirmLayoutRow(int row) {
   switch (static_cast<LayoutRow>(row)) {
+    case LayoutRow::Presets: {
+      const char* const options[] = {presetName(0), presetName(1), presetName(2)};
+      optionPopup_.show(presetsLabel(), options, 3, -1, [this](int idx) { applyPreset(idx); });
+      requestUpdate();
+      break;
+    }
     case LayoutRow::ParaSpacing:
       SETTINGS.extraParagraphSpacing = !SETTINGS.extraParagraphSpacing;
       SETTINGS.saveToFile();

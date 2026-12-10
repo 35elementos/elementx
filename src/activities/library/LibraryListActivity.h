@@ -31,7 +31,7 @@
 // indexed book so an allocation failure remains recoverable on the C3.
 class LibraryListActivity final : public UiTabListActivity {
  public:
-  LibraryListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  LibraryListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromGrid = false);
 
   void onEnter() override;
   void onExit() override;
@@ -141,6 +141,7 @@ class LibraryListActivity final : public UiTabListActivity {
   // Direction-space translation of the matched rows. Call on sort toggles.
   void refreshOverlap();
 
+  const bool fromGrid;
   library::LibraryIndexFile index;
   int activeTabIndex = 0;
   library::SortOrder sortOrder = library::SortOrder::RecentDesc;

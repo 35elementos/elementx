@@ -18,6 +18,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
+#include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -124,11 +125,43 @@ void LibraryGridActivity::loop() {
     return;
   }
   const int pages = pageCount();
+  if (mappedInput.wasLongPressed(B::Confirm, 700)) {
+    index.close();
+    activityManager.goToLibraryList();
+    return;
+  }
   auto gotoPage = [&](int p, int s) {
     page = (p + pages) % pages;
     sel = s;
     pageDirty = true;
   };
+  int tx = 0, ty = 0;
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    const Rect area = UITheme::getInstance().getScreenSafeArea(renderer, true);
+    if (ty < area.y + HEADER_H) {
+      const int rel = (tx - area.x) * 100 / std::max(1, area.width);
+      if (rel < 20) {
+        gotoPage(page - 1, 0);
+      } else if (rel >= 50 && rel < 70) {
+        gotoPage(page + 1, 0);
+      } else if (rel >= 70) {
+        index.close();
+        activityManager.goToLibraryList();
+      }
+    } else {
+      const int cellW = area.width / 2;
+      const int cellH = (area.height - HEADER_H) / 2;
+      const int col = (tx - area.x) / std::max(1, cellW);
+      const int row = (ty - area.y - HEADER_H) / std::max(1, cellH);
+      const int i = row * 2 + col;
+      if (col >= 0 && col < 2 && row >= 0 && row < 2 && cells[i].valid) {
+        const std::string path = cells[i].path;
+        index.close();
+        onSelectBook(path);
+      }
+    }
+    return;
+  }
   if (mappedInput.wasReleased(B::Right)) {
     gotoPage(page + 1, 0);
   } else if (mappedInput.wasReleased(B::Left)) {
@@ -158,12 +191,18 @@ void LibraryGridActivity::render(RenderLock&&) {
   int coverH, coverW;
   metricsFor(coverH, coverW);
 
-  // Header: title left, page counter right.
-  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + PAD, area.y + 8, tr(STR_LIBRARY), true, EpdFontFamily::BOLD);
-  char pg[20];
-  snprintf(pg, sizeof(pg), "%d / %d", page + 1, pageCount());
-  renderer.drawText(NOTOSANS_12_FONT_ID, area.x + area.width - PAD - renderer.getTextWidth(NOTOSANS_12_FONT_ID, pg),
-                    area.y + 10, pg);
+  // Header: [<] Library X/Y [>] [Manage]; each zone is also a touch target.
+  char pg[32];
+  snprintf(pg, sizeof(pg), "%s  %d/%d", tr(STR_LIBRARY), page + 1, pageCount());
+  const int hy = area.y + 8;
+  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 20 / 100 + 4, hy, pg, true, EpdFontFamily::BOLD);
+  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 8 / 100, hy, "<", true, EpdFontFamily::BOLD);
+  renderer.drawText(NOTOSANS_14_FONT_ID, area.x + area.width * 60 / 100, hy, ">", true, EpdFontFamily::BOLD);
+  const char* manage = "Manage";
+  const int mw = renderer.getTextWidth(NOTOSANS_12_FONT_ID, manage);
+  const int mx = area.x + area.width * 70 / 100 + (area.width * 30 / 100 - mw) / 2;
+  renderer.drawRect(mx - 8, hy - 4, mw + 16, 32);
+  renderer.drawText(NOTOSANS_12_FONT_ID, mx, hy + 2, manage);
   renderer.fillRect(area.x + PAD, area.y + HEADER_H - 6, area.width - 2 * PAD, 1);
 
   for (int i = 0; i < PER_PAGE; ++i) {

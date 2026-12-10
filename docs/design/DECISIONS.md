@@ -13,10 +13,17 @@ Lido por todo lote futuro. Onde isto conflitar com `SPEC.md` / `GLOBAL.md`, vale
 - **Tamanho: só passos** A− / valor (ex. "100%") / A+. Sem slider de ajuste fino. Os passos seguem os tamanhos da fonte.
 - **Fontes**: botões redondos pequenos numa linha, cada um com "Aa" desenhado **na própria fonte**; selecionada = preenchida de preto com "Aa" branco. Se não couberem (mais de 7), a linha pagina com setas, sem cortar chip. "Aa" vem de bitmaps embutidos (`tools/gen_font_chips.py` → `ExFontChips.cpp`); família desconhecida mostra as iniciais.
 - Espaçamento, Alinhamento, Margens: controles segmentados só com ícones (3 opções). Leitura biônica: um interruptor compacto. Atalhos (Conforto/Compacto/Acessível) e Virada auto numa linha cada.
-- Rotação e itens raros ficam atrás de **"Mais opções"** → Ajustes › Leitura. Nada some.
+- Rotação (botão) e "Mais opções" → Ajustes › Leitura dividem a última linha da folha.
 - **Sem piscar**: a folha não fecha. Mudanças são agrupadas (~600 ms após o último toque); o capítulo é repaginado uma vez e página + folha são redesenhadas juntas em **um único** refresh rápido (FAST). Um "…" aparece no canto da folha enquanto repagina.
 - Teclas físicas: setas movem o foco entre os controles, Confirmar ativa, Voltar fecha a folha.
 
 ## 3. Gestos da página (leitura)
 - **Pinça** (dois dedos, GT911 reporta multitoque): um passo de tamanho por gesto, aplicado quando os dedos levantam.
 - **Arrastar na borda** (faixa de 26 px): direita = brilho, esquerda = temperatura; a luz muda ao vivo, a tela não é redesenhada a cada passo. O modo canhoto ainda não existe no firmware (itens "em breve"); quando existir, inverte as bordas.
+
+## 4. Rotação: um botão que gira 90° a cada toque, em vez de 4 opções
+- Um único botão (ícone rotate-cw + rótulo "Retrato 0°", "Paisagem 90°", "Invertido 180°", "Paisagem 270°") gira a tela 90° no sentido horário a cada toque. Ordem = enum de orientação (0 → 1 → 2 → 3 → 0). Substitui os seletores de 4 opções em Ajustes › Leitura, Ajustes › Tela e no menu Texto (Layout).
+- Na folha Fonte fica na última linha, ao lado de "Mais opções". Vários toques seguidos são agrupados (~600 ms): só a orientação final é aplicada, uma vez.
+- Na folha, a paisagem (480 px de altura) não comporta a folha de 416 px: ao aplicar, a folha **fecha** e a página gira inteira. Como a rotação muda todos os pixels, usa-se **um** refresh HALF no final (em vez de FAST, que deixaria fantasmas).
+- Teclas físicas: o botão é focável; Confirmar gira.
+- **Rotação automática removida**: o X4 Pro não tem sensor de movimento. A única função automática de leitura é a virada automática de página por tempo.

@@ -497,7 +497,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
               case Row::Nav: {
                 const int chev = 18;
                 const int ccx = inset ? rx + rw - 35 : rx + rw - 15 - chev / 2;
-                iconCenter(r, Ic::ChevronRight, chev, ccx, cy);
+                iconCenter(r, row.rotateIcon ? Ic::Rotate : Ic::ChevronRight, chev, ccx, cy);
                 if (row.value) textCY(r, F_13_SB, ccx - chev / 2 - 8, cy, row.value().c_str(), Align::Right);
                 break;
               }

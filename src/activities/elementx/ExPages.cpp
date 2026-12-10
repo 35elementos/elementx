@@ -172,8 +172,14 @@ Row warmthSlider() {
                 });
 }
 
-const std::vector<std::string> kRotation = {"Retrato \xC2\xB7 0\xC2\xB0", "Paisagem \xC2\xB7 90\xC2\xB0",
-                                            "Retrato invertido \xC2\xB7 180\xC2\xB0", "Paisagem invertida \xC2\xB7 270\xC2\xB0"};
+// One button: each tap turns the screen 90 degrees clockwise (0 -> 90 -> 180 -> 270 -> 0 = enum order).
+Row rotateRow(const char* t, const char* d) {
+  static const char* const kNames[] = {"Retrato 0\xC2\xB0", "Paisagem 90\xC2\xB0", "Invertido 180\xC2\xB0", "Paisagem 270\xC2\xB0"};
+  Row r = nav(t, d, [] { SETTINGS.orientation = (SETTINGS.orientation + 1) % CrossPointSettings::ORIENTATION_COUNT; save(); });
+  r.rotateIcon = true;
+  r.value = [] { return std::string(kNames[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]); };
+  return r;
+}
 
 std::vector<std::string> homeActionLabels() {
   // Order of HomeButtonAction.
@@ -427,8 +433,7 @@ void buildTela(ex::Page& p, const Env& e) {
                            selU8("Porcentagem da bateria", "Onde o n\xC3\xBA""mero aparece na barra", &CrossPointSettings::hideBatteryPercentage,
                                  {"Externa", "Interna", "Ocultar"})}));
   p.blocks.push_back(sec("ROTA\xC3\x87\xC3\x83O"));
-  p.blocks.push_back(card({selU8("Rota\xC3\xA7\xC3\xA3o da tela", "4 orienta\xC3\xA7\xC3\xB5""es \xC2\xB7 tamb\xC3\xA9m no menu Texto da leitura", &CrossPointSettings::orientation, kRotation),
-                           soonSw("Autom\xC3\xA1tica", "Segue o sensor ao virar o aparelho")}));
+  p.blocks.push_back(card({rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio")}));
   p.blocks.push_back(sec("REL\xC3\x93GIO DO DESKTOP"));
   Row clk = nav("Estilo do rel\xC3\xB3gio", "7 estilos \xC2\xB7 tamb\xC3\xA9m segurando o rel\xC3\xB3gio no Desktop", [&e] { e.launch(A_CLOCK); });
   Row csz = mk(Row::Slider, "Tamanho do rel\xC3\xB3gio", "");
@@ -519,8 +524,7 @@ void buildLeitura(ex::Page& p, const Env& e) {
                  [](int i) { SETTINGS.screenMargin = rs::marginSetting(i); save(); });
   p.blocks.push_back(card({selU8("Alinhamento", "Como o texto se distribui na p\xC3\xA1gina", &CrossPointSettings::paragraphAlignment,
                                  {"Justificado", "\xC3\x80 esquerda", "Centralizado", "\xC3\x80 direita", "Estilo do livro"}),
-                           selU8("Dire\xC3\xA7\xC3\xA3o de leitura", "Orienta\xC3\xA7\xC3\xA3o da p\xC3\xA1gina \xC2\xB7 4 posi\xC3\xA7\xC3\xB5""es, igual a Tela e ao menu Texto da leitura",
-                                 &CrossPointSettings::orientation, kRotation),
+                           rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio"),
                            marg, soonSw("Rodap\xC3\xA9 da leitura", "S\xC3\xB3 cap\xC3\xADtulo, hor\xC3\xA1rio e bateria \xE2\x80\x94 sem o nome do livro nas p\xC3\xA1ginas", true)}));
   p.blocks.push_back(sec("FERRAMENTAS DE LEITURA"));
   p.blocks.push_back(card({swU8("Leitura bi\xC3\xB4nica", "Primeiras letras de cada palavra em negrito para guiar o olhar", &CrossPointSettings::focusReadingEnabled),

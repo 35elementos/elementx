@@ -48,6 +48,7 @@ enum class Act : uint8_t {
   SearchInput,
   SearchGo,
   SearchResult,  // v = result index
+  RotStep,       // Fonte sheet: one button, each tap turns the screen 90 deg clockwise
   More,          // Fonte sheet: "Mais opcoes" -> Ajustes > Leitura
   ChipPage,      // Fonte sheet: font chip row paging, v = -1 / +1
   Panel          // tap on the sheet body that does nothing

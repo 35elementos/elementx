@@ -2739,6 +2739,7 @@ void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint)
   if (!textApplyPending) return;
   textApplyPending = false;
   if (!relayout) {
+    rotatePending = false;  // the reader reflows on return (appliedOrientation != SETTINGS.orientation)
     SETTINGS.saveToFile();
     return;
   }
@@ -2746,6 +2747,18 @@ void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint)
     sheetBusy = true;  // "..." hint on the sheet while the chapter re-paginates
     repaintOverlay();
     sheetBusy = false;
+  }
+  if (rotatePending) {
+    // The rotated frame is 800x480: the 416 px sheet would cover ~87% of it, so close it and show the page. Rotation
+    // changes every pixel, so one HALF refresh (pagesUntilFullRefresh = 1) cleans the panel once instead of FAST ghosting.
+    rotatePending = false;
+    SETTINGS.saveToFile();
+    applyOrientation(SETTINGS.orientation);
+    overlay = Overlay::None;
+    sheets.kind = rs::Kind::None;
+    overlayPopup.dismiss();
+    pagesUntilFullRefresh = 1;
+    lastPageTurnTime = millis();
   }
   applyReaderTextSettings();
   discardOverlayPage();  // the stored page is laid out with the old settings
@@ -3028,6 +3041,12 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
         discardOverlayPage();
         requestUpdate();
       }
+      return;
+    case Act::RotStep:
+      // Debounced like the other Fonte options: only the final orientation is applied (see commitPendingText).
+      SETTINGS.orientation = (SETTINGS.orientation + 1) % CrossPointSettings::ORIENTATION_COUNT;
+      rotatePending = true;
+      scheduleTextApply();
       return;
     case Act::RotAuto:
       return;  // no automatic rotation sensor use in this firmware

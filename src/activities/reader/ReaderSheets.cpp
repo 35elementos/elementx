@@ -392,15 +392,20 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     }
   }
 
-  // More options -> Ajustes > Leitura (rotation, advanced layout, images, status bar ...)
+  // Bottom row: rotate button (each tap = 90 deg clockwise, label = current orientation) | "Mais opcoes" -> Ajustes > Leitura
   r.fillRect(34, top + 368, 412, 1, true);
   {
-    const Box b{34, top + 372, 412, 36};
+    static const char* const kRot[] = {"Retrato 0\xC2\xB0", "Paisagem 90\xC2\xB0", "Invertido 180\xC2\xB0", "Paisagem 270\xC2\xB0"};
+    const Box rb{34, top + 374, 200, 34};
+    const bool rf = foc(rb, Act::RotStep);
+    ctl(r, rb, 17, false, rf);
+    ex::iconCenter(r, Ic::Rotate, 18, rb.x + 22, rb.y + rb.h / 2);
+    ex::textCY(r, ex::F_13_SB, rb.x + 40, rb.y + rb.h / 2, kRot[d.rot & 3], Align::Left);
+    const Box b{246, top + 374, 200, 34};
     const bool f = foc(b, Act::More);
     if (f) ex::roundBox(r, b, 14, false, 2, 3);
-    ex::textCY(r, ex::F_13_SB, kPadX + 4, top + 390, T("Mais op\xC3\xA7\xC3\xB5" "es", "More options"), Align::Left);
-    ex::textCY(r, ex::F_12_MD, 400, top + 391, T("Rota\xC3\xA7\xC3\xA3o e mais", "Rotation and more"), Align::Right);
-    ex::iconCenter(r, Ic::ChevronRight, 16, 432, top + 390);
+    ex::textCY(r, ex::F_13_SB, b.x + 12, b.y + b.h / 2, T("Mais op\xC3\xA7\xC3\xB5" "es", "More options"), Align::Left);
+    ex::iconCenter(r, Ic::ChevronRight, 16, b.x + b.w - 14, b.y + b.h / 2);
   }
 }
 

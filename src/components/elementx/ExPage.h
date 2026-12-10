@@ -29,6 +29,7 @@ struct Row {
   std::function<int()> index;          // Select: current option
   std::function<void(int)> choose;     // Select
   std::function<void()> go;            // Nav / Radio
+  bool rotateIcon = false;             // Nav: a rotate-cw button (go() advances a setting) instead of the chevron
   int min = 0, max = 100, step = 1;    // Slider
   std::function<int()> get;
   std::function<void(int)> set;

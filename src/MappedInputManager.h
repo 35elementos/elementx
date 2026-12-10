@@ -99,9 +99,30 @@ class MappedInputManager {
   bool wasHomeGesture() const;
   // Configured one-frame action, independent of the gesture that triggered it.
   HomeButtonAction homeButtonAction() const { return homeAction; }
+  // ElementX side-button map: the one-frame action produced by the side
+  // buttons (tap / double-tap / hold) for this frame, or Ignore when the map
+  // is idle. Read like homeButtonAction(); the frame's action expires on the
+  // next update(), and transfer loops defer it the same way.
+  HomeButtonAction sideButtonAction() const { return sideAction; }
+  // The labelled side button (Up = left, Down = right on the X4 Pro, after
+  // the orientation swap) that produced the current sideButtonAction();
+  // meaningful only when the action is direction-sensitive (SkipChapter).
+  Button sideActionButton() const { return sideActionButton_; }
+  // ElementX L+R chord: the one-frame action fired when both side buttons
+  // were pressed together, or Ignore. Consumed like homeButtonAction().
+  HomeButtonAction sideChordAction() const { return chordAction; }
   void resetHomeButtonInput() const {
     homeButtonInput.reset();
     deferredHomeAction = HomeButtonAction::Ignore;
+    // ElementX side-button map: a deferred side/chord action or a mid-press
+    // state machine must not survive an activity transition and fire in the
+    // new activity.
+    deferredSideAction = HomeButtonAction::Ignore;
+    deferredChordAction = HomeButtonAction::Ignore;
+    sideLeftState = SideButtonState{};
+    sideRightState = SideButtonState{};
+    firstSideButton = 0xFF;
+    chordSuppressedButtons = 0;
   }
   bool wasMenuGesture() const;
   // Bottom-edge up-swipe as the reader-menu gesture (SHOW_READER_MENU's Swipe
@@ -137,7 +158,28 @@ class MappedInputManager {
 
   Button mapScreenDirection(Button button) const;
   Labels mapFrontLabels(const char* back, const char* confirm, const char* left, const char* right) const;
+  // ElementX side-button map state: one per physical side button.
+  struct SideButtonState {
+    enum class Phase : uint8_t { Idle, Held, PendingTap };
+    Phase phase = Phase::Idle;
+    // Press time in Held; release time in PendingTap (double-tap window).
+    unsigned long pressedAt = 0;
+    unsigned long nextRepeatAt = 0;
+    bool holdFired = false;
+  };
+
   bool mapButton(Button button, bool (HalGPIO::*fn)(uint8_t) const) const;
+  // ElementX side-button map: chord detection, then the per-button
+  // tap/double-tap/hold state machines. Runs from update(), after the
+  // home-key handling, so a chord can suppress the individual edges.
+  void updateSideButtonMap() const;
+  void updateSideButton(uint8_t hwButton, SideButtonState& state, uint8_t tapAction, uint8_t doubleTapAction,
+                        uint8_t holdAction, Button logicalButton, unsigned long now) const;
+  void emitSideAction(HomeButtonAction action, Button button) const;
+  void fireSideChord(unsigned long now) const;
+  // True while a fired chord suppresses this button's edges (side-derived
+  // buttons only; front buttons are untouched).
+  bool isChordSuppressed(Button button) const;
   // SDK edge classification (fui::edgeSwipe) + the shared decode/held-time
   // bookkeeping; the wrappers below give each edge its board meaning.
   bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
@@ -155,6 +197,23 @@ class MappedInputManager {
   mutable HomeButtonInput homeButtonInput;
   mutable HomeButtonAction homeAction = HomeButtonAction::Ignore;
   mutable HomeButtonAction deferredHomeAction = HomeButtonAction::Ignore;
+  // ElementX side-button map (see updateSideButtonMap): one-shot actions for
+  // this frame, plus the per-button tap/double-tap/hold state. The map owns
+  // the side buttons only while sideButtonMapActive(); with every map entry
+  // at Ignore the legacy layout/long-press paths apply instead.
+  mutable HomeButtonAction sideAction = HomeButtonAction::Ignore;
+  mutable HomeButtonAction deferredSideAction = HomeButtonAction::Ignore;
+  mutable HomeButtonAction chordAction = HomeButtonAction::Ignore;
+  mutable HomeButtonAction deferredChordAction = HomeButtonAction::Ignore;
+  mutable Button sideActionButton_ = Button::Confirm;
+  mutable SideButtonState sideLeftState{};
+  mutable SideButtonState sideRightState{};
+  // First side-button press of a possible L+R chord (HalGPIO index, 0xFF = none).
+  mutable unsigned long firstSidePressAt = 0;
+  mutable uint8_t firstSideButton = 0xFF;
+  // Bitmask over HalGPIO indices whose press/release edges a fired chord
+  // suppresses for the rest of that press cycle.
+  mutable uint8_t chordSuppressedButtons = 0;
   mutable bool touchHeldOverrideValid = false;
   mutable unsigned long touchHeldOverrideMs = 0;
   mutable unsigned long touchHeldOverrideAt = 0;

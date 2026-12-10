@@ -5,10 +5,16 @@
 #include <HalClock.h>
 #include <HalFrontlight.h>
 #include <HalTiltSensor.h>
+#include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 #include <esp_mac.h>
 
 #include <cstdio>
+#include <utility>
 
+#include "CreditsActivity.h"
+#include "I18nKeys.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 
@@ -27,12 +33,15 @@ enum MenuItem {
   ITEM_RTC,
   ITEM_IMU,
   ITEM_MAC,
+  // ElementX credits entry: opens the dedicated credits screen. Unlike the
+  // hardware rows above, its label is translated (see AboutActivity.cpp).
+  ITEM_CREDITS,
 };
 
 // Deliberately hardcoded English, exempt from the tr() rule: support reads
 // these screenshots across every device language, so the labels must be
 // identical on every unit.
-const char* const menuNames[AboutActivity::ITEM_COUNT] = {
+const char* const menuNames[ITEM_MAC + 1] = {
     "Device", "Firmware",          "Chip",        "Flash", "Display Controller", "Resolution", "Touch", "Frontlight",
     "RTC",    "Tilt Sensor (IMU)", "MAC Address",
 };
@@ -77,20 +86,32 @@ const char* touchControllerName(const BoardConfig::TouchController c) {
   }
   return nullptr;
 }
+
+// ElementX no-scroll About: 12 rows do not fit on one 480x800 page, so the
+// hub splits the hardware rows into two groups (6 + 5) plus Credits.
+constexpr MenuItem DEVICE_ITEMS[] = {ITEM_DEVICE, ITEM_CHIP, ITEM_FLASH, ITEM_DISPLAY, ITEM_RESOLUTION, ITEM_TOUCH};
+constexpr MenuItem SYSTEM_ITEMS[] = {ITEM_FIRMWARE, ITEM_FRONTLIGHT, ITEM_RTC, ITEM_IMU, ITEM_MAC};
 }  // namespace
 
-AboutActivity::AboutActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("About", renderer, mappedInput) {}
+AboutActivity::AboutActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Group group)
+    : UiListActivity("About", renderer, mappedInput), group_(group) {}
 
-const char* AboutActivity::headerTitle() const { return "About"; }
+const char* AboutActivity::headerTitle() const {
+  switch (group_) {
+    case Group::Device:
+      return tr(STR_ABOUT_DEVICE);
+    case Group::System:
+      return tr(STR_CAT_SYSTEM);
+    case Group::Hub:
+      break;
+  }
+  return tr(STR_ABOUT);
+}
 
 void AboutActivity::onEnter() {
-  UiListActivity::onEnter();
-  for (int i = 0; i < ITEM_COUNT; i++) {
-    rowItems_[i].label = menuNames[i];
-    rowItems_[i].actionValue = static_cast<int16_t>(i);
-  }
-
+  // Populate the values and visible rows BEFORE the base onEnter(): it
+  // issues requestUpdate(), and listCount() must already be final when the
+  // render task builds the screen, or it would briefly see an empty list.
   char buf[32];
   // Hardware and firmware information is fixed after boot; fill it once here.
   // BoardConfig::ACTIVE reflects RUNTIME detection: selectDevice() picked the
@@ -115,6 +136,74 @@ void AboutActivity::onEnter() {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   rowValues_[ITEM_MAC] = buf;
+
+  // Visible rows depend on the group. Hardware labels are deliberately
+  // hardcoded English (menuNames covers them): support reads these
+  // screenshots across every device language, so the labels must be
+  // identical on every unit. Group and credits labels are translated.
+  visibleCount_ = 0;
+  const auto addInfo = [this](int item) {
+    if (visibleCount_ >= ITEM_COUNT) return;  // Guard: a future group-table edit must not overrun the row arrays.
+    rowItems_[visibleCount_].label = menuNames[item];
+    rowItems_[visibleCount_].actionValue = static_cast<int16_t>(visibleCount_);
+    rowKinds_[visibleCount_] = RowKind::Info;
+    visibleItems_[visibleCount_] = item;
+    visibleCount_++;
+  };
+  const auto addGroup = [this](const char* label, RowKind kind) {
+    if (visibleCount_ >= ITEM_COUNT) return;  // Guard: see addInfo.
+    rowItems_[visibleCount_].label = label;
+    rowItems_[visibleCount_].actionValue = static_cast<int16_t>(visibleCount_);
+    rowKinds_[visibleCount_] = kind;
+    visibleItems_[visibleCount_] = -1;
+    visibleCount_++;
+  };
+  switch (group_) {
+    case Group::Hub:
+      addGroup(tr(STR_ABOUT_DEVICE), RowKind::GroupDevice);
+      addGroup(tr(STR_CAT_SYSTEM), RowKind::GroupSystem);
+      // The credits entry is translated, unlike the hardware rows: it names
+      // the ElementX author, so it must read naturally in the device language.
+      addGroup(tr(STR_ABOUT_CREDITS), RowKind::Credits);
+      break;
+    case Group::Device:
+      for (MenuItem item : DEVICE_ITEMS) addInfo(item);
+      break;
+    case Group::System:
+      for (MenuItem item : SYSTEM_ITEMS) addInfo(item);
+      break;
+  }
+
+  UiListActivity::onEnter();
+}
+
+void AboutActivity::activateIndex(int index) {
+  if (index < 0 || index >= visibleCount_) return;
+  // Clear any tap flash for this tap (including no-op taps on informational
+  // rows) so it can't gray an element on the next screen (UiListActivity
+  // contract).
+  app.clearTapFlash();
+  switch (rowKinds_[index]) {
+    case RowKind::Info:
+      return;  // Hardware rows are informational.
+    case RowKind::GroupDevice:
+    case RowKind::GroupSystem: {
+      const Group group = rowKinds_[index] == RowKind::GroupDevice ? Group::Device : Group::System;
+      if (auto activity = makeUniqueNoThrow<AboutActivity>(renderer, mappedInput, group)) {
+        startActivityForResult(std::move(activity), nullptr);
+      } else {
+        LOG_ERR("ABOUT", "OOM: AboutActivity group");
+      }
+      return;
+    }
+    case RowKind::Credits:
+      if (auto activity = makeUniqueNoThrow<CreditsActivity>(renderer, mappedInput)) {
+        startActivityForResult(std::move(activity), nullptr);
+      } else {
+        LOG_ERR("ABOUT", "OOM: CreditsActivity");
+      }
+      return;
+  }
 }
 
 void AboutActivity::buildScreen(UiScreen& screen) {
@@ -123,13 +212,13 @@ void AboutActivity::buildScreen(UiScreen& screen) {
                                                 static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
-  for (int i = 0; i < ITEM_COUNT; i++) {
-    rowItems_[i].value = rowValues_[i].c_str();
+  for (int i = 0; i < visibleCount_; i++) {
+    rowItems_[i].value = visibleItems_[i] >= 0 ? rowValues_[visibleItems_[i]].c_str() : nullptr;
   }
 
   fui::ListProps props;
   props.items = rowItems_;
-  props.count = ITEM_COUNT;
+  props.count = static_cast<uint16_t>(visibleCount_);
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;

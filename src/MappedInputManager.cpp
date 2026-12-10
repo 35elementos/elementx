@@ -14,6 +14,22 @@
 
 namespace fui = freeink::ui;
 
+namespace {
+// ElementX light-shortcut hub: holding Home toggles the frontlight when the
+// hub switch is on and the hold is not bound to another action. A hold the
+// user bound to something else keeps that action; with the switch off, an
+// unbound hold stays unbound instead of toggling the light. The hub screen
+// exists only on the X4 Pro, so only there may an unbound hold gain the
+// light toggle; elsewhere the hold keeps exactly what the user configured
+// (Ignore by default), with no unreachable switch behind it.
+HomeButtonAction homeLongPressAction() {
+  const auto configured = static_cast<HomeButtonAction>(SETTINGS.homeButtonLongPressAction);
+  if (!BoardConfig::isX4Pro()) return configured;
+  if (configured != HomeButtonAction::Ignore && configured != HomeButtonAction::ToggleFrontlight) return configured;
+  return SETTINGS.lightShortcutHomeHoldEnabled ? HomeButtonAction::ToggleFrontlight : HomeButtonAction::Ignore;
+}
+}  // namespace
+
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
   remoteInput.reset();
   gpio.update();
@@ -21,12 +37,13 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
       SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE && gpio.wasCapacitivePagePressed();
   HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
   homeAction = HomeButtonAction::Ignore;
+  sideAction = HomeButtonAction::Ignore;
+  chordAction = HomeButtonAction::Ignore;
   if (gpio.hasHomeKey()) {
-    homeAction = homeButtonInput.update(millis(), gpio.wasHomeKeyTapped(), gpio.wasHomeKeyLongPressed(),
-                                        wasSwipe() != SwipeDir::None, gpio.wasHomeKeyPressed(),
-                                        static_cast<HomeButtonAction>(SETTINGS.homeButtonTapAction),
-                                        static_cast<HomeButtonAction>(SETTINGS.homeButtonDoubleTapAction),
-                                        static_cast<HomeButtonAction>(SETTINGS.homeButtonLongPressAction));
+    homeAction = homeButtonInput.update(
+        millis(), gpio.wasHomeKeyTapped(), gpio.wasHomeKeyLongPressed(), wasSwipe() != SwipeDir::None,
+        gpio.wasHomeKeyPressed(), static_cast<HomeButtonAction>(SETTINGS.homeButtonTapAction),
+        static_cast<HomeButtonAction>(SETTINGS.homeButtonDoubleTapAction), homeLongPressAction());
     if (gpio.wasHomeKeyLongPressed() && homeAction != HomeButtonAction::Ignore) {
       HalHaptics::longPress(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, SETTINGS.hapticIntensity);
     } else if (homeAction != HomeButtonAction::Ignore) {
@@ -50,18 +67,213 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
         break;
     }
   }
+  // ElementX side-button map (tap / double-tap / hold per side button, plus
+  // the L+R chord). Runs after the home-key handling so a chord can suppress
+  // the individual edges for this frame; the deferral below then applies to
+  // the map actions exactly like it does to the home action.
+  updateSideButtonMap();
   if (deferHomeButtonAction) {
     // Keep the first action observed during a synchronous transfer. Home must
     // still be visible now so the transfer can cancel and unwind promptly.
     if (homeAction != HomeButtonAction::Ignore && deferredHomeAction == HomeButtonAction::Ignore) {
       deferredHomeAction = homeAction;
     }
-  } else if (deferredHomeAction != HomeButtonAction::Ignore) {
-    homeAction = deferredHomeAction;
-    deferredHomeAction = HomeButtonAction::Ignore;
+    if (sideAction != HomeButtonAction::Ignore && deferredSideAction == HomeButtonAction::Ignore) {
+      deferredSideAction = sideAction;
+    }
+    if (chordAction != HomeButtonAction::Ignore && deferredChordAction == HomeButtonAction::Ignore) {
+      deferredChordAction = chordAction;
+    }
+  } else {
+    if (deferredHomeAction != HomeButtonAction::Ignore) {
+      homeAction = deferredHomeAction;
+      deferredHomeAction = HomeButtonAction::Ignore;
+    }
+    if (deferredSideAction != HomeButtonAction::Ignore) {
+      sideAction = deferredSideAction;
+      deferredSideAction = HomeButtonAction::Ignore;
+    }
+    if (deferredChordAction != HomeButtonAction::Ignore) {
+      chordAction = deferredChordAction;
+      deferredChordAction = HomeButtonAction::Ignore;
+    }
   }
   for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
     if (!isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~(1u << value);
+  }
+}
+
+namespace {
+// ElementX side-button map timing. The hold threshold matches
+// ReaderUtils::SKIP_HOLD_MS (the legacy long-press threshold) so a hold
+// feels the same as before; the chord window is the longest gap that still
+// reads as pressing both buttons "together". The font-size repeat is deliberately
+// slower than one step's cost (~1 s: re-pagination, settings save, full
+// e-ink repaint), so a sustained hold settles one step at a time instead of
+// firing the next step the moment the previous render completes.
+constexpr unsigned long SIDE_BUTTON_HOLD_MS = 700;
+constexpr unsigned long SIDE_BUTTON_CHORD_WINDOW_MS = 300;
+constexpr unsigned long SIDE_BUTTON_FONT_REPEAT_MS = 1200;
+}  // namespace
+
+void MappedInputManager::emitSideAction(const HomeButtonAction action, const Button button) const {
+  if (action == HomeButtonAction::Ignore) return;
+  // First action of the frame wins: two side machines can emit in the same
+  // frame (both buttons released together, or a font repeat landing on a tap),
+  // and overwriting would silently drop the first one.
+  if (sideAction != HomeButtonAction::Ignore) return;
+  sideAction = action;
+  sideActionButton_ = button;
+}
+
+void MappedInputManager::fireSideChord(const unsigned long /*now*/) const {
+  chordAction = static_cast<HomeButtonAction>(SETTINGS.sideChordAction);
+  chordSuppressedButtons = static_cast<uint8_t>((1u << HalGPIO::BTN_UP) | (1u << HalGPIO::BTN_DOWN));
+  sideLeftState = SideButtonState{};
+  sideRightState = SideButtonState{};
+  firstSideButton = 0xFF;
+  HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, true, SETTINGS.hapticIntensity);
+}
+
+bool MappedInputManager::isChordSuppressed(const Button button) const {
+  if (chordSuppressedButtons == 0) return false;
+  switch (button) {
+    case Button::Up:
+    case Button::Down:
+    case Button::PageBack:
+    case Button::PageForward:
+    case Button::NavNext:
+    case Button::NavPrevious:
+      return true;
+    default:
+      return false;
+  }
+}
+
+void MappedInputManager::updateSideButtonMap() const {
+  if (!SETTINGS.sideButtonMapConfigured()) {
+    sideLeftState = SideButtonState{};
+    sideRightState = SideButtonState{};
+    firstSideButton = 0xFF;
+    chordSuppressedButtons = 0;
+    return;
+  }
+  const unsigned long now = millis();
+  const bool upPressed = gpio.wasPressed(HalGPIO::BTN_UP);
+  const bool downPressed = gpio.wasPressed(HalGPIO::BTN_DOWN);
+  const bool upHeld = gpio.isPressed(HalGPIO::BTN_UP);
+  const bool downHeld = gpio.isPressed(HalGPIO::BTN_DOWN);
+  if (!upHeld && !downHeld) {
+    // Press cycle over: release the chord suppression and chord memory.
+    chordSuppressedButtons = 0;
+    firstSideButton = 0xFF;
+  } else if (chordSuppressedButtons == 0 &&
+             SETTINGS.sideChordAction != static_cast<uint8_t>(HomeButtonAction::Ignore)) {
+    if (upPressed && downPressed) {
+      fireSideChord(now);
+    } else if (upPressed && downHeld) {
+      if (firstSideButton == HalGPIO::BTN_DOWN && now - firstSidePressAt <= SIDE_BUTTON_CHORD_WINDOW_MS) {
+        fireSideChord(now);
+      } else {
+        firstSideButton = HalGPIO::BTN_UP;
+        firstSidePressAt = now;
+      }
+    } else if (downPressed && upHeld) {
+      if (firstSideButton == HalGPIO::BTN_UP && now - firstSidePressAt <= SIDE_BUTTON_CHORD_WINDOW_MS) {
+        fireSideChord(now);
+      } else {
+        firstSideButton = HalGPIO::BTN_DOWN;
+        firstSidePressAt = now;
+      }
+    } else if (upPressed) {
+      firstSideButton = HalGPIO::BTN_UP;
+      firstSidePressAt = now;
+    } else if (downPressed) {
+      firstSideButton = HalGPIO::BTN_DOWN;
+      firstSidePressAt = now;
+    }
+  }
+  // The stock page-turn path swaps the two side buttons in inverted portrait
+  // and CCW landscape (isNavDirectionSwapped); the map follows the same swap
+  // so the Settings labels name the physical side the user actually presses.
+  // The chord is symmetric and needs no swap.
+  const bool swapped = isNavDirectionSwapped();
+  updateSideButton(HalGPIO::BTN_UP, sideLeftState, swapped ? SETTINGS.sideRightTapAction : SETTINGS.sideLeftTapAction,
+                   swapped ? SETTINGS.sideRightDoubleTapAction : SETTINGS.sideLeftDoubleTapAction,
+                   swapped ? SETTINGS.sideRightHoldAction : SETTINGS.sideLeftHoldAction,
+                   swapped ? Button::Down : Button::Up, now);
+  updateSideButton(
+      HalGPIO::BTN_DOWN, sideRightState, swapped ? SETTINGS.sideLeftTapAction : SETTINGS.sideRightTapAction,
+      swapped ? SETTINGS.sideLeftDoubleTapAction : SETTINGS.sideRightDoubleTapAction,
+      swapped ? SETTINGS.sideLeftHoldAction : SETTINGS.sideRightHoldAction, swapped ? Button::Up : Button::Down, now);
+}
+
+void MappedInputManager::updateSideButton(const uint8_t hwButton, SideButtonState& state, const uint8_t tapAction,
+                                          const uint8_t doubleTapAction, const uint8_t holdAction, const Button button,
+                                          const unsigned long now) const {
+  if (chordSuppressedButtons != 0) {
+    state = SideButtonState{};
+    return;
+  }
+  const bool pressed = gpio.wasPressed(hwButton);
+  const bool released = gpio.wasReleased(hwButton);
+  switch (state.phase) {
+    case SideButtonState::Phase::Idle:
+      if (pressed) {
+        state.phase = SideButtonState::Phase::Held;
+        state.pressedAt = now;
+        state.holdFired = false;
+        state.nextRepeatAt = now + SIDE_BUTTON_HOLD_MS;
+      }
+      break;
+    case SideButtonState::Phase::Held:
+      // A hold fires even when the release lands on the same frame, so the
+      // release edge is never left dangling with the state still Held.
+      if (!state.holdFired && holdAction != static_cast<uint8_t>(HomeButtonAction::Ignore) &&
+          now - state.pressedAt >= SIDE_BUTTON_HOLD_MS) {
+        emitSideAction(static_cast<HomeButtonAction>(holdAction), button);
+        state.holdFired = true;
+        state.nextRepeatAt = now + SIDE_BUTTON_FONT_REPEAT_MS;
+        HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, true, SETTINGS.hapticIntensity);
+        if (released) state = SideButtonState{};
+        break;
+      }
+      if (released) {
+        if (state.holdFired) {
+          state = SideButtonState{};
+        } else if (now - state.pressedAt >= SIDE_BUTTON_HOLD_MS) {
+          // Held past the hold threshold with hold = Ignore: this was a
+          // deliberately empty hold, not a tap — drop it instead of
+          // falling through to the tap action.
+          state = SideButtonState{};
+        } else if (doubleTapAction != static_cast<uint8_t>(HomeButtonAction::Ignore)) {
+          // Wait out the double-tap window before committing to the tap.
+          state.phase = SideButtonState::Phase::PendingTap;
+          state.pressedAt = now;  // release time: the window runs from here.
+        } else {
+          emitSideAction(static_cast<HomeButtonAction>(tapAction), button);
+          state = SideButtonState{};
+        }
+        break;
+      }
+      if (state.holdFired &&
+          (holdAction == static_cast<uint8_t>(HomeButtonAction::FontSizeUp) ||
+           holdAction == static_cast<uint8_t>(HomeButtonAction::FontSizeDown)) &&
+          static_cast<int32_t>(now - state.nextRepeatAt) >= 0) {
+        // Font size is the only hold action that repeats while held.
+        emitSideAction(static_cast<HomeButtonAction>(holdAction), button);
+        state.nextRepeatAt = now + SIDE_BUTTON_FONT_REPEAT_MS;
+      }
+      break;
+    case SideButtonState::Phase::PendingTap:
+      if (pressed) {
+        emitSideAction(static_cast<HomeButtonAction>(doubleTapAction), button);
+        state = SideButtonState{};
+      } else if (now - state.pressedAt >= HomeButtonInput::DOUBLE_TAP_MS) {
+        emitSideAction(static_cast<HomeButtonAction>(tapAction), button);
+        state = SideButtonState{};
+      }
+      break;
   }
 }
 
@@ -362,6 +574,9 @@ bool MappedInputManager::wasMenuGesture() const { return wasTopEdgeDownSwipe(); 
 bool MappedInputManager::wasReaderMenuSwipeUp() const { return gpio.hasHomeKey() && wasBottomEdgeUpSwipe(); }
 
 bool MappedInputManager::wasHomeGesture() const {
+  // A chord or side-button action mapped to Home counts as a Home gesture,
+  // exactly like the home key's own Home action.
+  if (chordAction == HomeButtonAction::Home || sideAction == HomeButtonAction::Home) return true;
   return gpio.hasHomeKey() ? homeAction == HomeButtonAction::Home : wasBottomEdgeUpSwipe();
 }
 
@@ -385,13 +600,22 @@ bool MappedInputManager::injectRemoteClick(const RemoteButton button) {
 }
 
 bool MappedInputManager::wasPressed(const Button button) const {
+  if (isChordSuppressed(button)) return false;
   if (button == Button::Confirm && remoteInput.button == RemoteButton::Confirm) return true;
   if (button == Button::Back && remoteInput.button == RemoteButton::Back) return true;
   if ((button == Button::NavNext || button == Button::Right) && remoteInput.button == RemoteButton::Next) return true;
   if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
+  if (button == Button::Confirm &&
+      (chordAction == HomeButtonAction::Confirm || sideAction == HomeButtonAction::Confirm))
+    return true;
   if (button == Button::Back && wasBackGesture()) return true;
+  // A home-key, chord, or side-button action mapped to Back counts as a Back
+  // press, mirroring the Confirm wiring above.
+  if (button == Button::Back && (homeAction == HomeButtonAction::Back || chordAction == HomeButtonAction::Back ||
+                                 sideAction == HomeButtonAction::Back))
+    return true;
 #if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
 #endif
@@ -399,13 +623,20 @@ bool MappedInputManager::wasPressed(const Button button) const {
 }
 
 bool MappedInputManager::wasReleased(const Button button) const {
+  if (isChordSuppressed(button)) return false;
   if (button == Button::Confirm && remoteInput.button == RemoteButton::Confirm) return true;
   if (button == Button::Back && remoteInput.button == RemoteButton::Back) return true;
   if ((button == Button::NavNext || button == Button::Right) && remoteInput.button == RemoteButton::Next) return true;
   if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
+  if (button == Button::Confirm &&
+      (chordAction == HomeButtonAction::Confirm || sideAction == HomeButtonAction::Confirm))
+    return true;
   if (button == Button::Back && wasBackGesture()) return true;
+  if (button == Button::Back && (homeAction == HomeButtonAction::Back || chordAction == HomeButtonAction::Back ||
+                                 sideAction == HomeButtonAction::Back))
+    return true;
 #if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
 #endif
@@ -413,6 +644,7 @@ bool MappedInputManager::wasReleased(const Button button) const {
 }
 
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) const {
+  if (isChordSuppressed(button)) return false;
   if (!isPressed(button)) return false;
   const uint16_t bit = 1u << static_cast<uint8_t>(button);
   if ((longPressFiredButtons & bit) != 0 || getHeldTime() < thresholdMs) return false;
@@ -444,7 +676,9 @@ bool MappedInputManager::isPressed(const Button button) const { return mapButton
 
 unsigned long MappedInputManager::getHeldTime() const {
   // A mapped action has its own meaning, independent of the contact duration.
-  if (hasRemoteClick() || homeAction != HomeButtonAction::Ignore) return 0;
+  if (hasRemoteClick() || homeAction != HomeButtonAction::Ignore || chordAction != HomeButtonAction::Ignore ||
+      sideAction != HomeButtonAction::Ignore)
+    return 0;
   if (!gpio.wasAnyPressed() && !gpio.wasAnyReleased() && touchHeldOverrideValid &&
       millis() - touchHeldOverrideAt <= TOUCH_HELD_OVERRIDE_WINDOW_MS) {
     return touchHeldOverrideMs;

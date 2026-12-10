@@ -16,8 +16,8 @@
 #include <builtinFonts/notosans_18_bolditalic.h>
 #include <builtinFonts/notosans_18_italic.h>
 #include <builtinFonts/notosans_18_regular.h>
-#include <builtinFonts/ubuntu_10_bold.h>
-#include <builtinFonts/ubuntu_10_regular.h>
-#include <builtinFonts/ubuntu_12_bold.h>
-#include <builtinFonts/ubuntu_12_regular.h>
-#include <builtinFonts/ubuntu_8_regular.h>
+#include <builtinFonts/montserrat_10_bold.h>
+#include <builtinFonts/montserrat_10_regular.h>
+#include <builtinFonts/montserrat_12_bold.h>
+#include <builtinFonts/montserrat_12_regular.h>
+#include <builtinFonts/montserrat_8_regular.h>

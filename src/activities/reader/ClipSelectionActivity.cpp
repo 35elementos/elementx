@@ -4,9 +4,11 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalMemory.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <Utf8.h>
 
 #include <algorithm>
 #include <climits>
@@ -30,8 +32,16 @@ namespace {
 constexpr int TOUCH_DRAG_MOVEMENT_PX = 4;
 constexpr unsigned long TOUCH_PAGE_ADVANCE_HOLD_MS = 1000;
 constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
-constexpr ClippingResult::Action SELECTION_ACTIONS[] = {ClippingResult::Action::Lookup, ClippingResult::Action::Clip,
-                                                        ClippingResult::Action::Bookmark};
+// The clipboard file on the SD card: Copy overwrites it, so the file the
+// user pulls over USB is always the most recent copied passage.
+constexpr const char* CLIPBOARD_PATH = "/Clipboard.txt";
+// Preview budget for the selection card headline: a couple of dialog lines.
+constexpr int CARD_PREVIEW_MAX_BYTES = 240;
+
+// What the unified selection card offers. Lookup/Highlight/Copy/Bookmark map
+// to the old tab bar; Extend returns to the selection so the user can stretch
+// it by touch from the single word the card was opened on.
+enum class CardChoice : uint8_t { Lookup, Highlight, Copy, Bookmark, Extend };
 
 const char* cleanWordStart(const char* text) {
   if (!text) return "";
@@ -394,6 +404,26 @@ bool ClipSelectionActivity::buildSelectedText(const int first, const int last, s
   return true;
 }
 
+// Builds the text of the current range for the card, the copy action and the
+// result. Shows the same low-memory / too-long popup confirmSelection used to
+// show inline and returns false when nothing was built.
+bool ClipSelectionActivity::buildRangeText(std::string& text) {
+  if (rangeStart < 0) return false;
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  const auto heap = HalMemory::getDefaultHeap();
+  // reserve() aborts on OOM; leave room for the sort order and error popup too.
+  const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;
+  const bool lowMemory = heap.largestBlockBytes < CLIPPING_TEXT_MAX + 1 || heap.freeBytes < requiredHeap;
+  if (lowMemory || !buildSelectedText(first, last, text)) {
+    static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
+    actionPopup.show(lowMemory ? StrId::STR_MEMORY_ERROR : StrId::STR_CLIPPING_TOO_LONG, OPTIONS, 1, 0, [](int) {});
+    requestUpdate();
+    return false;
+  }
+  return true;
+}
+
 void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action) {
   if (rangeStart < 0) {
     rangeStart = selected;
@@ -405,16 +435,7 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   const int last = std::max(rangeStart, selected);
   ClippingResult result;
   result.action = action;
-  const auto heap = HalMemory::getDefaultHeap();
-  // reserve() aborts on OOM; leave room for the sort order and error popup too.
-  const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;
-  const bool lowMemory = heap.largestBlockBytes < CLIPPING_TEXT_MAX + 1 || heap.freeBytes < requiredHeap;
-  if (lowMemory || !buildSelectedText(first, last, result.text)) {
-    static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
-    actionPopup.show(lowMemory ? StrId::STR_MEMORY_ERROR : StrId::STR_CLIPPING_TOO_LONG, OPTIONS, 1, 0, [](int) {});
-    requestUpdate();
-    return;
-  }
+  if (!buildRangeText(result.text)) return;
   result.startPageOffset = words[first].pageOffset;
   result.endPageOffset = words[last].pageOffset;
   result.startWordIndex = words[first].pageWordIndex;
@@ -432,6 +453,99 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   }
   setResult(std::move(result));
   finish();
+}
+
+// The ElementX selection card: the old Buscar/Clip/Marcador tabs, plus the
+// passage preview, the word count and Copy, in one dialog over the page. The
+// handles stay live underneath: dismissing the card (Back, or a tap outside
+// it) returns to the selection, so the range can still be stretched by touch.
+void ClipSelectionActivity::showSelectionCard() {
+  if (rangeStart < 0 || wordCount == 0 || actionPopup.isActive()) return;
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  const int wordCount = last - first + 1;
+  std::string text;
+  if (!buildRangeText(text)) return;
+
+  // Preview: the passage on one line, paragraph breaks flattened, cut
+  // UTF-8-safe with an ellipsis when it does not fit the dialog.
+  std::string preview = text;
+  for (char& c : preview) {
+    if (c == '\n' || c == '\r') c = ' ';
+  }
+  const bool truncated = static_cast<int>(preview.size()) > CARD_PREVIEW_MAX_BYTES;
+  const int safeLen =
+      utf8SafeTruncateBuffer(preview.data(), std::min<int>(static_cast<int>(preview.size()), CARD_PREVIEW_MAX_BYTES));
+  preview.resize(static_cast<size_t>(std::max(0, safeLen)));
+  if (truncated) preview += "…";
+
+  const std::string title = std::to_string(wordCount) + " " + (wordCount == 1 ? tr(STR_WORD) : tr(STR_WORDS));
+
+  std::array<CardChoice, 5> choices{};
+  std::array<std::string, 5> labels{};
+  int count = 0;
+  const auto addOption = [&](const CardChoice choice, const char* label) {
+    choices[count] = choice;
+    labels[count] = label;
+    ++count;
+  };
+  if (mode == Mode::DefinitionLookup) {
+    addOption(CardChoice::Lookup, tr(STR_LOOKUP));
+  } else {
+    if (lookupAvailable) addOption(CardChoice::Lookup, tr(STR_LOOKUP));
+    addOption(CardChoice::Highlight, tr(STR_HIGHLIGHT_PASSAGE));
+    addOption(CardChoice::Copy, tr(STR_COPY));
+    addOption(CardChoice::Bookmark, tr(STR_BOOKMARK_OPTION));
+    if (first == last) addOption(CardChoice::Extend, tr(STR_SELECT_PASSAGE_FROM_HERE));
+  }
+  // Keep the old Confirm default focused: Look Up in lookup flows, the
+  // highlight in clipping flows, so Confirm-Confirm still just works.
+  const int focus = isLookup() ? 0 : (lookupAvailable ? 1 : 0);
+  std::array<const char*, 5> optionLabels{};
+  for (int i = 0; i < count; ++i) optionLabels[i] = labels[i].c_str();
+  actionPopup.show(title.c_str(), preview.c_str(), optionLabels.data(), count, focus,
+                   [this, choices, count](const int index) {
+                     if (index < 0 || index >= count) return;
+                     switch (choices[index]) {
+                       case CardChoice::Lookup:
+                         confirmSelection(ClippingResult::Action::Lookup);
+                         break;
+                       case CardChoice::Highlight:
+                         confirmSelection(ClippingResult::Action::Clip);
+                         break;
+                       case CardChoice::Copy:
+                         confirmCopy();
+                         break;
+                       case CardChoice::Bookmark:
+                         confirmSelection(ClippingResult::Action::Bookmark);
+                         break;
+                       case CardChoice::Extend:
+                         // The card is already dismissed; stay in the
+                         // selection, anchored at this word, so the range can
+                         // be stretched with the handles or a drag.
+                         requestUpdate();
+                         break;
+                     }
+                   });
+  requestUpdate();
+}
+
+// Copy is handled here, not by the reader: there is no OS clipboard on the
+// device and no paste target, so the copied passage goes to a file on the SD
+// card the user can pull over USB. The reader only ever sees a cancelled
+// result and repaints.
+void ClipSelectionActivity::confirmCopy() {
+  static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
+  std::string text;
+  if (!buildRangeText(text)) return;
+  if (!Storage.writeFile(CLIPBOARD_PATH, String(text.c_str()))) {
+    LOG_ERR("CLIP", "Failed to write clipboard file");
+    actionPopup.show(StrId::STR_COPY_FAILED, OPTIONS, 1, 0, [](int) {});
+    requestUpdate();
+    return;
+  }
+  actionPopup.show(StrId::STR_COPIED, OPTIONS, 1, 0, [this](int) { cancel(); });
+  requestUpdate();
 }
 
 void ClipSelectionActivity::cancel() {
@@ -482,30 +596,39 @@ void ClipSelectionActivity::loop() {
   int touchX = 0;
   int touchY = 0;
   if (ignoreInitialTouch) {
-    if (!mappedInput.isScreenTouchHeld(touchX, touchY)) ignoreInitialTouch = false;
+    if (!mappedInput.isScreenTouchHeld(touchX, touchY)) {
+      // The long-press that opened the selection just ended: open the card
+      // on the anchored word instead of leaving bare handles behind.
+      ignoreInitialTouch = false;
+      if (rangeStart >= 0) showSelectionCard();
+    }
     return;
   }
   if (!touchDragSelecting && mappedInput.wasScreenTapped(touchX, touchY)) {
     if (rangeStart >= 0) {
-      const int action = actionAt(touchX, touchY);
-      if (action >= 0) {
-        confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
-        return;
-      }
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
       const bool onStart = words[first].pageOffset == currentPageOffset &&
                            selectionGeometry::contains(handleRect(first, true), touchX, touchY);
       const bool onEnd = words[last].pageOffset == currentPageOffset &&
                          selectionGeometry::contains(handleRect(last, false), touchX, touchY);
-      if (!onStart && !onEnd && !selectionContains(touchX, touchY)) cancel();
+      if (!onStart && !onEnd) {
+        // A tap on a handle does nothing here; the press path starts its drag.
+        if (selectionContains(touchX, touchY)) {
+          showSelectionCard();
+        } else {
+          cancel();
+        }
+      }
     } else {
       const int hit = wordAt(touchX, touchY);
       if (hit < 0) {
         cancel();
       } else {
+        // Tapping a word anchors a fresh single-word selection and opens
+        // its card at once, like the long-press entry does on release.
         selected = rangeStart = hit;
-        requestUpdate();
+        showSelectionCard();
       }
     }
     return;
@@ -544,10 +667,11 @@ void ClipSelectionActivity::loop() {
     touchDragHasMoved = false;
     touchDragPageEndIndex = -1;
     requestUpdate();
+    // The drag just ended: the card reopens on the new range.
+    showSelectionCard();
     return;
   } else if (mappedInput.wasScreenTouchPressed(touchX, touchY)) {
     if (rangeStart >= 0) {
-      if (actionAt(touchX, touchY) >= 0) return;
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
       for (int endpoint = 0; endpoint < 2; ++endpoint) {
@@ -621,7 +745,14 @@ bool ClipSelectionActivity::handleButtons(const uint8_t buttons) {
   }
 
   if (buttons & Input::INPUT_CONFIRM) {
-    confirmSelection(isLookup() ? ClippingResult::Action::Lookup : ClippingResult::Action::Clip);
+    if (rangeStart < 0) {
+      // Anchors the start word; the action only matters once a range exists.
+      confirmSelection(isLookup() ? ClippingResult::Action::Lookup : ClippingResult::Action::Clip);
+    } else {
+      // A range exists: Confirm opens the card instead of firing the old
+      // default action, so every action stays one explicit choice away.
+      showSelectionCard();
+    }
     return true;
   }
 
@@ -646,48 +777,6 @@ Rect ClipSelectionActivity::handleRect(const int index, const bool start) const 
   const int edge = left ? word.x : word.x + word.width;
   return Rect{std::clamp(edge - (left ? size : 0), safe.x, safe.x + safe.width - size),
               std::clamp(word.y + textOffset() + word.height, safe.y, safe.y + safe.height - size), size, size};
-}
-
-int ClipSelectionActivity::selectionTop() const {
-  const int first = std::min(rangeStart, selected);
-  const int last = std::max(rangeStart, selected);
-  int top = renderer.getScreenHeight();
-  for (int i = first; i <= last; ++i) {
-    if (words[i].pageOffset == currentPageOffset) top = std::min(top, static_cast<int>(words[i].y));
-  }
-  return top;
-}
-
-int ClipSelectionActivity::actionAt(const int x, const int y) const {
-  return selectionGeometry::actionAt(actionRect(), UITheme::getInstance().getMetrics().menuSpacing, x, y,
-                                     actionCount());
-}
-
-Rect ClipSelectionActivity::actionRect() const {
-  Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  const int rightEdge = std::min(safe.x + safe.width, renderer.getScreenWidth() - right);
-  const int bottomEdge = std::min(safe.y + safe.height, renderer.getScreenHeight() - bottom);
-  safe.x = std::max(safe.x, left);
-  safe.y = std::max(safe.y, top) + std::max(metrics.topPadding, metrics.verticalSpacing);
-  safe.width = rightEdge - safe.x;
-  safe.height = bottomEdge - safe.y;
-  const int font = uiScaleSpec().smallFontId;
-  const int labelWidth =
-      std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
-                renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))});
-  const int padding = metrics.menuSpacing;
-  const int count = actionCount();
-  const int width = std::min(safe.width, count * (labelWidth + padding * 2) + padding * (count + 1));
-  const int lines = labelWidth > (width - padding * (count + 1)) / count ? 2 : 1;
-  const int height = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
-  int first = std::min(rangeStart, selected);
-  const int last = std::max(rangeStart, selected);
-  while (first < last && words[first].pageOffset < currentPageOffset) ++first;
-  return selectionGeometry::actions(safe, selectionTop(), height + padding * 2, metrics.verticalSpacing, width,
-                                    words[first].x - padding);
 }
 
 int ClipSelectionActivity::textOffset() const {
@@ -802,8 +891,9 @@ bool ClipSelectionActivity::renderIncremental() {
 
   // Case 2: Transition from rangeStart < 0 to rangeStart >= 0 (user just confirmed rangeStart)
   if (rangeStart >= 0 && lastRenderedRangeStart < 0 && rangeStart == selected && selected == lastRenderedSelected) {
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE),
-                                              tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
+    // Confirm now opens the card; the hints name that instead of the old
+    // default action.
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_OPTIONS), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 
@@ -844,8 +934,7 @@ bool ClipSelectionActivity::renderIncremental() {
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
 
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE),
-                                              tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_OPTIONS), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 
@@ -876,7 +965,8 @@ void ClipSelectionActivity::drawSelection() const {
       GUI.drawSelectionHandle(renderer, handleRect(first, true), !words[first].isRtl);
     if (words[last].pageOffset == currentPageOffset)
       GUI.drawSelectionHandle(renderer, handleRect(last, false), words[last].isRtl);
-    if (!touchDragSelecting) GUI.drawSelectionActions(renderer, actionRect(), actionCount(), firstAction());
+    // The old Buscar/Clip/Marcador tab bar is gone: its actions live in the
+    // selection card now, drawn by the popup above this page.
   } else {
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
@@ -907,9 +997,8 @@ void ClipSelectionActivity::render(RenderLock&&) {
   if (wordCount != 0) drawSelection();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
 
-  const auto labels = mappedInput.mapLabels(
-      tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : (isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)), tr(STR_DIR_LEFT),
-      tr(STR_DIR_RIGHT));
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : tr(STR_OPTIONS),
+                                            tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();
 

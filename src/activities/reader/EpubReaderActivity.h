@@ -22,6 +22,12 @@
 
 class EpubReaderActivity final : public ReaderActivity {
   std::shared_ptr<Epub> epub;
+  // EPUB sync metadata (series) for the vocabulary history, read once per
+  // book: loading it opens the EPUB ZIP and parses the OPF, which would
+  // stall every lookup if done per lookup. The path guards against a stale
+  // cache if the activity ever loads another book.
+  std::optional<Epub::SyncMetadata> cachedSyncMetadata;
+  std::string cachedSyncMetadataPath;
   std::unique_ptr<Section> section = nullptr;
   int currentSpineIndex = 0;
   int nextPageNumber = 0;
@@ -100,7 +106,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool overlayRefreshPending = false;
   void pushOverlayRefresh();
   void settleOverlayRefresh();
-  int autoTurnOption = 0;  // current auto page-turn rate index (More panel)
+  int autoTurnOption = 0;  // stored auto page-turn rate index into PAGE_TURN_RATES (0 = off), shared by the
+                           // classic menu and the More panel; written only by toggleAutoPageTurn()
   std::vector<EpubReaderMenuActivity::MenuItem> moreItems;
   EpubReaderMenuActivity::MenuAction selectedMenuAction = EpubReaderMenuActivity::MenuAction::SELECT_CHAPTER;
 
@@ -191,6 +198,9 @@ class EpubReaderActivity final : public ReaderActivity {
   // Persist the reader text settings, (re)load the selected SD font, and
   // re-paginate the current chapter so changes apply without re-opening the book.
   void applyReaderTextSettings();
+  // ElementX button map: one font-size step per mapped hold event, through
+  // the sizes the active family actually ships.
+  bool stepReaderFontSize(int delta) override;
   // More panel rows.
   void buildMoreActions();
   std::string moreRowName(int row) const;
@@ -209,6 +219,15 @@ class EpubReaderActivity final : public ReaderActivity {
   void loadCachedBookmarks();
   void addBookmark();
   void updateBookmarkFlag();
+  // ElementX Kindle-style corner bookmark: a tap in the small top-right
+  // corner toggles the bookmark for the current page. The ribbon is redrawn
+  // wider (22x16) from the status-bar icon (stored 16x16, drawn 16x14),
+  // and stays invisible until the page is bookmarked.
+  static constexpr int kCornerBookmarkZonePx = 64;
+  static constexpr int kCornerBookmarkIconWidth = 22;
+  static constexpr int kCornerBookmarkIconHeight = 16;
+  bool isCornerBookmarkTap() const;
+  void drawCornerBookmark(int orientedMarginTop, int orientedMarginRight) const;
 
   void navigateToHref(const std::string& href, bool savePosition = false);
   void restoreSavedPosition();

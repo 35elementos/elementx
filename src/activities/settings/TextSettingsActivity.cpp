@@ -27,9 +27,10 @@ constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_L
 
 constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
     StrId::STR_LINE_SPACING,          StrId::STR_WORD_SPACING, StrId::STR_CHARACTER_SPACING, StrId::STR_EXTRA_SPACING,
-    StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN};
-constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
-                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW};
+    StrId::STR_PARAGRAPH_INDENTATION, StrId::STR_ALIGNMENT,    StrId::STR_SCREEN_MARGIN,     StrId::STR_ORIENTATION};
+constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_BIONIC_READING,
+                                        StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
+                                        StrId::STR_TEXT_AA_NO_PREVIEW};
 
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
   if (sdFontFamilyName[0] != '\0' && registry) {
@@ -54,6 +55,11 @@ constexpr StrId CHARACTER_SPACING_IDS[] = {StrId::STR_SPACING_MINUS_2, StrId::ST
                                            StrId::STR_SPACING_PLUS_2};
 constexpr StrId ALIGNMENT_IDS[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                    StrId::STR_BOOK_S_STYLE};
+// Same four orientations as the reader menu and the flat Reading settings
+// row, all bound to SETTINGS.orientation, so every surface stays in sync.
+constexpr StrId ORIENTATION_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
+                                     StrId::STR_LANDSCAPE_CCW};
+static_assert(std::size(ORIENTATION_IDS) == CrossPointSettings::ORIENTATION_COUNT, "orientation options");
 constexpr int MARGIN_MIN = CrossPointSettings::SCREEN_MARGIN_MIN;
 constexpr int MARGIN_MAX = CrossPointSettings::SCREEN_MARGIN_MAX;
 constexpr int MARGIN_STEP = CrossPointSettings::SCREEN_MARGIN_STEP;
@@ -107,6 +113,8 @@ void TextSettingsActivity::onEnter() {
 // call only when tab_ or its backing data (fonts_/sizes_) changes, never from
 // buildScreen(), which just refreshes rowValues_/rowItems_[].value in place.
 void TextSettingsActivity::rebuildRowItems() {
+  static_assert(std::size(LAYOUT_ROW_NAME_IDS) == static_cast<size_t>(LayoutRow::Count),
+                "LayoutRow enum and LAYOUT_ROW_NAME_IDS must stay in sync");
   const int count = listCount();
   rowValues_.assign(count, std::string());
   rowItems_.clear();
@@ -151,9 +159,12 @@ void TextSettingsActivity::rebuildSizeList() {
   currentSizeIndex_ = 0;
   for (const uint8_t pt : points) {
     // "pt" is deliberately not translated: it is the typographic unit symbol,
-    // written the same way in every language CrossPoint ships.
-    char label[12];
-    snprintf(label, sizeof(label), "%u pt", pt);
+    // written the same way in every language CrossPoint ships. The percentage
+    // is the ElementX prototype's 70%-220% reading size, anchored at the
+    // 14 pt default, so "16 pt (114%)" reads the same in every language too.
+    char label[16];
+    snprintf(label, sizeof(label), "%u pt (%d%%)", pt,
+             readerFontSizePercent(pt, CrossPointSettings::DEFAULT_FONT_POINT_SIZE));
     if (pt == selectedPt) currentSizeIndex_ = static_cast<int>(sizes_.size());
     sizes_.push_back({label, pt});
   }
@@ -448,6 +459,18 @@ void TextSettingsActivity::confirmLayoutRow(int row) {
       requestUpdate();
       break;
     }
+    case LayoutRow::Orientation:
+      // Writes SETTINGS.orientation, the same setting the flat Reading
+      // settings row edits. The choice applies when the reader resumes: its
+      // loop reflows on an external orientation change (see
+      // EpubReaderActivity::loop).
+      optionPopup_.show(StrId::STR_ORIENTATION, ORIENTATION_IDS, static_cast<int>(std::size(ORIENTATION_IDS)),
+                        SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT, [](int idx) {
+                          SETTINGS.orientation = static_cast<uint8_t>(idx);
+                          SETTINGS.saveToFile();
+                        });
+      requestUpdate();
+      break;
 
     default:
       break;
@@ -477,6 +500,10 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
     }
     case LayoutRow::ScreenMargin:
       return std::to_string(SETTINGS.screenMargin);
+    case LayoutRow::Orientation: {
+      const uint8_t v = SETTINGS.orientation;
+      return v < std::size(ORIENTATION_IDS) ? I18N.get(ORIENTATION_IDS[v]) : I18N.get(StrId::STR_PORTRAIT);
+    }
 
     default:
       return "";
@@ -487,6 +514,11 @@ void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::FocusReading:
       SETTINGS.focusReadingEnabled = !SETTINGS.focusReadingEnabled;
+      if (SETTINGS.focusReadingEnabled) SETTINGS.bionicReadingEnabled = 0;
+      break;
+    case StyleRow::BionicReading:
+      SETTINGS.bionicReadingEnabled = !SETTINGS.bionicReadingEnabled;
+      if (SETTINGS.bionicReadingEnabled) SETTINGS.focusReadingEnabled = 0;
       break;
     case StyleRow::Hyphenation:
       SETTINGS.hyphenationEnabled = !SETTINGS.hyphenationEnabled;
@@ -509,6 +541,8 @@ bool TextSettingsActivity::styleRowChecked(int row) const {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::FocusReading:
       return SETTINGS.focusReadingEnabled;
+    case StyleRow::BionicReading:
+      return SETTINGS.bionicReadingEnabled;
     case StyleRow::Hyphenation:
       return SETTINGS.hyphenationEnabled;
     case StyleRow::EmbeddedStyle:

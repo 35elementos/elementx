@@ -3,6 +3,10 @@
 #include <cstdint>
 
 // Persisted indices: append actions without reordering existing values.
+// ElementX: this is the shared configurable-action palette for every
+// physical-button gesture — home key, side buttons, and the L+R chord —
+// not only the home key. New actions are appended here and gain labels in
+// home_button::ACTION_LABELS (src/HomeButtonSettings.h).
 enum class HomeButtonAction : uint8_t {
   Home,
   Ignore,
@@ -16,6 +20,13 @@ enum class HomeButtonAction : uint8_t {
   ReaderMenu,
   ToggleFrontlight,
   CreateClipping,
+  PreviousPage,
+  FontSizeUp,
+  FontSizeDown,
+  ToggleDark,
+  Back,
+  SkipChapter,
+  ToggleTouch,
   Count
 };
 

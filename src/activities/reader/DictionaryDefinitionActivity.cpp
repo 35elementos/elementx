@@ -13,6 +13,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <vector>
 
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
@@ -33,6 +35,21 @@ constexpr unsigned long MESSAGE_DURATION_MS = 1500;
 constexpr size_t SELECTION_PAGE_WINDOW = 3;
 // ASCII tokens need separators; Han/Kana tokens take at least three bytes.
 constexpr size_t MAX_PLAIN_WORDS = (MAX_LINE_BYTES + 1) / 2;
+
+// ElementX popup card geometry. The card is centered in the oriented
+// viewable area and leaves the reader page visible around it; its body is
+// the definition viewport, so long definitions paginate inside the card.
+constexpr int POPUP_CARD_SIDE_MARGIN = 24;
+constexpr int POPUP_CARD_MAX_WIDTH = 560;
+constexpr int POPUP_CARD_HEIGHT_PERCENT = 70;  // of the viewable height
+constexpr int POPUP_CARD_CORNER_RADIUS = 12;
+constexpr int POPUP_CARD_BORDER_WIDTH = 2;
+constexpr int POPUP_CARD_HEADER_HEIGHT = 52;
+constexpr int POPUP_CARD_FOOTER_HEIGHT = 60;
+constexpr int POPUP_CARD_PADDING = 16;
+constexpr int POPUP_CARD_BODY_TOP_GAP = 8;
+constexpr int POPUP_CARD_FOOTER_GAP = 8;
+constexpr int POPUP_CARD_FOOTER_BUTTONS = 3;
 
 // Styled-path ceiling: the laid-out Pages keep the whole definition resident
 // (TextBlock arenas ≈ text + ~7 bytes/word plus per-line objects), roughly
@@ -130,6 +147,140 @@ bool DictionaryDefinitionActivity::enableLookup(Dictionary& dictionary, std::str
   return lookup != nullptr;
 }
 
+void DictionaryDefinitionActivity::setVocabularyContext(VocabularyContext context) {
+  vocabularyContext = std::move(context);
+  recordVocabulary = true;
+}
+
+void DictionaryDefinitionActivity::enablePopup(std::unique_ptr<Page> backgroundPage, int marginLeft, int marginTop,
+                                               int fontId) {
+  this->backgroundPage = std::move(backgroundPage);
+  backgroundMarginLeft = marginLeft;
+  backgroundMarginTop = marginTop;
+  backgroundFontId = fontId;
+  popupMode = true;
+}
+
+Rect DictionaryDefinitionActivity::cardRect() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto orientation = renderer.getOrientation();
+  const bool isLandscape = orientation == GfxRenderer::Orientation::LandscapeClockwise ||
+                           orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
+  const bool isInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
+  const int hintGutterWidth = isLandscape ? metrics.sideButtonHintsWidth : 0;
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const int contentLeft =
+      std::max(left, orientation == GfxRenderer::Orientation::LandscapeClockwise ? hintGutterWidth : 0);
+  const int contentRight =
+      std::max(right, orientation == GfxRenderer::Orientation::LandscapeCounterClockwise ? hintGutterWidth : 0);
+  const int viewX = contentLeft;
+  const int viewWidth = renderer.getScreenWidth() - contentLeft - contentRight;
+  const int viewY = std::max(top, isInverted ? metrics.buttonHintsHeight : 0);
+  const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
+  const int width = std::min(viewWidth - 2 * POPUP_CARD_SIDE_MARGIN, POPUP_CARD_MAX_WIDTH);
+  const int height = viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
+  return Rect(viewX + (viewWidth - width) / 2, viewY + (viewHeight - height) / 2, width, height);
+}
+
+bool DictionaryDefinitionActivity::pointInCard(const int x, const int y) const {
+  const Rect card = cardRect();
+  return x >= card.x && x < card.x + card.width && y >= card.y && y < card.y + card.height;
+}
+
+bool DictionaryDefinitionActivity::pointInCardBody(const int x, const int y) const {
+  const BodyArea body = bodyArea();
+  return x >= body.x && x < body.x + body.width && y >= body.y && y < body.y + body.height;
+}
+
+Rect DictionaryDefinitionActivity::cardFooterButtonRect(const int index) const {
+  const Rect card = cardRect();
+  const int footerY = card.y + card.height - POPUP_CARD_FOOTER_HEIGHT;
+  const int innerWidth = card.width - 2 * POPUP_CARD_PADDING;
+  const int buttonWidth =
+      (innerWidth - (POPUP_CARD_FOOTER_BUTTONS - 1) * POPUP_CARD_FOOTER_GAP) / POPUP_CARD_FOOTER_BUTTONS;
+  const int buttonHeight = POPUP_CARD_FOOTER_HEIGHT - POPUP_CARD_BODY_TOP_GAP - POPUP_CARD_PADDING;
+  return Rect(card.x + POPUP_CARD_PADDING + index * (buttonWidth + POPUP_CARD_FOOTER_GAP),
+              footerY + POPUP_CARD_BODY_TOP_GAP, buttonWidth, buttonHeight);
+}
+
+DictionaryDefinitionActivity::CardAction DictionaryDefinitionActivity::cardActionAt(const int x, const int y) const {
+  // Footer buttons, left to right: highlight the passage, expand to the
+  // full-screen definition, close the card.
+  static constexpr CardAction kFooterActions[POPUP_CARD_FOOTER_BUTTONS] = {CardAction::Highlight, CardAction::ViewAll,
+                                                                           CardAction::Close};
+  for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
+    const Rect button = cardFooterButtonRect(i);
+    if (x >= button.x && x < button.x + button.width && y >= button.y && y < button.y + button.height) {
+      return kFooterActions[i];
+    }
+  }
+  return CardAction::None;
+}
+
+// Hide pronunciation lines the definition font cannot render. A lookup can
+// hold several entries (Dictionary::lookup combines them): each entry starts
+// at the beginning of the text, after a "\x01headword\n" marker line (plain
+// text) or after an "<h2>headword</h2>" label (HTML). At each entry start a
+// line of the form "PT: /.../ ..." is the pronunciation line — often with a
+// second regional variant after the first closing slash ("PT: /.../ · BR:
+// /.../"). The whole line is removed, and only when the definition font
+// lacks at least one of its non-ASCII codepoints; when the font covers them
+// the line stays. A line that cannot be verified (no font, a NUL byte) is
+// kept: a missing line is safer than a hang or a wrong cut.
+void DictionaryDefinitionActivity::stripUnrenderablePronunciation(std::string& text) const {
+  const auto fontIt = renderer.getFontMap().find(SETTINGS.getReaderFontId());
+  if (fontIt == renderer.getFontMap().end()) return;  // cannot verify: keep the lines
+  // Collect the lines to erase first, then erase back to front so earlier
+  // positions stay valid. Raw entries never contain the marker byte or an
+  // <h2> tag (verified against the user's dictionary data), so the scan only
+  // ever finds labels added by Dictionary::lookup.
+  std::vector<std::pair<size_t, size_t>> erase;
+  size_t entryStart = 0;
+  while (entryStart < text.size()) {
+    // Match "XX: /.../" at the entry start.
+    size_t i = entryStart;
+    while (i < text.size() && ((text[i] >= 'A' && text[i] <= 'Z') || (text[i] >= 'a' && text[i] <= 'z'))) i++;
+    const size_t tagLen = i - entryStart;
+    const size_t lineEnd = text.find('\n', entryStart);
+    const size_t lineLen = lineEnd == std::string::npos ? text.size() - entryStart : lineEnd - entryStart;
+    if (tagLen >= 2 && tagLen <= 3 && i + 2 < text.size() && text[i] == ':' && text[i + 1] == ' ' &&
+        text[i + 2] == '/') {
+      const size_t closeSlash = text.find('/', i + 3);
+      if (closeSlash != std::string::npos && closeSlash < entryStart + lineLen) {
+        // Check every non-ASCII codepoint on the whole line (all variants).
+        const char* cursor = text.data() + entryStart;
+        const char* end = text.data() + entryStart + lineLen;
+        bool unrenderable = false;
+        while (cursor < end) {
+          const uint8_t* ptr = reinterpret_cast<const uint8_t*>(cursor);
+          const uint32_t cp = utf8NextCodepoint(&ptr);
+          if (cp == 0) break;  // NUL byte: utf8NextCodepoint does not advance; keep the line
+          cursor = reinterpret_cast<const char*>(ptr);
+          if (cp >= 0x80 && !fontIt->second.hasCodepoint(cp, EpdFontFamily::REGULAR)) {
+            unrenderable = true;
+            break;
+          }
+        }
+        if (unrenderable) erase.emplace_back(entryStart, lineLen + (lineEnd == std::string::npos ? 0 : 1));
+      }
+    }
+    // Advance to the next entry start: after a "\x01headword\n" marker line
+    // or after an "</h2>" label, whichever comes first.
+    size_t next = std::string::npos;
+    const size_t marker = text.find(DICTIONARY_PLAIN_HEADWORD_MARKER, entryStart);
+    if (marker != std::string::npos) {
+      const size_t markerEnd = text.find('\n', marker);
+      if (markerEnd != std::string::npos) next = markerEnd + 1;
+    }
+    const size_t label = text.find("</h2>", entryStart);
+    if (label != std::string::npos) next = std::min(next, label + 5);
+    if (next == std::string::npos || next <= entryStart) break;
+    entryStart = next;
+  }
+  for (auto it = erase.rbegin(); it != erase.rend(); ++it) text.erase(it->first, it->second);
+}
+
 void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
   initialLayoutFailed = !prepareDefinition(content);
@@ -141,6 +292,7 @@ void DictionaryDefinitionActivity::onEnter() {
 }
 
 bool DictionaryDefinitionActivity::prepareDefinition(Definition& next, const bool forcePlain) {
+  stripUnrenderablePronunciation(next.text);
   std::replace(next.text.begin(), next.text.end(), '\0', '\n');
   if (htmlDefinition && !forcePlain && next.text.size() <= MAX_STYLED_HTML_BYTES && layoutHtmlPages(next)) return true;
   if (htmlDefinition) {
@@ -163,6 +315,14 @@ void DictionaryDefinitionActivity::onExit() {
 }
 
 DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea() const {
+  if (popupMode) {
+    // The definition viewport is the card interior, between its header and
+    // its action row, so layout and pagination adapt to the card.
+    const Rect card = cardRect();
+    return {card.x + POPUP_CARD_PADDING, card.y + POPUP_CARD_HEADER_HEIGHT + POPUP_CARD_BODY_TOP_GAP,
+            card.width - 2 * POPUP_CARD_PADDING,
+            card.height - POPUP_CARD_HEADER_HEIGHT - POPUP_CARD_FOOTER_HEIGHT - POPUP_CARD_BODY_TOP_GAP};
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto orientation = renderer.getOrientation();
   const bool isLandscape = orientation == GfxRenderer::Orientation::LandscapeClockwise ||
@@ -422,6 +582,18 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
     }
     return;
   }
+  // Record a chained lookup here, before prepareDefinition: the styled
+  // layout takes ownership of the definition text (layoutHtmlPages clears
+  // it), so recording after layout would see an empty definition. The
+  // trade-off matches the first lookup: a lookup whose layout then fails
+  // is still recorded. `word` is the pending word on the forward path;
+  // going back only re-views a word already recorded.
+  if (!back && recordVocabulary && SETTINGS.vocabularyHistoryEnabled) {
+    if (!VocabularyStore::append(vocabularyContext, word, next.headword, next.text,
+                                 lookup->dictionary.definitionsAreHtml())) {
+      LOG_ERR("VOCAB", "Could not save chained dictionary lookup");
+    }
+  }
   const bool forcePlain = back && !lookup->history[lookup->depth - 1].styled;
   if (!prepareDefinition(next, forcePlain)) {
     recover(StrId::STR_DICT_LOW_MEMORY);
@@ -429,15 +601,24 @@ void DictionaryDefinitionActivity::navigateDefinition(const bool back) {
   }
   if (back) {
     auto& previous = lookup->history[lookup->depth - 1];
-    if (previous.styled != !next.pages.empty() || previous.page >= next.totalPages) {
+    if (previous.styled != !next.pages.empty()) {
       LOG_ERR("DICT", "Cannot restore definition layout");
       recover(StrId::STR_DICT_RESTORE_FAILED);
       return;
     }
     lookup->query = std::move(previous.query);
-    next.currentPage = previous.page;
-    next.selectionPage = previous.selectionPage;
+    // The stored page was laid out for the card (or for a different font
+    // size); the restored definition may have fewer pages — clamp to the
+    // last page instead of closing the whole lookup. The stored selection
+    // belongs to the old layout, so it is dropped when its page no longer
+    // exists: keeping it would re-select words from the wrong page, and the
+    // styled path would read past the page list.
+    const bool pageClamped = previous.page >= next.totalPages;
+    const bool selectionPageClamped = previous.selectionPage >= next.totalPages;
+    next.currentPage = std::min(previous.page, next.totalPages - 1);
+    next.selectionPage = std::min(previous.selectionPage, next.totalPages - 1);
     next.selection = previous.selection;
+    if (pageClamped || selectionPageClamped) next.selection.valid = false;
     --lookup->depth;
   } else {
     auto& previous = lookup->history[lookup->depth++];
@@ -584,6 +765,10 @@ void DictionaryDefinitionActivity::loop() {
       requestUpdate();
     }
   }
+  if (popupMode) {
+    loopPopup();
+    return;
+  }
   const int totalPages = content.totalPages;
   int sx = 0;
   int sy = 0;
@@ -601,7 +786,7 @@ void DictionaryDefinitionActivity::loop() {
       finish();
     return;
   }
-  if (longPress && SETTINGS.touchReaderControls) {
+  if (longPress && SETTINGS.isReaderTouchEnabled()) {
     startSelection(sx, sy);
     return;
   }
@@ -650,6 +835,144 @@ void DictionaryDefinitionActivity::loop() {
   });
 }
 
+// Popup-card input. Back closes (a long hold cancels, like the full screen;
+// otherwise a chained lookup goes back in history first). Confirm highlights
+// the looked-up passage. Touch: outside the card closes; the footer buttons
+// highlight, expand, or close; a tap in the body turns the card's pages; a
+// long-press on a word in the body opens the usual word selection, so chained
+// lookups keep working from the card.
+void DictionaryDefinitionActivity::loopPopup() {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    if (lookup && mappedInput.getHeldTime() >= ReaderUtils::GO_BACK_OR_HOME_MS) {
+      ActivityResult result;
+      result.isCancelled = true;
+      setResult(std::move(result));
+      finish();
+    } else if (lookup && lookup->depth > 0) {
+      navigateDefinition(true);
+    } else {
+      finish();
+    }
+    return;
+  }
+  if (lookup && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    highlightCurrentPassage();
+    return;
+  }
+
+  auto currentPage = std::atomic_ref(content.currentPage);
+  int tx = 0;
+  int ty = 0;
+  if (mappedInput.wasScreenLongPress(tx, ty)) {
+    if (lookup && SETTINGS.isReaderTouchEnabled() && pointInCardBody(tx, ty)) {
+      startSelection(tx, ty);
+    }
+    return;
+  }
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    if (!pointInCard(tx, ty)) {
+      finish();
+      return;
+    }
+    switch (cardActionAt(tx, ty)) {
+      case CardAction::Highlight:
+        highlightCurrentPassage();
+        return;
+      case CardAction::ViewAll:
+        expandToFullScreen();
+        return;
+      case CardAction::Close:
+        finish();
+        return;
+      case CardAction::None:
+        break;
+    }
+    const Rect card = cardRect();
+    if (ty < card.y + POPUP_CARD_HEADER_HEIGHT || ty >= card.y + card.height - POPUP_CARD_FOOTER_HEIGHT) {
+      return;  // header/footer taps do nothing (no page turn)
+    }
+    const int totalPages = content.totalPages;
+    if (tx < card.x + card.width / 3) {
+      if (currentPage > 0) {
+        haptic_feedback::touchAction();
+        currentPage--;
+        content.selection.valid = false;
+        requestUpdate();
+      }
+    } else if (currentPage + 1 < totalPages) {
+      haptic_feedback::touchAction();
+      currentPage++;
+      content.selection.valid = false;
+      requestUpdate();
+    }
+    return;
+  }
+
+  buttonNavigator.onNext([this, &currentPage] {
+    if (currentPage + 1 < content.totalPages) {
+      currentPage++;
+      content.selection.valid = false;
+      requestUpdate();
+    }
+  });
+
+  buttonNavigator.onPrevious([this, &currentPage] {
+    if (currentPage > 0) {
+      currentPage--;
+      content.selection.valid = false;
+      requestUpdate();
+    }
+  });
+}
+
+// Expand the same definition to the full-screen viewer. The styled layout
+// consumed the definition text, so the current word is looked up again and
+// laid out for the full viewport — the same re-lookup the history
+// navigation uses. The page index is clamped: the full screen fits more
+// lines per page, so the card's page may not exist there. Nothing is
+// recorded in the vocabulary: expanding is not a new lookup. On failure the
+// card stays exactly as it was.
+void DictionaryDefinitionActivity::expandToFullScreen() {
+  if (!lookup) return;
+  // The loop task runs unlocked while the render task draws under RenderLock:
+  // take the lock for the whole expand, exactly as navigateDefinition does,
+  // so no render can observe the layout or the background page mid-move.
+  // This only calls requestUpdate(), never requestUpdateAndWait(), so there
+  // is no deadlock risk.
+  RenderLock lock;
+  // Free the rebuildable SD font caches first, as navigateDefinition does:
+  // the re-lookup and the new layout need the headroom. The old content
+  // must stay until the new layout succeeds, so it is not released here.
+  if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
+  // Lay out for the full screen, not the card: bodyArea() sizes from
+  // popupMode, so it must be off before prepareDefinition runs.
+  popupMode = false;
+  const int savedPage = content.currentPage;
+  Definition next;
+  auto result = Dictionary::LookupResult::Found;
+  const bool found = lookup->dictionary.lookup(lookup->query.c_str(), next.text, next.headword, &result);
+  if (!found || !prepareDefinition(next, /*forcePlain=*/false)) {
+    // Restore the card exactly as it was.
+    popupMode = true;
+    showMessage(found ? StrId::STR_DICT_LOW_MEMORY : StrId::STR_DICT_READ_FAILED);
+    return;
+  }
+  next.currentPage = std::min(savedPage, next.totalPages - 1);
+  next.selectionPage = 0;
+  backgroundPage.reset();
+  content = std::move(next);
+  requestUpdate();
+}
+
+// Ask the reader to highlight the passage this lookup came from. The reader
+// owns the selection (word indices, book position); the card only signals
+// the intent through the result.
+void DictionaryDefinitionActivity::highlightCurrentPassage() {
+  ActivityResult result{DictionaryResult{true}};
+  setResult(std::move(result));
+  finish();
+}
+
 // Draws the current page: a styled Page when the HTML layout succeeded,
 // otherwise the wrapped line spans (copied into a stack buffer for NUL
 // termination). Called twice per render: once in font-cache scan mode, once
@@ -679,7 +1002,107 @@ void DictionaryDefinitionActivity::drawBody(const int fontId, const int x, const
   }
 }
 
+// Popup card: the reader page underneath, the definition in a centered card.
+// The card is drawn over a freshly rendered page (not over the stale
+// "Looking up" popup), so the background is always the page the lookup
+// started from. Fast refresh: the card is transient chrome, like the
+// lookup's own busy popup.
+void DictionaryDefinitionActivity::renderPopup() {
+  const int currentPage = std::atomic_ref(content.currentPage).load();
+  const int totalPages = content.totalPages;
+  renderer.clearScreen();
+
+  // Background: the reader page the lookup started from.
+  if (backgroundPage) {
+    auto* fcm = renderer.getFontCacheManager();
+    auto scope = fcm->createPrewarmScope();
+    backgroundPage->render(renderer, backgroundFontId, backgroundMarginLeft, backgroundMarginTop);
+    scope.endScanAndPrewarm();
+    backgroundPage->render(renderer, backgroundFontId, backgroundMarginLeft, backgroundMarginTop);
+  }
+
+  // Card: black border, white face.
+  const Rect card = cardRect();
+  renderer.fillRoundedRect(card.x - POPUP_CARD_BORDER_WIDTH, card.y - POPUP_CARD_BORDER_WIDTH,
+                           card.width + 2 * POPUP_CARD_BORDER_WIDTH, card.height + 2 * POPUP_CARD_BORDER_WIDTH,
+                           POPUP_CARD_CORNER_RADIUS + POPUP_CARD_BORDER_WIDTH, Color::Black);
+  renderer.fillRoundedRect(card.x, card.y, card.width, card.height, POPUP_CARD_CORNER_RADIUS, Color::White);
+
+  // Header: headword on the left, page counter on the right, divider below.
+  const int headerY = card.y + (POPUP_CARD_HEADER_HEIGHT - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+  char counter[16] = {};
+  if (totalPages > 1) {
+    snprintf(counter, sizeof(counter), "%d/%d", currentPage + 1, totalPages);
+  }
+  const int counterWidth = counter[0] ? renderer.getTextWidth(UI_12_FONT_ID, counter, EpdFontFamily::REGULAR) : 0;
+  const int maxHeadwordWidth =
+      card.width - 2 * POPUP_CARD_PADDING - counterWidth - (counter[0] ? POPUP_CARD_PADDING : 0);
+  // Headword, truncated with "..." to fit the header. Stack buffer only:
+  // this runs on every popup render (page turns), so no heap allocation.
+  // Room is kept for the ellipsis: 120 bytes of headword plus "...".
+  char headword[128];
+  size_t headwordLen = static_cast<size_t>(
+      utf8SafeTruncateBuffer(content.headword.c_str(), std::min<int>(static_cast<int>(content.headword.size()), 120)));
+  std::memcpy(headword, content.headword.data(), headwordLen);
+  if (headwordLen < content.headword.size()) {
+    std::memcpy(headword + headwordLen, "...", 4);  // NUL-terminated
+  } else {
+    headword[headwordLen] = '\0';
+  }
+  while (renderer.getTextWidth(UI_12_FONT_ID, headword, EpdFontFamily::BOLD) > maxHeadwordWidth) {
+    if (headwordLen == 0) break;  // only "..." is left; nothing more to drop
+    // Drop the last codepoint before the ellipsis.
+    size_t cut = headwordLen;
+    while (cut > 1 && (static_cast<uint8_t>(headword[cut - 1]) & 0xC0) == 0x80) cut--;
+    headwordLen = cut - 1;
+    std::memcpy(headword + headwordLen, "...", 4);
+  }
+  renderer.drawText(UI_12_FONT_ID, card.x + POPUP_CARD_PADDING, headerY, headword, true, EpdFontFamily::BOLD);
+  if (counter[0]) {
+    renderer.drawText(UI_12_FONT_ID, card.x + card.width - POPUP_CARD_PADDING - counterWidth, headerY, counter, true,
+                      EpdFontFamily::REGULAR);
+  }
+  renderer.fillRect(card.x + POPUP_CARD_PADDING, card.y + POPUP_CARD_HEADER_HEIGHT, card.width - 2 * POPUP_CARD_PADDING,
+                    1, true);
+
+  // Body: the same layout as the full-screen viewer, inside the card.
+  const int fontId = SETTINGS.getReaderFontId();
+  const BodyArea body = bodyArea();
+  auto* fcm = renderer.getFontCacheManager();
+  auto scope = fcm->createPrewarmScope();
+  drawBody(fontId, body.x, body.y, currentPage);  // scan pass: records codepoints only
+  scope.endScanAndPrewarm();
+  drawBody(fontId, body.x, body.y, currentPage);
+
+  // Footer: divider, then three action buttons.
+  const int footerY = card.y + card.height - POPUP_CARD_FOOTER_HEIGHT;
+  renderer.fillRect(card.x + POPUP_CARD_PADDING, footerY, card.width - 2 * POPUP_CARD_PADDING, 1, true);
+  const char* footerLabels[POPUP_CARD_FOOTER_BUTTONS] = {tr(STR_HIGHLIGHT_PASSAGE), tr(STR_DICT_VIEW_ALL),
+                                                         tr(STR_DICT_CLOSE)};
+  for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
+    const Rect button = cardFooterButtonRect(i);
+    renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 1, POPUP_CARD_CORNER_RADIUS / 2, true);
+    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, footerLabels[i], EpdFontFamily::REGULAR);
+    renderer.drawText(UI_12_FONT_ID, button.x + (button.width - labelWidth) / 2,
+                      button.y + (button.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, footerLabels[i], true,
+                      EpdFontFamily::REGULAR);
+  }
+
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_HIGHLIGHT_PASSAGE), (currentPage > 0 ? "<" : ""),
+                                            (currentPage + 1 < totalPages ? ">" : ""));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  if (messageVisible) {
+    GUI.drawPopup(renderer, I18N.get(message));
+    return;
+  }
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
 void DictionaryDefinitionActivity::render(RenderLock&&) {
+  if (popupMode) {
+    renderPopup();
+    return;
+  }
   const int currentPage = std::atomic_ref(content.currentPage).load();
   const int totalPages = content.totalPages;
   renderer.clearScreen();

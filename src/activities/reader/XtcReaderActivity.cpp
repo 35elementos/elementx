@@ -34,6 +34,11 @@ bool XtcReaderActivity::loadBook() {
 
 void XtcReaderActivity::openChapterSelection() {
   if (xtc && xtc->hasChapters() && !xtc->getChapters().empty()) {
+    // ElementX: the card never rides along into a child activity. Hidden
+    // only once the selection really launches: with no chapters nothing
+    // re-renders, so hiding first would leave the card pixels on the glass
+    // with the state saying hidden.
+    hideLightLevelIndicator(/*repaint=*/false);
     startActivityForResult(std::make_unique<XtcReaderChapterSelectionActivity>(renderer, mappedInput, xtc, currentPage),
                            [this](const ActivityResult& result) {
                              if (!result.isCancelled) {
@@ -67,6 +72,11 @@ void XtcReaderActivity::renderBook() {
   }
 
   renderPage();
+  // ElementX: repaint the light-level card over the fresh page when a drag
+  // is live or lingering (same spot as the EPUB reader's transient popups);
+  // the next page render drops it once the card hides. Runs under the
+  // render task's lock, so this is the locked variant.
+  if (lightIndicator.visible) paintLightLevelIndicatorLocked();
   saveProgress();
 }
 

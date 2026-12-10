@@ -1,11 +1,16 @@
 #include "ClippingStore.h"
 
+#include <Arduino.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <Serialization.h>
 #include <Utf8.h>
 #include <esp_random.h>
+#if defined(ARDUINO_ARCH_ESP32)
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -14,6 +19,9 @@
 #include <functional>
 
 #include "clippings/ClippingPreview.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include "util/TaskWatchdog.h"
+#endif
 
 namespace {
 constexpr uint8_t LEGACY_VERSION = 1;
@@ -60,6 +68,44 @@ bool copyBytes(HalFile& in, HalFile& out, uint16_t length) {
   }
   return true;
 }
+
+// "2026-12-08" in the device's local timezone (timezones::applyToClock runs
+// at boot); false when the clipping has no timestamp (clock never set).
+bool formatHighlightDate(const uint32_t timestamp, char* buf, const size_t bufSize) {
+  if (timestamp == 0 || !buf || bufSize == 0) return false;
+  const time_t t = static_cast<time_t>(timestamp);
+  struct tm local {};
+  if (!localtime_r(&t, &local)) return false;
+  return snprintf(buf, bufSize, "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) > 0;
+}
+
+// Append `text` as a Markdown blockquote: every line gets "> ". Text is
+// bounded (CLIPPING_TEXT_MAX), so the composed block stays small.
+void appendBlockquote(std::string& out, const std::string& text) {
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t eol = text.find('\n', pos);
+    size_t len = eol == std::string::npos ? text.size() - pos : eol - pos;
+    if (len > 0 && text[pos + len - 1] == '\r') --len;  // CR of a CRLF pair
+    out += "> ";
+    out.append(text, pos, len);
+    out += '\n';
+    if (eol == std::string::npos) break;
+    pos = eol + 1;
+  }
+}
+
+#if defined(ARDUINO_ARCH_ESP32)
+// Feed the task watchdog and yield while streaming: an export over a large
+// library runs longer than the watchdog allows. Host unit tests have neither
+// a watchdog nor a scheduler, so this is a no-op there.
+inline void feedExportWatchdog() {
+  resetTaskWatchdogIfSubscribed();
+  vTaskDelay(1);  // let every other task on this core run
+}
+#else
+inline void feedExportWatchdog() {}
+#endif
 constexpr const char* STORE_SUFFIXES[] = {"", ".bak", ".tmp", ".deleted", ".migrate.bak"};
 enum class MovePhase { Check, Move, Rollback };
 
@@ -136,23 +182,18 @@ bool moveTreeStores(const std::string& from, const std::string& to, const MovePh
 
 ClippingStore ClippingStore::instance;
 
-bool ClippingStore::loadForBook(const std::string& filePath, const std::string& title, const std::string& author,
-                                const std::string& bookType) {
+void ClippingStore::resetForLoad() {
   dirty = false;
   loaded = false;
   for (auto& block : clippingBlocks) block.reset();
   clippingSize = clippingCapacity = 0;
   storeFilePath.clear();
-  if (bookType != "epub" || filePath.empty()) {
-    LOG_ERR("CLIP", "Invalid clipping book type or path: %s", bookType.c_str());
-    return false;
-  }
+  bookFilePath.clear();
+  bookTitle.clear();
+  bookAuthor.clear();
+}
 
-  bookFilePath = filePath;
-  bookTitle = title;
-  bookAuthor = author;
-
-  storeFilePath = storeFilePathForBook(filePath, bookType);
+bool ClippingStore::finishLoad() {
   const std::string backup = storeFilePath + ".bak";
   if (!Storage.exists(storeFilePath.c_str()) && Storage.exists(backup.c_str()) &&
       !Storage.rename(backup.c_str(), storeFilePath.c_str())) {
@@ -169,6 +210,33 @@ bool ClippingStore::loadForBook(const std::string& filePath, const std::string& 
     clippingSize = clippingCapacity = 0;
   }
   return loaded;
+}
+
+bool ClippingStore::loadForBook(const std::string& filePath, const std::string& title, const std::string& author,
+                                const std::string& bookType) {
+  resetForLoad();
+  if (bookType != "epub" || filePath.empty()) {
+    LOG_ERR("CLIP", "Invalid clipping book type or path: %s", bookType.c_str());
+    return false;
+  }
+
+  bookFilePath = filePath;
+  bookTitle = title;
+  bookAuthor = author;
+
+  storeFilePath = storeFilePathForBook(filePath, bookType);
+  return finishLoad();
+}
+
+bool ClippingStore::loadForStorePath(const std::string& storePath) {
+  resetForLoad();
+  if (storePath.empty()) {
+    LOG_ERR("CLIP", "Invalid clipping store path");
+    return false;
+  }
+
+  storeFilePath = storePath;
+  return finishLoad();
 }
 
 void ClippingStore::unload() {
@@ -459,6 +527,8 @@ bool ClippingStore::readFromFile() {
 
   if (bookTitle.empty()) bookTitle = std::move(title);
   if (bookAuthor.empty()) bookAuthor = std::move(author);
+  // loadForStorePath has no book path yet: the header is the only source.
+  if (bookFilePath.empty()) bookFilePath = std::move(storedPath);
   if (!reserveClippings(count)) return false;
   for (uint16_t i = 0; i < count; ++i) {
     Clipping clipping;
@@ -648,6 +718,143 @@ bool ClippingStore::writeToFile(const std::string* replacementText, const size_t
     clippingRef(i).textOffset = newTextOffsets[i];
   }
   return true;
+}
+
+bool ClippingStore::listStorePaths(std::vector<std::string>& out) {
+  out.clear();
+  HalFile dir = Storage.open(CLIPPINGS_DIR);
+  if (!dir) return true;  // no clippings directory yet: no highlights, not an error
+  if (!dir.isDirectory()) return false;
+  auto name = makeUniqueNoThrow<char[]>(256);
+  if (!name) {
+    LOG_ERR("CLIP", "OOM: clipping store listing");
+    return false;
+  }
+  while (true) {
+    HalFile entry = dir.openNextFile();
+    if (!entry) break;
+    const size_t length = entry.getName(name.get(), 256);
+    if (length == 0 || length >= 256) continue;
+    const std::string fileName(name.get(), length);
+    // Store files are epub_<hash>.bin; sidecars (.bak/.tmp/.deleted) never end in .bin.
+    if (fileName.size() > 9 && fileName.compare(0, 5, "epub_") == 0 &&
+        fileName.compare(fileName.size() - 4, 4, ".bin") == 0) {
+      out.push_back(std::string(CLIPPINGS_DIR) + "/" + fileName);
+    }
+  }
+  return true;
+}
+
+bool ClippingStore::exportHighlightsMarkdown(const char* outPath, const std::string* onlyStorePath) {
+  if (!outPath || !outPath[0]) return false;
+  std::vector<std::string> stores;
+  if (onlyStorePath) {
+    stores.push_back(*onlyStorePath);
+  } else if (!listStorePaths(stores)) {
+    LOG_ERR("CLIP", "Cannot list clipping stores for export");
+    return false;
+  }
+
+  // Write to a temp file and rename only on success, so a failed export
+  // (mid-stream write error, unreadable store) never destroys the last good
+  // export. Same pattern as the vocabulary export and the store rewrite.
+  const std::string tmpPath = std::string(outPath) + ".tmp";
+  if (Storage.exists(tmpPath.c_str())) Storage.remove(tmpPath.c_str());
+  HalFile out = Storage.open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+  if (!out) {
+    LOG_ERR("CLIP", "Cannot open %s for export", tmpPath.c_str());
+    return false;
+  }
+
+  size_t exported = 0;
+  bool ok = true;
+  const bool singleBook = onlyStorePath != nullptr;
+  // One record's text at a time (<= 4 KB) plus a small composed block; the
+  // store index itself is the same cost the reader pays for that book.
+  std::string text;
+  std::string block;
+  // The export can stream longer than the task watchdog allows on a large
+  // library; feed it the same way the vocabulary streamer does.
+  constexpr uint32_t kYieldIntervalMs = 100;
+  uint32_t lastYieldMs = millis();
+
+  if (!singleBook) {
+    static constexpr char kHeader[] = "# Highlights\n\n";
+    if (out.write(reinterpret_cast<const uint8_t*>(kHeader), sizeof(kHeader) - 1) != sizeof(kHeader) - 1) ok = false;
+  }
+
+  for (const auto& storePath : stores) {
+    if (!ok) break;
+    ClippingStore& store = getInstance();
+    if (!store.loadForStorePath(storePath)) {
+      LOG_ERR("CLIP", "Cannot load clipping store for export: %s", storePath.c_str());
+      ok = false;
+      break;
+    }
+    if (store.clippingCount() == 0) {
+      store.unload();
+      continue;
+    }
+    block.clear();
+    block += singleBook ? "# " : "## ";
+    block += store.loadedBookTitle();
+    if (!store.loadedBookAuthor().empty()) {
+      block += " (";
+      block += store.loadedBookAuthor();
+      block += ")";
+    }
+    block += "\n\n";
+    if (out.write(reinterpret_cast<const uint8_t*>(block.data()), block.size()) != block.size()) {
+      ok = false;
+      store.unload();
+      break;
+    }
+    for (size_t i = 0; i < store.clippingCount(); ++i) {
+      const Clipping* clipping = store.clippingAt(i);
+      if (!clipping || !store.readClippingText(i, text)) {
+        LOG_ERR("CLIP", "Cannot read clipping %u for export: %s", static_cast<unsigned>(i), storePath.c_str());
+        ok = false;
+        break;
+      }
+      block.clear();
+      appendBlockquote(block, text);
+      block += '\n';
+      block += '*';
+      if (clipping->chapterTitle[0] != '\0') {
+        block += clipping->chapterTitle;
+        block += " — ";
+      }
+      block += "p. ";
+      block += std::to_string(static_cast<unsigned>(clipping->startPage) + 1);
+      char date[16];
+      if (formatHighlightDate(clipping->timestamp, date, sizeof(date))) {
+        block += " · ";
+        block += date;
+      }
+      block += "*\n\n---\n\n";
+      if (out.write(reinterpret_cast<const uint8_t*>(block.data()), block.size()) != block.size()) {
+        ok = false;
+        break;
+      }
+      ++exported;
+      if (millis() - lastYieldMs >= kYieldIntervalMs) {
+        feedExportWatchdog();
+        lastYieldMs = millis();
+      }
+    }
+    store.unload();
+  }
+
+  ok = ok && out.close();
+  if (ok && exported > 0) {
+    ok = Storage.rename(tmpPath.c_str(), outPath);
+    if (!ok) LOG_ERR("CLIP", "Cannot rename %s to %s", tmpPath.c_str(), outPath);
+  } else {
+    Storage.remove(tmpPath.c_str());
+  }
+  getInstance().unload();
+  LOG_DBG("CLIP", "Exported %u highlights to %s", static_cast<unsigned>(exported), outPath);
+  return ok && exported > 0;
 }
 
 bool ClippingStore::deleteForFilePath(const std::string& filePath, const std::string& bookType) {

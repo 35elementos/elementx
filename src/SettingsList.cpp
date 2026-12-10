@@ -103,9 +103,19 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Toggle(StrId::STR_FOCUS_READING, &CrossPointSettings::focusReadingEnabled, "focusReadingEnabled",
                            StrId::STR_CAT_READER)
            .withTextSettings());
+  // ElementX Bionic Reading. The flat list writes the field directly, so it
+  // cannot clear Focus Reading here; readerRenderSpec() gives Bionic
+  // precedence when both are on, and the Aa / reader-menu toggles clear the
+  // other mode, so the engine never applies both.
+  emit(SettingInfo::Toggle(StrId::STR_BIONIC_READING, &CrossPointSettings::bionicReadingEnabled, "bionicReadingEnabled",
+                           StrId::STR_CAT_READER)
+           .withTextSettings());
   emit(SettingInfo::Toggle(StrId::STR_HYPHENATION, &CrossPointSettings::hyphenationEnabled, "hyphenationEnabled",
                            StrId::STR_CAT_READER)
            .withTextSettings());
+  // Also surfaced in the Text Settings (Aa) Layout tab, which writes the
+  // same SETTINGS.orientation — deliberately not .withTextSettings(), so the
+  // row stays in the flat Reading list too.
   emit(SettingInfo::Enum(
       StrId::STR_ORIENTATION, &CrossPointSettings::orientation,
       {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW},
@@ -126,6 +136,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_READER_MENU_STYLE, &CrossPointSettings::readerMenuStyle,
                          {StrId::STR_MENU_STYLE_LIST, StrId::STR_MENU_STYLE_TOOLBAR}, "readerMenuStyle",
                          StrId::STR_CAT_READER));
+  // ElementX: record every successful dictionary lookup in /Vocabulary.txt
+  // so looked-up words can be reviewed and exported later.
+  emit(SettingInfo::Toggle(StrId::STR_SAVE_VOCABULARY_LOOKUPS, &CrossPointSettings::vocabularyHistoryEnabled,
+                           "vocabularyHistoryEnabled", StrId::STR_CAT_READER));
   // --- Controls ---
 #if FREEINK_CAP_HAPTIC
   emit(SettingInfo::Enum(StrId::STR_VIBRATION, &CrossPointSettings::vibration,
@@ -139,6 +153,29 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       StrId::STR_SIDE_BTN_LAYOUT, &CrossPointSettings::sideButtonLayout,
       {StrId::STR_PREV_NEXT, StrId::STR_NEXT_PREV, StrId::STR_DISABLED, StrId::STR_NEXT_NEXT, StrId::STR_PREV_PREV},
       "sideButtonLayout", StrId::STR_CAT_CONTROLS));
+  // ElementX configurable side-button map: one action per physical side
+  // button (left = BTN_UP, right = BTN_DOWN on the X4 Pro) and gesture, plus
+  // the L+R chord. The option list mirrors HomeButtonAction order (see
+  // home_button::ACTION_LABELS); fromJson clamps stored values to its size,
+  // so the list must stay in enum order.
+  {
+    const std::vector<StrId> buttonActions(home_button::ACTION_LABELS,
+                                           home_button::ACTION_LABELS + static_cast<int>(HomeButtonAction::Count));
+    emit(SettingInfo::Enum(StrId::STR_BTN_LEFT_TAP, &CrossPointSettings::sideLeftTapAction, buttonActions,
+                           "sideLeftTapAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_LEFT_DOUBLE_TAP, &CrossPointSettings::sideLeftDoubleTapAction, buttonActions,
+                           "sideLeftDoubleTapAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_LEFT_HOLD, &CrossPointSettings::sideLeftHoldAction, buttonActions,
+                           "sideLeftHoldAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_RIGHT_TAP, &CrossPointSettings::sideRightTapAction, buttonActions,
+                           "sideRightTapAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_RIGHT_DOUBLE_TAP, &CrossPointSettings::sideRightDoubleTapAction,
+                           buttonActions, "sideRightDoubleTapAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_RIGHT_HOLD, &CrossPointSettings::sideRightHoldAction, buttonActions,
+                           "sideRightHoldAction", StrId::STR_CAT_CONTROLS));
+    emit(SettingInfo::Enum(StrId::STR_BTN_BOTH_TOGETHER, &CrossPointSettings::sideChordAction, buttonActions,
+                           "sideChordAction", StrId::STR_CAT_CONTROLS));
+  }
 #if FREEINK_DEVICE_PICCO
   emit(SettingInfo::Enum(StrId::STR_SLIDE_SWITCH, &CrossPointSettings::slideSwitchAction,
                          {StrId::STR_FRONTLIGHT, StrId::STR_NIGHT_MODE, StrId::STR_TOUCH_READER_CONTROLS},
@@ -157,6 +194,22 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                            {StrId::STR_TAP_AND_SWIPE, StrId::STR_TAP_ONLY, StrId::STR_SWIPE_ONLY,
                             StrId::STR_INVERTED_TAP, StrId::STR_DISABLED},
                            "previousPageGesture", StrId::STR_CAT_CONTROLS));
+    // ElementX edge light gestures: vertical drags on the screen edges while
+    // reading adjust the frontlight (right = brightness, left = warmth,
+    // swapped when edgeGesturesSwapped is set). Frontlight-gated like the
+    // restore-on-wake row; the warmth edge additionally needs a dual
+    // warm/cool light. The generic loop persists them; the reader applies
+    // them through ReaderUtils::handleEdgeLightDrag.
+#if FREEINK_CAP_FRONTLIGHT
+    emit(SettingInfo::Toggle(StrId::STR_EDGE_GESTURE_BRIGHTNESS, &CrossPointSettings::edgeBrightnessEnabled,
+                             "edgeBrightnessEnabled", StrId::STR_CAT_CONTROLS));
+#if FREEINK_CAP_WARMLIGHT
+    emit(SettingInfo::Toggle(StrId::STR_EDGE_GESTURE_WARMTH, &CrossPointSettings::edgeWarmthEnabled,
+                             "edgeWarmthEnabled", StrId::STR_CAT_CONTROLS));
+#endif
+    emit(SettingInfo::Toggle(StrId::STR_EDGE_GESTURE_SWAP, &CrossPointSettings::edgeGesturesSwapped,
+                             "edgeGesturesSwapped", StrId::STR_CAT_CONTROLS));
+#endif
   }
   // The reader-menu gesture choice only makes sense where the menu stays
   // reachable without the tap and the bottom edge is free (the capacitive
@@ -180,6 +233,22 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   if (BoardConfig::isX4Pro())
     emit(SettingInfo::Toggle(StrId::STR_DBL_CLICK_PWR_LIGHT, &CrossPointSettings::doubleClickPwrLight,
                              "doubleClickPwrLight", StrId::STR_CAT_CONTROLS));
+  // ElementX light-shortcut hub: one switch per frontlight shortcut. The
+  // chord and Home-hold switches are category-less, so they stay out of
+  // the flat Controls list — the hub screen owns them — and web-hidden, so
+  // the web settings API does not duplicate the on-device screen. The
+  // generic persistence loop still saves and loads them by key. The Power
+  // double-click reuses doubleClickPwrLight above. X4 Pro only, like that
+  // switch: the hub screen exists only there, so other boards must not
+  // persist keys no UI of theirs can ever change.
+  if (BoardConfig::isX4Pro()) {
+    emit(SettingInfo::Toggle(StrId::STR_BTN_BOTH_TOGETHER, &CrossPointSettings::lightShortcutChordEnabled,
+                             "lightShortcutChordEnabled")
+             .withWebHidden());
+    emit(SettingInfo::Toggle(StrId::STR_LIGHT_SHORTCUT_HOME_HOLD, &CrossPointSettings::lightShortcutHomeHoldEnabled,
+                             "lightShortcutHomeHoldEnabled")
+             .withWebHidden());
+  }
   emit(buildShortPowerButtonSetting());
   // Always persisted; getSettingsList() hides it when the IMU probe fails.
   emit(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,

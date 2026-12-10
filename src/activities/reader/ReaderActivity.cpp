@@ -3,11 +3,13 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <KOReaderDocumentId.h>
 #include <Memory.h>
 #include <TrustedTime.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <cstdio>
 
@@ -218,23 +220,164 @@ bool ReaderActivity::handleEndOfBookPageTurn(const bool prevTriggered, const boo
   return true;
 }
 
+bool ReaderActivity::handleButtonMapAction() {
+  switch (ReaderUtils::mergedButtonAction(mappedInput)) {
+    case HomeButtonAction::FontSizeUp:
+      return stepReaderFontSize(+1);
+    case HomeButtonAction::FontSizeDown:
+      return stepReaderFontSize(-1);
+    case HomeButtonAction::ToggleTouch: {
+      // ElementX: flip the reader-touch master switch (persisted; the
+      // factory default stays ON) so the device can be held without
+      // accidental page turns. Touch stays off until toggled back on; the
+      // light panel's own touch tile flips this same setting. Automatic page
+      // turning is a timer, not touch input, so it keeps running with touch
+      // off (only this tick is skipped; see EpubReaderActivity::loop()).
+      SETTINGS.toggleReaderTouch();
+      touchMessageShowsEnabled = SETTINGS.isReaderTouchEnabled();
+      showTouchMessage = true;
+      touchMessageTime = millis();
+      haptic_feedback::touchAction();
+      requestUpdate();
+      return true;
+    }
+    case HomeButtonAction::SkipChapter: {
+      // Direction follows the labelled button that fired the action; the home
+      // key and the chord have no direction, so they skip forward.
+      const int dir = mappedInput.sideButtonAction() == HomeButtonAction::SkipChapter &&
+                              mappedInput.sideActionButton() == MappedInputManager::Button::Up
+                          ? -1
+                          : 1;
+      // The base reader skips 10 pages, matching the legacy chapter-skip
+      // magnitude here; EPUB overrides skipPages() with a chapter jump.
+      const bool changed = skipPages(dir * 10);
+      // A skip is navigation, not reading: it never counts toward session dwell.
+      notePageTurn(false, changed);
+      if (changed) requestUpdate();
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+void ReaderActivity::updateLightLevelIndicator(const bool dragActive) {
+  // Touch off kills the card outright: a ToggleTouch mid-drag ends the drag
+  // in handleEdgeLightDrag, and the level it leaves behind needs no card.
+  if (!SETTINGS.isReaderTouchEnabled()) {
+    hideLightLevelIndicator();
+    return;
+  }
+  if (dragActive && edgeLightDrag.engaged) {
+    const int level =
+        edgeLightDrag.brightness ? static_cast<int>(Frontlight.brightness()) : static_cast<int>(Frontlight.warmth());
+    if (!lightIndicator.visible || !lightIndicator.dragging || lightIndicator.level != level ||
+        lightIndicator.brightness != edgeLightDrag.brightness || lightIndicator.onRight != edgeLightDrag.onRight) {
+      // Mutate under the render lock, fields before visible: the render
+      // task reads this state from renderBook(), so an unlocked write could
+      // show it a torn card (new visible flag, old level/side). Try mode:
+      // a render in flight just defers this frame's repaint — the next drag
+      // step retries, and the render hook repaints from the current state.
+      RenderLock lock(RenderLock::Mode::Try);
+      if (!lock.ownsLock()) return;
+      lightIndicator.brightness = edgeLightDrag.brightness;
+      lightIndicator.onRight = edgeLightDrag.onRight;
+      lightIndicator.level = level;
+      lightIndicator.dragging = true;
+      lightIndicator.visible = true;  // last: a reader that sees visible also sees the fields
+      paintLightLevelIndicatorLocked();
+    }
+    return;
+  }
+  if (lightIndicator.dragging) {
+    // Finger lifted: linger, then expireLightLevelIndicator() hides the card.
+    // Unlocked: the render task only reads visible/level/side, which this
+    // does not change, so the linger clock starts on time even while a
+    // render holds the lock.
+    lightIndicator.dragging = false;
+    lightIndicator.lingerStartMs = millis();
+  }
+}
+
+void ReaderActivity::expireLightLevelIndicator() {
+  if (lightIndicator.visible && !lightIndicator.dragging &&
+      (millis() - lightIndicator.lingerStartMs) >= ReaderUtils::LIGHT_INDICATOR_LINGER_MS) {
+    hideLightLevelIndicator();
+  }
+}
+
+void ReaderActivity::hideLightLevelIndicator(const bool repaint) {
+  if (!lightIndicator.visible) return;
+  // Clear under the render lock, same reason as update(): the render task
+  // must never paint a card whose hide already landed. Blocking: every
+  // caller runs on the loop task with no lock held.
+  {
+    RenderLock lock;
+    lightIndicator.visible = false;
+    lightIndicator.dragging = false;
+    lightIndicator.lingerStartMs = 0;
+  }
+  if (repaint) requestUpdate();  // repaint the clean page without the card
+}
+
+void ReaderActivity::paintLightLevelIndicatorLocked() {
+  assert(RenderLock::peek());  // caller holds the lock (loop Try path or render path)
+  if (!renderer.hasFrameBuffer() || !lightIndicator.visible) return;
+  // Re-check the linger and re-read the live level: a render that lands
+  // after the drag ended — returning from the light panel, or after
+  // sleep/wake — must never repaint a card whose linger already elapsed or
+  // whose level the panel changed meanwhile. The loop path only paints
+  // while dragging, so this check is a no-op there.
+  if (!lightIndicator.dragging && (millis() - lightIndicator.lingerStartMs) >= ReaderUtils::LIGHT_INDICATOR_LINGER_MS) {
+    lightIndicator.visible = false;
+    return;
+  }
+  lightIndicator.level =
+      lightIndicator.brightness ? static_cast<int>(Frontlight.brightness()) : static_cast<int>(Frontlight.warmth());
+  // Wait out any refresh left in flight first (the render task's async page
+  // refresh), then paint and push one blocking FAST refresh — blocking, so
+  // no deferred refresh is ever left behind to settle.
+  renderer.waitRefreshComplete();
+  const char* kind = lightIndicator.brightness ? tr(STR_BRIGHTNESS) : tr(STR_WARMTH);
+  ReaderUtils::paintLightLevelIndicator(renderer, kind, lightIndicator.level, lightIndicator.onRight);
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
 void ReaderActivity::loop() {
   rememberBookOnceRendered();
+  // ElementX: expire a touch-toggle notice set by toggling in this reader
+  // (only the EPUB reader draws it; this reader never does, so no refresh
+  // is needed when it lapses).
+  if (showTouchMessage && (millis() - touchMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
+    showTouchMessage = false;
+  }
+  expireLightLevelIndicator();
   clearEndOfBookOptionsIfNeeded();
   if (handleEndOfBookMenu()) return;
   if (handleFormatInput()) return;
   if (handleBackNavigation()) return;
+  if (handleButtonMapAction()) return;
+
+  // ElementX edge light gestures (shared with the EPUB reader; see
+  // ReaderUtils::handleEdgeLightDrag). XTC has no text selection or
+  // dictionary, so the only guards are the touch master switch, the
+  // frontlight, and the end-of-book screen. The indicator update runs on
+  // every frame so the card follows the drag and lingers after it.
+  const bool edgeDragActive =
+      !isAtEndOfBook() && ReaderUtils::handleEdgeLightDrag(renderer, mappedInput, edgeLightDrag);
+  updateLightLevelIndicator(edgeDragActive);
 
   const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput);
-  auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
+  auto [prevTriggered, nextTriggered, fromTilt] =
+      ReaderUtils::detectPageTurn(mappedInput, !SETTINGS.sideButtonMapActive());
   prevTriggered = prevTriggered || touch.prev;
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) return;
   if (handleEndOfBookPageTurn(prevTriggered, nextTriggered)) return;
 
   const unsigned long heldMs = (touch.prev || touch.next) ? touch.heldMs : mappedInput.getHeldTime();
-  const bool skip =
-      !fromTilt && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP && heldMs >= ReaderUtils::SKIP_HOLD_MS;
+  const bool skip = !fromTilt && !SETTINGS.sideButtonMapActive() &&
+                    SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP && heldMs >= ReaderUtils::SKIP_HOLD_MS;
 
   const bool changed = skip ? skipPages(prevTriggered ? -10 : 10) : pageTurn(!prevTriggered);
   // A skip is navigation, not reading: it never counts toward session dwell.

@@ -111,11 +111,13 @@ inline SettingInfo buildFontSizeSetting(const SdCardFontRegistry* registry) {
   const std::vector<uint8_t> sizes = readerFontPointSizes(registry, SETTINGS.sdFontFamilyName);
 
   // "pt" is deliberately not translated — see the matching note in
-  // TextSettingsActivity::rebuildSizeList().
+  // TextSettingsActivity::rebuildSizeList(). The percentage is the ElementX
+  // prototype's 70%-220% reading size, anchored at the 14 pt default.
   std::vector<std::string> labels;
   labels.reserve(sizes.size());
   for (const uint8_t pt : sizes) {
-    labels.push_back(std::to_string(pt) + " pt");
+    labels.push_back(std::to_string(pt) + " pt (" +
+                     std::to_string(readerFontSizePercent(pt, CrossPointSettings::DEFAULT_FONT_POINT_SIZE)) + "%)");
   }
 
   SettingInfo s;
@@ -317,6 +319,16 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
   if (!halTiltSensor.isAvailable()) {
     v.erase(
         std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_TILT_PAGE_TURN; }),
+        v.end());
+  }
+  // ElementX button map owns the side buttons while active: the legacy Side
+  // Button Layout row would silently do nothing in the reader (its tap
+  // directions were adopted once by the migration). UI-only, like the
+  // frontlight entry: the key stays persisted and the row returns when the
+  // map is off (every per-button entry at Ignore).
+  if (SETTINGS.sideButtonMapActive()) {
+    v.erase(
+        std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_SIDE_BTN_LAYOUT; }),
         v.end());
   }
   // Clock settings need the RTC, as on the device (ClockSettingsActivity).

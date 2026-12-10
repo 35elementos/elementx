@@ -24,6 +24,7 @@
 #include "components/icons/bookmark.h"
 #include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
+#include "components/icons/touchOff.h"
 #include "fontIds.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
@@ -41,16 +42,29 @@ constexpr int bookmarkStatusIconWidth = 16;
 constexpr int bookmarkStatusIconHeight = 14;
 constexpr int bookmarkStatusIconGap = 4;
 constexpr int bookmarkStatusIconTopCrop = 2;
+constexpr int touchOffStatusIconWidth = 16;
+constexpr int touchOffStatusIconHeight = 14;
+constexpr int touchOffStatusIconGap = 4;
 
-void drawBookmarkStatusIcon(const GfxRenderer& renderer, const int x, const int y) {
-  constexpr int bytesPerRow = bookmarkStatusIconWidth / 8;
-  for (int row = 0; row < bookmarkStatusIconHeight; ++row) {
-    for (int col = 0; col < bookmarkStatusIconWidth; ++col) {
-      const uint8_t byte = BookmarkStatusIcon[(row + bookmarkStatusIconTopCrop) * bytesPerRow + col / 8];
+void drawStatusBitmapIcon(const GfxRenderer& renderer, const int x, const int y, const uint8_t* bitmap, const int width,
+                          const int height, const int topCrop = 0) {
+  const int bytesPerRow = width / 8;
+  for (int row = 0; row < height; ++row) {
+    for (int col = 0; col < width; ++col) {
+      const uint8_t byte = bitmap[(row + topCrop) * bytesPerRow + col / 8];
       const uint8_t mask = 1U << (7 - (col % 8));
       renderer.drawPixel(x + col, y + row, (byte & mask) != 0);
     }
   }
+}
+
+void drawBookmarkStatusIcon(const GfxRenderer& renderer, const int x, const int y) {
+  drawStatusBitmapIcon(renderer, x, y, BookmarkStatusIcon, bookmarkStatusIconWidth, bookmarkStatusIconHeight,
+                       bookmarkStatusIconTopCrop);
+}
+
+void drawTouchOffStatusIcon(const GfxRenderer& renderer, const int x, const int y) {
+  drawStatusBitmapIcon(renderer, x, y, TouchOffStatusIcon, touchOffStatusIconWidth, touchOffStatusIconHeight);
 }
 
 }  // namespace
@@ -925,6 +939,19 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     leftClusterWidth += bookmarkStatusIconWidth + bookmarkGap;
   }
 
+  // Draw Touch-off indicator (ElementX): a small "touch disabled" glyph next
+  // to the battery while reader touch is off, so the state is visible
+  // without opening Settings. It only ever shows while off, keeping the
+  // minimal footer clean when touch is on; the centered title lane shrinks
+  // by its width, so it cannot overlap the chapter title.
+  if (showStatusBarTextLane && !SETTINGS.isReaderTouchEnabled()) {
+    const int touchGap = leftClusterWidth > 0 ? touchOffStatusIconGap : 0;
+    const int touchX = leftClusterX + leftClusterWidth + touchGap;
+    const int touchY = textY + 5;
+    drawTouchOffStatusIcon(renderer, touchX, touchY);
+    leftClusterWidth += touchOffStatusIconWidth + touchGap;
+  }
+
   // Draw Title
   if (!title.empty()) {
     textY -= textYOffset;
@@ -987,17 +1014,4 @@ void BaseTheme::drawSelectionHandle(const GfxRenderer& renderer, const Rect rect
   const int radius = rect.width / 2;
   renderer.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, radius, Color::Black);
   renderer.fillRect(left ? rect.x + radius : rect.x, rect.y, radius, radius);
-}
-
-void BaseTheme::drawSelectionActions(const GfxRenderer& renderer, const Rect rect, const int count,
-                                     const int firstAction) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const char* labels[] = {tr(STR_LOOKUP), tr(STR_CLIP), tr(STR_BOOKMARK_OPTION)};
-  for (int i = 0; i < count; ++i) {
-    const Rect button = selectionGeometry::button(rect, i, metrics.menuSpacing, count);
-    renderer.fillRoundedRect(button.x, button.y, button.width, button.height, metrics.controlRadius, Color::White);
-    renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 1, metrics.controlRadius, true);
-    UITheme::drawCenteredWrappedText(renderer, button, uiScaleSpec().smallFontId, labels[firstAction + i], 2, true,
-                                     EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::CENTER);
-  }
 }

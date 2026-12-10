@@ -92,7 +92,7 @@ If the frontlight doesn't come back on after the device wakes from sleep, check 
 ### Power On / Off
 
 To turn the device on or off, **press and hold the Power button for approximately half a second**.
-In the **[Controls Settings](#363-controls)** you can configure the power button to turn the device off with a short press instead of a long one.
+In the **[Controls Settings](#363-controls)** (Power Button submenu) you can configure the power button to turn the device off with a short press instead of a long one.
 
 To reboot the device (for example after a firmware update or if it's frozen), press and release the Reset button, and then quickly press and hold the Power button for a few seconds.
 
@@ -206,7 +206,7 @@ Books cannot be removed from your device through Calibre. Use the web interface 
 
 ### 3.6 Settings
 
-Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **Library**, and **Connectivity**. System contains language, keyboard layouts, hidden-file visibility, Clock (where available), firmware updates, and About. Library contains Use Book Metadata, Clear Read Books from Recent List, and Move Finished Books to Read Folder. Time to Sleep is under Display; Clear Reading Cache is under Reader. Connectivity contains Wi-Fi, Bluetooth Page Turner, CrossPoint Sync, OPDS, and the Plugins toggle. The options below describe these settings.
+Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **Library**, and **Connectivity**. System contains language, keyboard layouts, hidden-file visibility, Clock (where available), firmware updates, and About. About groups the device hardware and firmware into Device and System submenus so each screen fits on one page, and ends with a Credits entry showing the ElementX author. Library contains Use Book Metadata, Clear Read Books from Recent List, and Move Finished Books to Read Folder. Time to Sleep is under Display; Clear Reading Cache is under Reader. Connectivity contains Wi-Fi, Bluetooth Page Turner, CrossPoint Sync, OPDS, and the Plugins toggle. The options below describe these settings.
 
 #### 3.6.1 Display
 
@@ -308,9 +308,13 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 
 #### 3.6.3 Controls
 
+Controls groups its options into submenus so each screen fits on one page without scrolling: **Side Buttons**, **Touch Reading**, **Edge Gestures** and **Power Button** (plus **Home Button** and **Frontlight Shortcuts**, which were already submenus). The remaining rows stay on the Controls screen itself.
+
 - **Remap Front Buttons**: A menu for customising the function of each bottom edge button.
 
 - **Side Button Layout (reader)**: Swap the order of the up and down side buttons from "Prev/Next" (default) to "Next/Prev". You can also disable them entirely. This change is only in effect when reading.
+
+- **Side Button Actions (reader)** (Settings → Controls → Side Buttons): Each side button gesture — tap, double tap, hold — and pressing both buttons together can be assigned an action, as can the Home key gestures. One action is **Toggle Reader Touch**, which turns all reader touch off and back on: page-turn taps/swipes, the menu tap, word long-press, links (including footnote links), the corner bookmark, and the top-edge light-panel swipe. A selection already open (for example one started from a button) stays usable. While touch is off, a small touch-off glyph shows in the reader footer next to the battery and the physical buttons keep working; the EPUB reader also shows a brief "Touch on/off" notice. Automatic page turning is a timer, not touch input, so it keeps running with touch off. The setting persists across restarts and defaults to touch on. In the classic reader menu, a side tap, double-tap or hold mapped to the toggle also steps the menu selection once (twice for a double-tap) before the toggle fires; prefer the L+R chord or the Home key for the toggle while the menu is open. By default, double-tapping the center (Home) key is the touch toggle; a double-tap binding you chose yourself is kept. The frontlight keeps its own shortcuts — the L+R chord, the Power double-click, and holding Home (when it isn't bound to another action) — in Frontlight Shortcuts.
 
 - **Long-press Chapter Skip**: Set whether long-pressing page turn buttons skips to the next/previous chapter:
   
@@ -323,7 +327,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Create Clipping" - Hold Confirm (~0.4 second) to start clipping selection on the current page.
   - "Disabled" - Long-press is ignored; only short-press opens the reader menu.
 
-- **Short Power Button Click**: Controls the effect of a short click of the power button:
+- **Short Power Button Click** (Settings → Controls → Power Button): Controls the effect of a short click of the power button:
   
   - "Ignore" (default) - Require a long press to turn off the device
   - "Sleep" - A short press puts the device into sleep mode
@@ -549,7 +553,7 @@ If you use the HTTPS listener, use `https://<server-ip>:7200` (`curl -k` only fo
 
 ##### Syncing While Reading
 
-Once any of the options above is set up, press **Confirm** while reading to open the reader menu, then select **Sync Progress**. Alternatively, set **Settings -> Controls -> Long-press Menu** to **CrossPoint Sync** and hold Confirm to launch sync directly.
+Once any of the options above is set up, press **Confirm** while reading to open the reader menu, then select **Sync Progress**. Alternatively, set **Settings -> Controls -> Touch Reading -> Long-press Menu** to **CrossPoint Sync** and hold Confirm to launch sync directly.
 
 - **Sync Clippings** is off by default. Enable it only for a compatible CrossPoint Sync server; manual **Sync Progress** then uploads and downloads this book’s clippings too. Leave it off for ordinary KOSync servers.
 - With **Sync Behavior** set to **Ask every time**, choose **Apply Remote** to jump to remote progress or **Upload Local** to push current progress.
@@ -654,7 +658,7 @@ This feature can be disabled in the **[Controls Settings](#363-controls)** to he
 
 ### Auto Page Turn
 
-Auto Page Turn automatically advances pages at a set interval, useful for hands-free reading. This feature can be enabled and configured from the **[Reader Menu](#5-reader-menu)** while reading an EPUB.
+Auto Page Turn automatically advances pages at a set interval, useful for hands-free reading. This feature can be enabled and configured from the **[Reader Menu](#5-reader-menu)** while reading an EPUB. Opening the reader menu only pauses Auto Page Turn: it resumes with a fresh interval when the menu closes, and if it was off it stays off.
 
 ### Tilt Page Turn (X3 only)
 

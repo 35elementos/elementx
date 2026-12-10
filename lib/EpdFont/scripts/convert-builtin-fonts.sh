@@ -52,15 +52,22 @@ ARABIC_INTERVALS=(
 
 for size in ${UI_FONT_SIZES[@]}; do
   for style in ${UI_FONT_STYLES[@]}; do
-    font_name="ubuntu_${size}_$(echo $style | tr '[:upper:]' '[:lower:]')"
-    font_path="../builtinFonts/source/Ubuntu/Ubuntu-${style}.ttf"
+    font_name="montserrat_${size}_$(echo $style | tr '[:upper:]' '[:lower:]')"
+    # ElementX: the built-in UI font is Montserrat (OFL), not upstream Ubuntu.
+    # fontconvert.py loads a font's default variable instance, and the
+    # Montserrat variable font defaults to Thin (wght 100), so the primary
+    # source must be a static instance pinned at the wanted weight first:
+    #   python -c "from fontTools.varLib.instancer import instantiateVariableFont
+    #              ..."  (wght 400 -> Montserrat-Regular.ttf, wght 700 -> Montserrat-Bold.ttf)
+    # from the upstream variable file (google/fonts ofl/montserrat).
+    font_path="../builtinFonts/source/Montserrat/Montserrat-${style}.ttf"
     latin_fallback_path="../builtinFonts/source/NotoSans/NotoSans-${style}.ttf"
     hebrew_path="../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-${style}.ttf"
     arabic_path="../builtinFonts/source/NotoSansArabic/NotoSansArabic-${style}.ttf"
-    # Ubuntu lacks the Latin Extended Additional block (U+1EA0-U+1EF9) used for
-    # Vietnamese tone marks. Append a Vietnamese-only Ubuntu cut so those glyphs
-    # are filled from it while every glyph Ubuntu already has stays unchanged
-    # (fontstack is ordered by descending priority).
+    # Montserrat already covers the Latin Extended Additional block
+    # (U+1EA0-U+1EF9) for Vietnamese tone marks; the Vietnamese-only Ubuntu
+    # cut stays in the stack as a belt-and-braces fallback for any glyph
+    # Montserrat lacks (fontstack is ordered by descending priority).
     viet_path="../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-${style}.ttf"
     output_path="../builtinFonts/${font_name}.h"
     python fontconvert.py $font_name $size $font_path $latin_fallback_path $hebrew_path $arabic_path $viet_path \
@@ -69,14 +76,14 @@ for size in ${UI_FONT_SIZES[@]}; do
   done
 done
 
-# The small UI face is Ubuntu too, so UI text stays in one family at every size.
-python fontconvert.py ubuntu_8_regular 8 \
-  ../builtinFonts/source/Ubuntu/Ubuntu-Regular.ttf \
+# The small UI face is Montserrat too, so UI text stays in one family at every size.
+python fontconvert.py montserrat_8_regular 8 \
+  ../builtinFonts/source/Montserrat/Montserrat-Regular.ttf \
   ../builtinFonts/source/NotoSans/NotoSans-Regular.ttf \
   ../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-Regular.ttf \
   ../builtinFonts/source/NotoSansArabic/NotoSansArabic-Regular.ttf \
   ../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-Regular.ttf \
-  --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/ubuntu_8_regular.h
+  --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/montserrat_8_regular.h
 
 echo ""
 echo "Running compression verification..."

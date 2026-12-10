@@ -20,7 +20,6 @@ class EpubReaderMenuActivity final : public UiListActivity {
     BLUETOOTH,
     GO_TO_PERCENT,
     AUTO_PAGE_TURN,
-    ROTATE_SCREEN,
     BOOKMARKS,
     SAVE_CLIPPING,
     VIEW_CLIPPINGS,
@@ -43,8 +42,9 @@ class EpubReaderMenuActivity final : public UiListActivity {
 
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
                                   const int currentPage, const int totalPages, const int bookProgressPercent,
-                                  const uint8_t currentOrientation, const bool hasFootnotes, bool hasBookmarks,
-                                  bool hasClippings, MenuAction& selectedAction);
+                                  const uint8_t currentOrientation, const uint8_t currentPageTurnOption,
+                                  const bool hasFootnotes, bool hasBookmarks, bool hasClippings,
+                                  MenuAction& selectedAction);
 
   void onEnter() override;
   void onExit() override;
@@ -81,9 +81,10 @@ class EpubReaderMenuActivity final : public UiListActivity {
   OptionPopup optionPopup;
   std::string title = "Reader Menu";
   uint8_t pendingOrientation = 0;
+  // Index into PAGE_TURN_RATES (0 = off), seeded from the reader's live
+  // auto page-turn state so the row shows the active rate and closing the
+  // menu does not silently switch it off.
   uint8_t selectedPageTurnOption = 0;
-  const std::vector<StrId> orientationLabels = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_INVERTED,
-                                                StrId::STR_LANDSCAPE_CCW};
   const std::vector<const char*> pageTurnLabels = {I18N.get(StrId::STR_STATE_OFF), "1", "3", "6", "12"};
   int currentPage = 0;
   int totalPages = 0;

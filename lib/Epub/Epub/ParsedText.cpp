@@ -267,6 +267,18 @@ uint8_t focusBoundaryAfter(const uint8_t focusBoundary, const size_t splitOffset
   return focusBoundary > splitOffset ? static_cast<uint8_t>(focusBoundary - splitOffset) : 0;
 }
 
+// Bionic Reading (ElementX): how many leading characters of a word render bold.
+// Short words read whole; longer words keep a short fixation anchor of at most
+// four letters. This is ElementX's own split rule for the bionic mode, not a
+// claim about any trademarked algorithm. The count is in codepoints; addWord
+// converts it to the byte boundary the renderer consumes.
+size_t bionicBoldCharCount(const size_t charCount) {
+  if (charCount <= 2) return charCount;
+  if (charCount <= 4) return 2;
+  if (charCount <= 6) return 3;
+  return 4;
+}
+
 // Checks if a UTF-8 codepoint should be counted as part of a word for Focus Reading
 bool isWordCharacter(uint32_t cp) {
   // ASCII range (Catches 95%+ of characters immediately)
@@ -575,8 +587,10 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
     return;
   }
 
-  // Already-bold text should stay fully bold; focus splitting would make its suffix regular later.
-  if (!this->focusReadingEnabled || (baseStyle & EpdFontFamily::BOLD) != 0) {
+  // Already-bold text should stay fully bold; emphasis splitting would make its suffix regular later.
+  // Either emphasis mode enters the splitting branch below; Bionic Reading wins
+  // when both are set (readerRenderSpec() already enforces that, this is the backstop).
+  if ((!this->focusReadingEnabled && !this->bionicReadingEnabled) || (baseStyle & EpdFontFamily::BOLD) != 0) {
     if (auto breakOffsets = explicitHyphenBreakByteOffsets(word, effectiveAttachToPrevious); !breakOffsets.empty()) {
       ensureTokenCapacity(breakOffsets.size() + 1);
       bool firstToken = true;
@@ -608,7 +622,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
     return;
   }
 
-  // --- FOCUS READING LOGIC BELOW ---
+  // --- FOCUS / BIONIC READING LOGIC BELOW ---
 
   // Worst case: a segment boundary on each byte (highly punctuated UTF-8 text).
   ensureTokenCapacity(word.length());
@@ -638,10 +652,16 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
         charCount++;
       }
 
-      // Target 45% for 1-bold at 4 chars and 3-bold at 7 chars with floor truncation
-      constexpr size_t FOCUS_READING_PERCENT = 45;
-      size_t targetBoldChars = (charCount * FOCUS_READING_PERCENT) / 100;
-      targetBoldChars = std::clamp<size_t>(targetBoldChars, 1, 9);
+      // Bionic Reading uses its own short-anchor rule; Focus Reading targets
+      // 45% for 1-bold at 4 chars and 3-bold at 7 chars with floor truncation.
+      size_t targetBoldChars;
+      if (bionicReadingEnabled) {
+        targetBoldChars = bionicBoldCharCount(charCount);
+      } else {
+        constexpr size_t FOCUS_READING_PERCENT = 45;
+        targetBoldChars = (charCount * FOCUS_READING_PERCENT) / 100;
+        targetBoldChars = std::clamp<size_t>(targetBoldChars, 1, 9);
+      }
 
       if (targetBoldChars >= charCount) {
         // Whole segment is bold - no suffix split needed

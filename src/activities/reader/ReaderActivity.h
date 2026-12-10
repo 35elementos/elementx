@@ -7,6 +7,7 @@
 
 #include "EndOfBookOptions.h"
 #include "ReaderSession.h"
+#include "ReaderUtils.h"
 #include "activities/Activity.h"
 
 class ReaderActivity : public Activity {
@@ -50,6 +51,48 @@ class ReaderActivity : public Activity {
   virtual bool handleFormatInput() { return false; }
   virtual bool pageTurn(bool isForward) = 0;
   virtual bool skipPages(int amount) { return pageTurn(amount > 0); }
+  // ElementX button map: applies a reader action from the home key, the L+R
+  // chord, or the side-button map (font size, chapter skip). Returns true
+  // when the action was handled and the caller should end the frame.
+  bool handleButtonMapAction();
+  // ElementX touch toggle: brief "Touch on/off" notice state. Set by
+  // handleButtonMapAction(); EPUB expires and draws it, other readers show
+  // only the footer indicator.
+  bool showTouchMessage = false;
+  unsigned long touchMessageTime = 0UL;
+  bool touchMessageShowsEnabled = false;
+  // ElementX edge light gestures: per-contact drag state for the
+  // brightness/warmth edge drags (ReaderUtils::handleEdgeLightDrag). Owned
+  // here so both readers share one implementation — the EPUB reader calls it
+  // from its own loop(), XTC from the base loop().
+  ReaderUtils::EdgeLightDrag edgeLightDrag;
+  // ElementX transient light-level indicator for the edge gestures: a small
+  // card with the adjustment name, the percentage and a fill bar, shown only
+  // while a drag is live and for a short linger after it ends. State lives
+  // here so both readers share it. The update/expire/hide methods run on
+  // the loop task; paint takes the RenderLock, the render path paints it
+  // from renderBook() like the other transient popups.
+  ReaderUtils::LightLevelIndicator lightIndicator;
+  // Drives the indicator from the loop after handleEdgeLightDrag(): shows and
+  // repaints it while a drag is engaged, starts the linger when the drag
+  // ends, hides it outright when reader touch is off.
+  void updateLightLevelIndicator(bool dragActive);
+  // Hides the card once the linger elapsed; call once per loop frame.
+  void expireLightLevelIndicator();
+  // Hides the card. repaint=true repaints the clean page (the normal path);
+  // repaint=false only clears the state, for leaving the page into a child
+  // activity whose own render wipes the screen.
+  void hideLightLevelIndicator(bool repaint = true);
+  // Paints the card straight onto the rendered page and pushes one blocking
+  // FAST refresh. Blocking, like GUI.fillPopupProgress: no deferred refresh
+  // is ever left in flight, so there is no pending-refresh bookkeeping and
+  // no settle step for the render task or activity exit. Called with the
+  // RenderLock already held: from updateLightLevelIndicator() (Try mode)
+  // and from renderBook() on the render path.
+  void paintLightLevelIndicatorLocked();
+  // Font-size step for a mapped hold action. Readers without a scalable font
+  // (XTC) leave the default no-op and the action is ignored there.
+  virtual bool stepReaderFontSize(int) { return false; }
   // A Bluetooth remote asks for the reader menu (true) or a new clipping (false).
   virtual bool remoteShortcut(bool /*readerMenu*/) { return false; }
   virtual bool isAtEndOfBook() const = 0;

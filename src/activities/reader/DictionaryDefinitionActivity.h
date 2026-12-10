@@ -13,6 +13,7 @@
 #include "activities/Activity.h"
 #include "util/ButtonNavigator.h"
 #include "util/Dictionary.h"
+#include "vocabulary/VocabularyStore.h"
 
 // Paged viewer for one dictionary definition. HTML definitions are laid out
 // through the EPUB chapter parser into styled Pages; anything else (plain
@@ -27,6 +28,19 @@ class DictionaryDefinitionActivity final : public Activity {
         htmlDefinition(htmlDefinition) {}
 
   bool enableLookup(Dictionary& dictionary, std::string&& query);
+
+  // ElementX popup card: show this definition as a card over the reader page
+  // instead of a full-screen activity. The reader page is moved in so the
+  // card renders over it; without a background page the activity stays
+  // full-screen (vocabulary, highlights, clippings, plugins). The lookup
+  // history, chained lookups and vocabulary recording work the same in both
+  // modes; "View all" expands the same definition to full screen.
+  void enablePopup(std::unique_ptr<Page> backgroundPage, int marginLeft, int marginTop, int fontId);
+
+  // Book context for the vocabulary history, from the lookup that opened
+  // this definition. Chained lookups (a word followed inside a definition)
+  // are recorded with the same book context.
+  void setVocabularyContext(VocabularyContext context);
 
   void onEnter() override;
   void onExit() override;
@@ -103,12 +117,42 @@ class DictionaryDefinitionActivity final : public Activity {
   bool restoreCurrentDefinition(bool styled);
   void showMessage(StrId message);
 
+  // Popup-card geometry and actions (popup mode only). The card is centered
+  // in the oriented viewable area; the body is laid out inside it, so long
+  // definitions paginate within the card.
+  Rect cardRect() const;
+  bool pointInCard(int x, int y) const;
+  bool pointInCardBody(int x, int y) const;
+  enum class CardAction : uint8_t { None, Highlight, ViewAll, Close };
+  CardAction cardActionAt(int x, int y) const;
+  Rect cardFooterButtonRect(int index) const;
+  void renderPopup();
+  void loopPopup();
+  void expandToFullScreen();
+  void highlightCurrentPassage();
+  // reader-dict puts the pronunciation on the definition's first line
+  // ("PT: /tɾi.ɡu.nu.mɨ.ˈtɾi.ɐ/"). When the definition font cannot render
+  // one of its IPA codepoints the line would show as replacement diamonds,
+  // so it is hidden instead of inventing a pronunciation. Only the leading
+  // line is touched, and only when coverage is actually missing.
+  void stripUnrenderablePronunciation(std::string& text) const;
+
   Definition content;
   const bool htmlDefinition;
   std::unique_ptr<LookupState> lookup;
+  VocabularyContext vocabularyContext;
+  bool recordVocabulary = false;
   StrId message = StrId::STR_DICT_NOT_FOUND;
   unsigned long messageTime = 0;
   bool messageVisible = false;
   bool initialLayoutFailed = false;
   ButtonNavigator buttonNavigator;
+
+  // Popup-card mode (see enablePopup). The background page is owned here
+  // only while the card is up; expanding to full screen releases it.
+  bool popupMode = false;
+  std::unique_ptr<Page> backgroundPage;
+  int backgroundMarginLeft = 0;
+  int backgroundMarginTop = 0;
+  int backgroundFontId = 0;
 };

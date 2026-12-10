@@ -5,9 +5,11 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iostream>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -2299,4 +2301,144 @@ TEST(TextDecorationPosition, UnderlineStaysBelowBaseline) {
     line->render(renderer, 0, 0, 20);
     EXPECT_EQ(renderer.lastLineY, 34);
   });
+}
+
+// ---------------------------------------------------------------------------
+// ElementX Bionic Reading: bold-prefix emphasis with a short-anchor split
+// rule, reusing the Focus Reading token-boundary mechanism (ParsedText).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Lay out words on one wide line and return (text, focusBoundary, style) per word.
+std::vector<std::tuple<std::string, uint8_t, EpdFontFamily::Style>> bionicLayoutWords(
+    GfxRenderer& renderer, const std::vector<std::pair<std::string, EpdFontFamily::Style>>& words, bool focus,
+    bool bionic) {
+  BlockStyle style;
+  style.alignment = CssTextAlign::Left;
+  ParsedText text(false, focus, style, 0, bionic);
+  for (const auto& [word, wordStyle] : words) text.addWord(word, wordStyle);
+  std::vector<std::tuple<std::string, uint8_t, EpdFontFamily::Style>> observed;
+  text.layoutAndExtractLines(renderer, 0, 2000, [&](std::unique_ptr<TextBlock> line, uint32_t) {
+    for (uint16_t i = 0; i < line->wordCount(); ++i) {
+      observed.emplace_back(line->wordText(i), line->focusBoundary(i), line->wordStyle(i));
+    }
+  });
+  return observed;
+}
+
+bool isBold(EpdFontFamily::Style style) { return (style & EpdFontFamily::BOLD) != 0; }
+
+}  // namespace
+
+TEST(BionicReading, SplitRuleBoldsShortAnchor) {
+  GfxRenderer renderer;
+  const auto observed = bionicLayoutWords(renderer,
+                                          {{"a", EpdFontFamily::REGULAR},
+                                           {"do", EpdFontFamily::REGULAR},
+                                           {"the", EpdFontFamily::REGULAR},
+                                           {"word", EpdFontFamily::REGULAR},
+                                           {"hello", EpdFontFamily::REGULAR},
+                                           {"reading", EpdFontFamily::REGULAR},
+                                           {"extraordinary", EpdFontFamily::REGULAR}},
+                                          /*focus=*/false, /*bionic=*/true);
+  ASSERT_EQ(observed.size(), 7u);
+  // 1-2 letters read whole (fully bold, no split boundary).
+  EXPECT_EQ(std::get<0>(observed[0]), "a");
+  EXPECT_EQ(std::get<1>(observed[0]), 0);
+  EXPECT_TRUE(isBold(std::get<2>(observed[0])));
+  EXPECT_EQ(std::get<0>(observed[1]), "do");
+  EXPECT_EQ(std::get<1>(observed[1]), 0);
+  EXPECT_TRUE(isBold(std::get<2>(observed[1])));
+  // Longer words keep a short bold anchor: 3-4 chars -> 2, 5-6 -> 3, 7+ -> 4.
+  EXPECT_EQ(std::get<0>(observed[2]), "the");
+  EXPECT_EQ(std::get<1>(observed[2]), 2);
+  EXPECT_FALSE(isBold(std::get<2>(observed[2])));
+  EXPECT_EQ(std::get<1>(observed[3]), 2);  // "word"
+  EXPECT_EQ(std::get<1>(observed[4]), 3);  // "hello"
+  EXPECT_EQ(std::get<1>(observed[5]), 4);  // "reading"
+  EXPECT_EQ(std::get<1>(observed[6]), 4);  // "extraordinary" (capped at 4)
+}
+
+TEST(BionicReading, NumbersAndPunctuationStayRegular) {
+  GfxRenderer renderer;
+  const auto observed =
+      bionicLayoutWords(renderer, {{"hello,", EpdFontFamily::REGULAR}, {"123", EpdFontFamily::REGULAR}},
+                        /*focus=*/false, /*bionic=*/true);
+  ASSERT_EQ(observed.size(), 3u);
+  EXPECT_EQ(std::get<0>(observed[0]), "hello");
+  EXPECT_EQ(std::get<1>(observed[0]), 3);
+  EXPECT_EQ(std::get<0>(observed[1]), ",");
+  EXPECT_EQ(std::get<1>(observed[1]), 0);
+  EXPECT_FALSE(isBold(std::get<2>(observed[1])));
+  EXPECT_EQ(std::get<0>(observed[2]), "123");
+  EXPECT_EQ(std::get<1>(observed[2]), 0);
+  EXPECT_FALSE(isBold(std::get<2>(observed[2])));
+}
+
+TEST(BionicReading, AlreadyBoldTextStaysFullyBold) {
+  GfxRenderer renderer;
+  const auto observed = bionicLayoutWords(renderer, {{"reading", EpdFontFamily::BOLD}}, /*focus=*/false,
+                                          /*bionic=*/true);
+  ASSERT_EQ(observed.size(), 1u);
+  EXPECT_EQ(std::get<1>(observed[0]), 0);
+  EXPECT_TRUE(isBold(std::get<2>(observed[0])));
+}
+
+TEST(BionicReading, BionicWinsOverFocusWhenBothSet) {
+  GfxRenderer renderer;
+  const auto observed = bionicLayoutWords(renderer, {{"reading", EpdFontFamily::REGULAR}}, /*focus=*/true,
+                                          /*bionic=*/true);
+  ASSERT_EQ(observed.size(), 1u);
+  EXPECT_EQ(std::get<1>(observed[0]), 4);  // bionic rule, not focus 45% (= 3)
+}
+
+TEST(BionicReading, FocusRuleUnchangedWhenBionicOff) {
+  GfxRenderer renderer;
+  const auto observed =
+      bionicLayoutWords(renderer, {{"reading", EpdFontFamily::REGULAR}, {"hello", EpdFontFamily::REGULAR}},
+                        /*focus=*/true, /*bionic=*/false);
+  ASSERT_EQ(observed.size(), 2u);
+  EXPECT_EQ(std::get<1>(observed[0]), 3);  // 45% of 7
+  EXPECT_EQ(std::get<1>(observed[1]), 2);  // 45% of 5
+}
+
+TEST(BionicReading, LayoutCostVsPlain) {
+  // Host-only relative measurement (stub renderer, x86): guards against a
+  // pathological blowup, it is not a device page-turn time. Real numbers go
+  // in the handoff report.
+  static const char* kSentence[] = {"o",  "rápido", "leitor",     "marrom",   "salta",  "sobre",
+                                    "o",  "cão",    "preguiçoso", "enquanto", "a",      "luz",
+                                    "da", "tarde",  "ilumina",    "a",        "página", "silenciosa"};
+  constexpr int kRepeats = 12;  // 216 words
+  constexpr int kRuns = 50;
+  constexpr uint16_t kWidth = 400;
+  const auto timeMode = [&](bool focus, bool bionic) {
+    GfxRenderer renderer;
+    BlockStyle style;
+    style.alignment = CssTextAlign::Left;
+    const auto start = std::chrono::steady_clock::now();
+    unsigned lines = 0;
+    for (int run = 0; run < kRuns; ++run) {
+      ParsedText text(false, focus, style, 0, bionic);
+      for (int r = 0; r < kRepeats; ++r) {
+        for (const char* word : kSentence) text.addWord(word, EpdFontFamily::REGULAR);
+      }
+      text.layoutAndExtractLines(renderer, 0, kWidth, [&](std::unique_ptr<TextBlock>, uint32_t) { ++lines; });
+    }
+    const auto elapsed =
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start);
+    EXPECT_GT(lines, 0u);
+    return static_cast<double>(elapsed.count()) / kRuns;
+  };
+  const double plainUs = timeMode(false, false);
+  const double focusUs = timeMode(true, false);
+  const double bionicUs = timeMode(false, true);
+  std::cout << "[BionicReading] host layout mean per 216-word page: plain=" << plainUs << "us focus=" << focusUs
+            << "us bionic=" << bionicUs << "us\n";
+  // Loose 10x smoke guard only: host timings under parallel load are noisy
+  // (plain alone varies ~2x run to run), so this catches a pathological
+  // blowup, not a small regression. The numbers above are the measurement.
+  EXPECT_LT(bionicUs, 10.0 * plainUs);
+  EXPECT_LT(focusUs, 10.0 * plainUs);
 }

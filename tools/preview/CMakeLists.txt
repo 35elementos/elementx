@@ -64,6 +64,7 @@ set(SRCS
   ${ROOT}/lib/LibraryIndex/LibraryText.cpp
   ${ROOT}/src/MappedInputManager.cpp
   ${ROOT}/src/activities/reader/ReaderToolbarUi.cpp
+  ${ROOT}/src/activities/reader/ReaderSheets.cpp
   ${ROOT}/src/SettingsList.cpp
   ${ROOT}/lib/EpdFont/SdCardFontRegistry.cpp
   ${ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp

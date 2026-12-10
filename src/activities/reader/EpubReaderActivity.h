@@ -17,7 +17,7 @@
 #include "LinkNoteTitle.h"
 #include "ProgressMapper.h"
 #include "ReaderActivity.h"
-#include "ReaderToolbarUi.h"
+#include "ReaderSheets.h"
 #include "components/OptionPopup.h"
 
 class EpubReaderActivity final : public ReaderActivity {
@@ -65,10 +65,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // Toolbar reader menu (SETTINGS.readerMenuStyle == READER_MENU_TOOLBAR): drawn
   // over the page instead of pushing the full-screen list menu. Select opens the
   // Toolbar; its tools open the Contents/Text/More bottom-sheet panels.
-  enum class Overlay { None, Toolbar, Contents, Text, More };
+  enum class Overlay { None, Menu, Text, Light, Chapters, Search };
   Overlay overlay = Overlay::None;
-  int focusedTool = 0;  // toolbar tool focus: 0=Contents, 1=Text, 2=More
-  int panelIndex = 0;   // selected row within the active panel
   // Panel list navigation: a tap steps one row, a hold jumps PANEL_HOLD_STEP rows in one go
   // (a contents list runs to hundreds of chapters). One jump per hold, not a repeat -- every
   // step repaints the panel, so repeating is bounded by the e-ink refresh anyway and reads as
@@ -81,7 +79,14 @@ class EpubReaderActivity final : public ReaderActivity {
   bool panelCursorShown = false;
   // FreeInkUI chrome + tap targets for the overlay; created when it opens,
   // released when it closes.
-  std::unique_ptr<ReaderToolbarUi> toolbarUi;
+  rs::Sheets sheets;
+  rs::Data sdata;
+  std::string searchQuery;
+  std::vector<rs::SearchRow> searchRows;
+  bool searchDone = false;
+  bool sheetDragging = false;
+  int dragStartX = 0, dragStartY = 0, dragLastX = 0, dragLastY = 0;
+  rs::Hit dragHit;
   // Modal option picker over the panel (same component the Settings screens
   // use), for enum rows: font size / line spacing / alignment / orientation /
   // auto page turn. Toggle rows stay one-tap toggles, as in Settings.
@@ -100,8 +105,6 @@ class EpubReaderActivity final : public ReaderActivity {
   bool overlayRefreshPending = false;
   void pushOverlayRefresh();
   void settleOverlayRefresh();
-  int autoTurnOption = 0;  // current auto page-turn rate index (More panel)
-  std::vector<EpubReaderMenuActivity::MenuItem> moreItems;
   EpubReaderMenuActivity::MenuAction selectedMenuAction = EpubReaderMenuActivity::MenuAction::SELECT_CHAPTER;
 
   // Footnote support
@@ -173,6 +176,7 @@ class EpubReaderActivity final : public ReaderActivity {
   ChapterPosition chapterPosition() const;
   int bookPercentFor(const ChapterPosition& position) const;
   void openReaderMenu();
+  void openReaderMenuList();
   // Toolbar reader menu (see Overlay above).
   bool usesToolbarMenu() const;
   void openOverlay(Overlay target);
@@ -181,21 +185,16 @@ class EpubReaderActivity final : public ReaderActivity {
   void handleOverlayInput();
   void renderOverlay();
   std::string currentChapterTitle() const;
-  // Text panel rows (font, size, line spacing, alignment, focus reading).
-  std::string textRowName(int row) const;
-  std::string textRowValue(int row) const;
-  void showTextRowPopup(int row);
-  // Persist + re-paginate + re-render under the open panel (live preview).
+  void fillSheetData();
+  void repaintOverlay();
+  void applySheetAction(const rs::Hit& hit, int x);
   void applyTextSettingLive();
+  void runSearch();
+  void openSearchKeyboard();
   void paintOverlayPopup();
   // Persist the reader text settings, (re)load the selected SD font, and
   // re-paginate the current chapter so changes apply without re-opening the book.
   void applyReaderTextSettings();
-  // More panel rows.
-  void buildMoreActions();
-  std::string moreRowName(int row) const;
-  std::string moreRowValue(int row) const;
-  void activateMoreRow(int row);
   void openFootnoteSelect(bool reopenMenuOnCancel);
   void openDictionaryWordSelect();
   void startClipSelection(int initialX = -1, int initialY = -1,

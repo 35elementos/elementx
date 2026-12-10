@@ -123,8 +123,8 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const int height = renderer.getScreenHeight();
   // The centered reader-menu tap target (isTouchMenuTap below) keeps priority
   // over the page-turn zones.
-  if (SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP && x >= width / 3 && x < width - width / 3 &&
-      y >= height / 3 && y < height - height / 3) {
+  if (SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP && x >= width * 22 / 100 && x < width * 78 / 100 &&
+      y >= height * 12 / 100 && y < height * 88 / 100) {
     return result;
   }
 
@@ -133,7 +133,7 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   // the shared zones.
   const bool inverted = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
                          SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
-  const bool nextZone = inverted ? x < (width * 2) / 3 : x >= width / 3;
+  const bool nextZone = inverted ? x < width / 2 : x >= width / 2;
   result.next = nextTaps && (!prevTaps || nextZone);
   result.prev = prevTaps && (!nextTaps || !nextZone);
   result.heldMs = gpio.lastTouchHeldMs();
@@ -153,9 +153,8 @@ inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager
   if (!input.wasScreenTapped(x, y)) return false;
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
-  const int zoneWidth = width / 3;
-  const int zoneHeight = height / 3;
-  return x >= zoneWidth && x < width - zoneWidth && y >= zoneHeight && y < height - zoneHeight;
+  // ElementX zones (SPEC 4): centre x 22-78 %, y 12-88 %; the strips left/right turn the page.
+  return x >= width * 22 / 100 && x < width * 78 / 100 && y >= height * 12 / 100 && y < height * 88 / 100;
 }
 
 // Reader menu opens on the menu edge-swipe or a center-third tap. Home-key

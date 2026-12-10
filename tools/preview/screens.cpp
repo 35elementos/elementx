@@ -19,6 +19,8 @@
 #include "MappedInputManager.h"
 #include "host_state.h"
 #include "activities/reader/ReaderToolbarUi.h"
+#include "activities/reader/ReaderSheets.h"
+#include "components/elementx/ExUi.h"
 
 // The library activity keeps its page state private; the preview fills it
 // the way loadPage() would and calls the real render().
@@ -126,8 +128,8 @@ static void drawFakePage(GfxRenderer& r) {
          : "One evening, coming from the city to Engenho Novo, I met on the Central train a young man from the neighbourhood, whom I knew by sight and by his hat. He greeted me, sat down beside me, spoke of the moon and the ministers, and ended by reciting verses to me.",
       pt ? "A viagem era curta, e os versos pareciam não ter fim. Dei-lhe a atenção que as conveniências pediam, mas no fim da segunda página já cochilava, até que o trem parou e ele, ofendido, calou-se."
          : "The journey was short, and the verses seemed to have no end. I gave him the attention that courtesy required, but by the second page I was dozing, until the train stopped and he, offended, fell silent."};
-  int y = 60;
-  const int w = r.getScreenWidth() - 60;
+  int y = 62;
+  const int w = r.getScreenWidth() - 64;
   for (const char* p : para) {
     std::string rest = p;
     while (!rest.empty()) {
@@ -136,17 +138,17 @@ static void drawFakePage(GfxRenderer& r) {
       while (pos < rest.size()) {
         size_t sp = rest.find(' ', pos);
         std::string trial = rest.substr(0, sp == std::string::npos ? rest.size() : sp);
-        if (r.getTextWidth(NOTOSANS_16_FONT_ID, trial.c_str()) > w) break;
+        if (r.getTextWidth(NOTOSANS_12_FONT_ID, trial.c_str()) > w) break;
         line = trial;
         if (sp == std::string::npos) { pos = rest.size(); break; }
         pos = sp + 1;
       }
       if (line.empty()) line = rest.substr(0, rest.find(' '));
-      r.drawText(NOTOSANS_16_FONT_ID, 30, y, line.c_str());
-      y += r.getLineHeight(NOTOSANS_16_FONT_ID);
+      r.drawText(NOTOSANS_12_FONT_ID, 32, y, line.c_str());
+      y += 30;
       rest = line.size() >= rest.size() ? "" : rest.substr(line.size() + 1);
     }
-    y += 12;
+    y += 15;
   }
 }
 
@@ -170,6 +172,32 @@ static void renderReaderMenu(GfxRenderer& renderer) {
   ui->render();
 }
 
+// ElementX reader: page + footer + bookmark ribbon + the sheet selected by --sheet.
+static void renderReader(GfxRenderer& renderer) {
+  drawFakePage(renderer);
+  renderer.fillRect(0, 0, 480, 36, false);
+  ex::statusBar(renderer);
+  rs::drawFooter(renderer, "Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo");
+  if (g_host.rdBookmark) rs::drawRibbon(renderer);
+  rs::Data d;
+  d.bookmarked = g_host.rdBookmark;
+  d.fonts = {"Newsreader", "Garamond", "Bitter", "Playfair", "Montserrat"};
+  d.bookTitle = "Dom Casmurro";
+  d.chapCount = 14; d.chapCur = g_host.rdChap; d.bookPct = 64;
+  static const char* const titles[] = {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", "Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", "Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", "Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", "Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", "Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", "Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", "Cap\xC3\xADtulo VIII \xE2\x80\x94 \xC3\x89 tempo", "Cap\xC3\xADtulo IX \xE2\x80\x94 A \xC3\xB3pera", "Cap\xC3\xADtulo X \xE2\x80\x94 Aceito a teoria", "Cap\xC3\xADtulo XI \xE2\x80\x94 Uma id\xC3\xA9ia sa\xC3\xADda", "Cap\xC3\xADtulo XII \xE2\x80\x94 Uma vara de marmelo", "Cap\xC3\xADtulo XIII \xE2\x80\x94 Capitu", "Cap\xC3\xADtulo XIV \xE2\x80\x94 O primeiro filho"};
+  d.chapRow = [](int i) { rs::ChapRow c; c.title = titles[i]; c.pct = 60 + i * 3; return c; };
+  d.dark = g_host.rdDark;
+  if (g_host.rdQuery) {
+    d.query = "capitu"; d.searched = true;
+    d.results = {{12, "Capitu era Capitu, isto \xC3\xA9, uma criatura muito particular"}, {13, "\xE2\x80\xA6os olhos de Capitu, olhos de ressaca\xE2\x80\xA6"}};
+  }
+  rs::Sheets sh;
+  sh.kind = (rs::Kind)g_host.rdSheet;
+  sh.scroll = g_host.rdScroll;
+  sh.chapScroll = g_host.rdChap > 5 ? (g_host.rdChap - 3) * 63 : 0;
+  sh.draw(renderer, d);
+}
+
 // Settings root (SettingsListActivity): the real onEnter + UiListActivity::render path.
 static void renderSettings(GfxRenderer& renderer) {
   MappedInputManager input(gpio, renderer);
@@ -183,6 +211,7 @@ static const std::vector<PreviewScreen> kScreens = {
     {"library", renderLibrary},
     {"settings", renderSettings},
     {"reader-menu", renderReaderMenu},
+    {"reader", renderReader},
 };
 const std::vector<PreviewScreen>& previewScreens() { return kScreens; }
 const PreviewScreen* findScreen(const std::string& name) {

@@ -107,6 +107,12 @@ int main(int argc, char** argv) {
     else if (a == "--anchor") g_host.libAnchor = atoi(nextArg(i, argc, argv));
     else if (a == "--query") g_host.libQuery = nextArg(i, argc, argv);
     else if (a == "--search-open") g_host.libSearchOpen = true;
+    else if (a == "--sheet") g_host.rdSheet = atoi(nextArg(i, argc, argv));
+    else if (a == "--scroll") g_host.rdScroll = atoi(nextArg(i, argc, argv));
+    else if (a == "--chap") g_host.rdChap = atoi(nextArg(i, argc, argv));
+    else if (a == "--rdquery") g_host.rdQuery = atoi(nextArg(i, argc, argv));
+    else if (a == "--bookmark") g_host.rdBookmark = true;
+    else if (a == "--dark") g_host.rdDark = true;
     else if (a[0] != '-') screen = a;
     else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }

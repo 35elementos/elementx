@@ -20,5 +20,8 @@ struct HostState {
   int libFilter = 0, libSort = 0, libAnchor = 0;
   bool libSearchOpen = false;
   std::string libQuery;
+  // Reader preview: --sheet 0 none,1 menu,2 text,3 light,4 chapters,5 search; --bookmark; --scroll N; --dark
+  int rdSheet = 0, rdScroll = 0, rdChap = 0, rdQuery = 0;
+  bool rdBookmark = false, rdDark = false;
 };
 extern HostState g_host;

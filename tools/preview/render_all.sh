@@ -36,4 +36,5 @@ $L --search-open "$@" -o "$OUT/library_busca.png"
 $L --search-open --query machado "$@" -o "$OUT/library_busca_machado.png"
 $L --filter 1 --query zzz "$@" -o "$OUT/library_lendo_vazio.png"
 $L --anchor 2 "$@" -o "$OUT/library_p3.png"
+python3 "$HERE/compare_reader.py" >/dev/null
 echo "Rendered into $OUT"

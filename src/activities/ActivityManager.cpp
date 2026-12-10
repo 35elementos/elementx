@@ -22,7 +22,7 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
-#include "home/ToolsHubActivity.h"
+#include "elementx/ExShellActivity.h"
 #include "library/LibraryListActivity.h"
 #include "library/LibraryGridActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -31,7 +31,6 @@
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
 #include "settings/OpdsServerListActivity.h"
-#include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
@@ -298,7 +297,15 @@ void ActivityManager::goToUsbDrive() {
 }
 
 void ActivityManager::goToSettings(const SettingsSection openSection) {
-  replaceActivity(std::make_unique<SettingsListActivity>(renderer, mappedInput, openSection));
+  // ElementX Ajustes: root menu, optionally with a group opened (e.g. Rede after the Wi-Fi silent restart).
+  std::vector<int> stack{expages::P_SET_ROOT};
+  if (openSection == SettingsSection::Network) stack.push_back(expages::P_REDE);
+  auto activity = makeUniqueNoThrow<ExShellActivity>(renderer, mappedInput, std::move(stack));
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: settings shell");
+    return;
+  }
+  replaceActivity(std::move(activity));
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {
@@ -315,9 +322,9 @@ void ActivityManager::goToLibraryList() {
 }
 
 void ActivityManager::goToTools() {
-  auto activity = makeUniqueNoThrow<ToolsHubActivity>(renderer, mappedInput);
+  auto activity = makeUniqueNoThrow<ExShellActivity>(renderer, mappedInput, std::vector<int>{expages::P_TOOLS});
   if (!activity) {
-    LOG_ERR("ACT", "OOM: tools hub");
+    LOG_ERR("ACT", "OOM: tools shell");
     return;
   }
   replaceActivity(std::move(activity));

@@ -21,13 +21,14 @@
 #include "activities/reader/ReaderToolbarUi.h"
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExUi.h"
+#include "components/elementx/ExPage.h"
+#include "activities/elementx/ExPages.h"
 
 // The library activity keeps its page state private; the preview fills it
 // the way loadPage() would and calls the real render().
 #define private public
 #define protected public
 #include "activities/library/LibraryGridActivity.h"
-#include "activities/settings/SettingsListActivity.h"
 #undef private
 #undef protected
 
@@ -198,18 +199,29 @@ static void renderReader(GfxRenderer& renderer) {
   sh.draw(renderer, d);
 }
 
-// Settings root (SettingsListActivity): the real onEnter + UiListActivity::render path.
-static void renderSettings(GfxRenderer& renderer) {
-  MappedInputManager input(gpio, renderer);
-  auto act = std::make_unique<SettingsListActivity>(renderer, input);
-  act->onEnter();
-  act->render(RenderLock(RenderLock::Mode::Try));
+// Tools / Ajustes shell (ExShellActivity::render over the page built by expages::build).
+static void renderShell(GfxRenderer& renderer) {
+  expages::resetState();
+  expages::g_previewStep(g_host.shStep, g_host.shTab);
+  expages::Env env;
+  env.push = [](int) {};
+  env.back = [] {};
+  env.rebuild = [] {};
+  env.launch = [](int) {};
+  ex::Page page;
+  page.scroll = g_host.shScroll;
+  expages::build(g_host.shPage, page, env);
+  page.layout(renderer);
+  page.scroll = 0;
+  page.scrollBy(g_host.shScroll);
+  if (g_host.shPopup >= 0) page.activate(g_host.shPopup, -1);
+  page.render(renderer, expages::dockFor(g_host.shPage), g_host.shFocus);
 }
 
 static const std::vector<PreviewScreen> kScreens = {
     {"desktop", renderDesktop},
     {"library", renderLibrary},
-    {"settings", renderSettings},
+    {"shell", renderShell},
     {"reader-menu", renderReaderMenu},
     {"reader", renderReader},
 };

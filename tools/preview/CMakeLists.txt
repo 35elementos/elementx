@@ -76,6 +76,8 @@ set(SRCS
   ${ROOT}/src/components/elementx/ExUi.cpp
   ${ROOT}/src/components/elementx/ExIcons.cpp
   ${ROOT}/src/components/elementx/ExFonts.cpp
+  ${ROOT}/src/components/elementx/ExPage.cpp
+  ${ROOT}/src/activities/elementx/ExPages.cpp
   ${ROOT}/src/components/UiAppHost.cpp
   ${ROOT}/src/components/themes/BaseTheme.cpp
   ${ROOT}/src/components/themes/lyra/LyraTheme.cpp
@@ -96,7 +98,6 @@ function(extract_activity SRC CLS KEEP)
   set(XSRCS ${XSRCS} ${outf} PARENT_SCOPE)
 endfunction()
 extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActivity render,drawCard)
-extract_activity(src/activities/settings/SettingsListActivity.cpp SettingsListActivity onEnter,rebuildRows,buildScreen,drawChrome)
 
 add_executable(preview ${XSRCS} ${SRCS})
 target_include_directories(preview PRIVATE ${INCS})

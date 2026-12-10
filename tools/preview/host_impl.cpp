@@ -337,3 +337,11 @@ RenderLock::~RenderLock() {}
 void RenderLock::unlock() {}
 bool RenderLock::peek() { return false; }
 void Activity::finish() {}
+
+// ---------------------------------------------------------------- frontlight (Ajustes preview)
+#include <HalFrontlight.h>
+HalFrontlight HalFrontlight::instance;
+void HalFrontlight::begin(uint8_t b, uint8_t, bool on) { lastBrightness = b; lit = on; }
+void HalFrontlight::setBrightness(uint8_t p) { lastBrightness = p; }
+void HalFrontlight::setWarmth(uint8_t) {}
+void HalFrontlight::setOn(bool on) { lit = on; }

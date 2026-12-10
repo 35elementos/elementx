@@ -111,6 +111,12 @@ int main(int argc, char** argv) {
     else if (a == "--scroll") g_host.rdScroll = atoi(nextArg(i, argc, argv));
     else if (a == "--chap") g_host.rdChap = atoi(nextArg(i, argc, argv));
     else if (a == "--rdquery") g_host.rdQuery = atoi(nextArg(i, argc, argv));
+    else if (a == "--page") g_host.shPage = atoi(nextArg(i, argc, argv));
+    else if (a == "--pscroll") g_host.shScroll = atoi(nextArg(i, argc, argv));
+    else if (a == "--pfocus") g_host.shFocus = atoi(nextArg(i, argc, argv));
+    else if (a == "--popup") g_host.shPopup = atoi(nextArg(i, argc, argv));
+    else if (a == "--step") g_host.shStep = atoi(nextArg(i, argc, argv));
+    else if (a == "--tab") g_host.shTab = atoi(nextArg(i, argc, argv));
     else if (a == "--bookmark") g_host.rdBookmark = true;
     else if (a == "--dark") g_host.rdDark = true;
     else if (a[0] != '-') screen = a;

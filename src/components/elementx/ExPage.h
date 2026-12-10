@@ -1,0 +1,142 @@
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "ExUi.h"
+
+class GfxRenderer;
+
+// ElementX scrolling page engine shared by Caixa de ferramentas and Ajustes (docs/design/SPEC.md sections 3 and 7).
+// A page is a header (back circle + title, or the root h1 + subtitle) followed by blocks: section labels, notes,
+// cards of rows (switch / select / nav / info / slider / radio), button rows, a 2-column tile grid, a segmented
+// control, an empty-state card or a custom-drawn block. The page lays itself out in content coordinates (y = screen
+// y at scroll 0), draws with a scroll offset and exposes focus targets for the physical keys and touch hit tests.
+namespace ex {
+
+struct Row {
+  enum Kind : uint8_t { Switch, Select, Nav, Info, Slider, Radio };
+  Kind kind = Info;
+  std::string title, desc;
+  Ic icon = Ic::Count;                 // leading icon circle (Nav/Info rows); Count = none
+  std::string avatar;                  // leading dark disc with this letter (wins over icon)
+  bool soon = false;                   // no backend yet: shows an "Em breve" pill, not interactive
+  std::function<bool()> on;            // Switch state / Radio selected
+  std::function<void(bool)> setOn;     // Switch
+  std::function<std::string()> value;  // right-hand text for Select (current label), Nav, Info; Slider value text
+  std::vector<std::string> options;    // Select
+  std::function<int()> index;          // Select: current option
+  std::function<void(int)> choose;     // Select
+  std::function<void()> go;            // Nav / Radio
+  int min = 0, max = 100, step = 1;    // Slider
+  std::function<int()> get;
+  std::function<void(int)> set;
+};
+
+struct Btn {
+  std::string label;
+  bool primary = false;
+  bool soon = false;
+  std::function<void()> go;
+};
+
+struct Tile {
+  Ic icon = Ic::Count;
+  std::string title, sub;
+  bool wide = false;  // full-width row layout
+  std::function<void()> go;
+};
+
+struct Block {
+  enum Kind : uint8_t { Sec, Note, Card, Buttons, Tiles, Seg, Empty, Custom };
+  Kind kind = Note;
+  std::string text;   // Sec label / Note / Empty body
+  std::string title;  // Empty title
+  Ic icon = Ic::Count;
+  int pad = 0;        // Card inner top/bottom padding
+  std::vector<Row> rows;
+  std::vector<Btn> btns;
+  std::vector<Tile> tiles;
+  std::vector<std::string> options;  // Seg
+  std::function<int()> index;
+  std::function<void(int)> choose;
+  int customH = 0;
+  std::function<void(const GfxRenderer&, int y)> draw;  // Custom: y = block top in screen coordinates
+};
+
+class Page {
+ public:
+  std::string title, subtitle;
+  bool root = false;  // h1 header without back button
+  std::vector<Block> blocks;
+  int scroll = 0;
+  int bottomPad = 123;  // keeps the last block above the dock at max scroll
+
+  // Measures text and positions every block; call before draw()/hit()/activate().
+  void layout(const GfxRenderer& r);
+  int totalHeight() const { return total_; }
+  int maxScroll() const;
+  void scrollBy(int dy);
+  // Scrolls so the focus target is fully visible between the status bar and the dock.
+  void reveal(int target);
+
+  // Content (clipped under the status bar); focus = target index or -1.
+  void draw(const GfxRenderer& r, int focus) const;
+
+  // Focus targets: [0] is the back circle on sub-pages.
+  int targetCount() const { return static_cast<int>(targets_.size()); }
+  bool isBack(int t) const;
+  // Target under screen point (accounting for scroll), -1 if none.
+  int hit(int x, int y) const;
+  // Activates a target. x is the touch x (or -1 for a key press); returns false if the page wants the caller to
+  // pop (back circle).
+  bool activate(int target, int x);
+  // Left/right on the focused target (slider step, select cycle, segmented). Returns true if it changed.
+  bool adjust(int target, int dir);
+  // Slider drag/hold: sets the value from touch x. Returns true when it changed.
+  bool dragSlider(int target, int x);
+  bool isSlider(int target) const;
+
+  // Select popup (modal).
+  bool popupOpen() const { return popup_.open; }
+  void popupMove(int dir);
+  bool popupConfirm();
+  void popupClose() { popup_.open = false; }
+  bool popupTap(int x, int y);  // true if handled (inside or outside closes)
+  void drawPopup(const GfxRenderer& r) const;
+
+  // Whole screen: page + status bar + dock. dockActive < 0 hides the dock.
+  void render(const GfxRenderer& r, int dockActive, int focus) const;
+
+ private:
+  struct Target {
+    enum Kind : uint8_t { Back, RowT, BtnT, TileT, SegT } kind;
+    int block, row;
+    Box box;  // content coordinates
+  };
+  struct BlockLay {
+    int y = 0, h = 0;
+    std::vector<int> rowY, rowH;  // within the block (relative to block top)
+  };
+  struct Popup {
+    bool open = false;
+    int block = 0, row = 0, sel = 0;
+  };
+
+  Row& rowAt(int block, int row) { return blocks[block].rows[row]; }
+  const Row& rowAt(int block, int row) const { return blocks[block].rows[row]; }
+  void drawSwitch(const GfxRenderer& r, int cx, int cy, bool on) const;
+  void applyPopupChoice();
+
+  std::vector<Target> targets_;
+  std::vector<BlockLay> lay_;
+  int total_ = 0;
+  Popup popup_;
+  mutable std::vector<Box> popupBoxes_;
+};
+
+// Word wrap to maxW; honours '\n'.
+std::vector<std::string> wrapLines(const GfxRenderer& r, int fontId, const std::string& text, int maxW);
+
+}  // namespace ex

@@ -23,5 +23,7 @@ struct HostState {
   // Reader preview: --sheet 0 none,1 menu,2 text,3 light,4 chapters,5 search; --bookmark; --scroll N; --dark
   int rdSheet = 0, rdScroll = 0, rdChap = 0, rdQuery = 0;
   bool rdBookmark = false, rdDark = false;
+  // Tools/Ajustes shell: --page N (expages::PageId), --pscroll N, --pfocus N, --popup T (open the select of target T), --step N (setup)
+  int shPage = 0, shScroll = 0, shFocus = -1, shPopup = -1, shStep = 0, shTab = 0;
 };
 extern HostState g_host;

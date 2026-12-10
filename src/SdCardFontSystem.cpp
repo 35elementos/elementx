@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 
 #include "CrossPointSettings.h"
@@ -91,6 +92,17 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
     return static_cast<SdCardFontSystem*>(ctx)->resolveFontId(familyName, pointSize);
   };
   SETTINGS.sdFontResolverCtx = this;
+
+  // ElementX: first time Newsreader is installed, make it the reader font (once;
+  // the marker keeps later manual choices, including Noto Sans, untouched).
+  static constexpr const char* kNewsreaderMarker = "/.crosspoint/newsreader-default";
+  if (SETTINGS.sdFontFamilyName[0] == '\0' && registry_.findFamily("Newsreader") && !Storage.exists(kNewsreaderMarker)) {
+    strncpy(SETTINGS.sdFontFamilyName, "Newsreader", sizeof(SETTINGS.sdFontFamilyName) - 1);
+    SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
+    HalFile marker;
+    if (Storage.openFileForWrite("SDFS", kNewsreaderMarker, marker)) marker.close();
+    SETTINGS.saveToFile();
+  }
 
   // If user has a saved SD font selection, load it
   if (SETTINGS.sdFontFamilyName[0] != '\0') {

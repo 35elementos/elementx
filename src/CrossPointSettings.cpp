@@ -111,6 +111,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["shortPwrBtn"] = shortPwrBtn;
   // ElementX: minimal reader footer migration marker — handled manually.
   doc["elementxFooterMigrated"] = elementxFooterMigrated;
+  doc["elementxMenuMigrated"] = elementxMenuMigrated;
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -318,6 +319,16 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       statusBarClock = STATUS_BAR_CLOCK_RIGHT;
     }
     elementxFooterMigrated = 1;
+    needsResave = true;
+  }
+
+  // ElementX: one-time move from the old List default to the Toolbar reader menu.
+  elementxMenuMigrated = doc["elementxMenuMigrated"] | (uint8_t)0;
+  if (!elementxMenuMigrated) {
+    if (readerMenuStyle == READER_MENU_LIST) {
+      readerMenuStyle = READER_MENU_TOOLBAR;
+    }
+    elementxMenuMigrated = 1;
     needsResave = true;
   }
 

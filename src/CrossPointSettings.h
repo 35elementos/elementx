@@ -275,6 +275,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t statusBarClock = STATUS_BAR_CLOCK_RIGHT;
   // ElementX: one-time migration marker for the minimal reader footer default.
   uint8_t elementxFooterMigrated = 0;
+  // ElementX: one-time migration marker for the toolbar reader menu default.
+  uint8_t elementxMenuMigrated = 0;
   // LEGACY, kept for migration only: quarter-hour UTC offset biased by 48
   // (48 = UTC+0). Superseded by clockTimezone; read once by
   // timezones::activeIndex() when clockTimezone is unset.
@@ -367,7 +369,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t embeddedStyle = 1;
   // Focus Reading - emphasizes the first part of words with bold
   uint8_t focusReadingEnabled = 0;
-  uint8_t readerMenuStyle = READER_MENU_LIST;
+  uint8_t readerMenuStyle = READER_MENU_TOOLBAR;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
   // Dictionary folder name under /dictionaries (empty = no dictionary)

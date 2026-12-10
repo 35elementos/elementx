@@ -18,6 +18,7 @@
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
+#include "LockSettingsActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
@@ -127,6 +128,7 @@ void SettingsActivity::rebuildSettings() {
   if (halClock.isAvailable()) {
     addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings);
   }
+  addAction(SettingsSection::General, StrId::STR_LOCK_PIN, SettingAction::LockPin);
   addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
   addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
 
@@ -304,6 +306,13 @@ void SettingsActivity::toggleSelectedSetting() {
           startActivityForResult(std::move(activity), resultHandler);
         } else {
           LOG_ERR("SETTINGS", "OOM: ClockSettingsActivity");
+        }
+        break;
+      case SettingAction::LockPin:
+        if (auto activity = makeUniqueNoThrow<LockSettingsActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: LockSettingsActivity");
         }
         break;
       case SettingAction::KOReaderSync:

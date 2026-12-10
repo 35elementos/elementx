@@ -112,6 +112,9 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // ElementX: minimal reader footer migration marker — handled manually.
   doc["elementxFooterMigrated"] = elementxFooterMigrated;
   doc["elementxMenuMigrated"] = elementxMenuMigrated;
+  doc["lockPinEnabled"] = lockPinEnabled;
+  doc["lockPinSalt"] = lockPinSalt;
+  doc["lockPinHash"] = lockPinHash;
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -193,6 +196,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     }
   };
   forEachBaseSetting(visit);
+
+  // Lock PIN: any malformed value falls back to disabled/empty (fails open).
+  lockPinEnabled = (doc["lockPinEnabled"] | 0) == 1 ? 1 : 0;
+  lockPinSalt[0] = '\0';
+  lockPinHash[0] = '\0';
+  if (doc["lockPinSalt"].is<const char*>()) copyToField(lockPinSalt, doc["lockPinSalt"].as<const char*>(), sizeof(lockPinSalt));
+  if (doc["lockPinHash"].is<const char*>()) copyToField(lockPinHash, doc["lockPinHash"].as<const char*>(), sizeof(lockPinHash));
 
   // Plugin System did not exist in older settings files. Preserve the behavior
   // of users who already have SD plugins installed, while keeping the new

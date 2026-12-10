@@ -28,14 +28,15 @@ class CoverGridHomeUi final : public UiAppHost {
   // image aliases badly.
   int thumbHeightFor() const;
   bool takeThumbHeightChanged();
+  // Desktop date/clock block in the chosen clock style; also reused by the lock screen.
+  static int desktopHeaderHeight(GfxRenderer& renderer);
+  static void drawDesktopHeader(GfxRenderer& renderer, int y);
 
  private:
   static void screenFn(UiScreen& screen, void* user);
   static void onAction(const freeink::ui::ActionEvent& event, void* user);
   void draw(UiScreen& screen);
   void drawHeaderBand();
-  int desktopHeaderHeight() const;
-  void drawDesktopHeader(int y);
   void drawEmpty(UiScreen& screen);
   void drawCurrent(UiScreen& screen, freeink::ui::Rect rect, int coverRowHeight);
   freeink::ui::Rect layoutGrid(freeink::ui::Rect rect);

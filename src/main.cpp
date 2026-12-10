@@ -42,6 +42,8 @@
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/lock/LockScreenActivity.h"
+#include "util/LockPin.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -470,7 +472,8 @@ static bool holdSleepWhileUsbPowered() {
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  // Sleeping from the lock screen keeps the pre-lock resume target (the lock replaced it).
+  if (!activityManager.isLockScreen()) APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Sleep may end in a power-off (battery death, latch); persist the clock
   // floor now so a later cold boot resumes from it.
@@ -664,6 +667,8 @@ void setup() {
     SETTINGS.readerMenuStyle = CrossPointSettings::READER_MENU_TOOLBAR;
   }
   SETTINGS.loadFromFile();
+  // Forgotten-PIN recovery: a marker file on the SD root disables the lock (boot and every wake).
+  lockpin::consumeResetFile();
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
@@ -815,18 +820,35 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
+  } else {
+    const bool toHome = APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
+                        mappedInputManager.isPressed(MappedInputManager::Button::Back) ||
+                        APP_STATE.readerActivityLoadCount > 0;
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
     // crashed (indicated by readerActivityLoadCount > 0)
-    activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
-  } else {
-    // Clear app state to avoid getting into a boot loop if the epub doesn't load
-    const auto path = APP_STATE.openEpubPath;
-    APP_STATE.openEpubPath = "";
-    APP_STATE.readerActivityLoadCount++;
-    APP_STATE.saveToFile();
-    activityManager.goToReader(path, allowFastInitialReaderRefresh);
+    const std::string readerPath = toHome ? std::string() : APP_STATE.openEpubPath;
+    const bool fastReader = allowFastInitialReaderRefresh;
+    const bool wakeRefresh = needsWakeRefresh;
+    auto proceed = [toHome, readerPath, fastReader, wakeRefresh]() {
+      if (toHome) {
+        activityManager.goHome(HomeMenuItem::NONE, wakeRefresh);
+      } else {
+        // Clear app state to avoid getting into a boot loop if the epub doesn't load
+        APP_STATE.openEpubPath = "";
+        APP_STATE.readerActivityLoadCount++;
+        APP_STATE.saveToFile();
+        activityManager.goToReader(readerPath, fastReader);
+      }
+    };
+    // Optional PIN lock: shown first on every non-silent boot/wake; the original
+    // target runs only after a correct PIN. isActive() fails open on a bad hash.
+    if (lockpin::isActive()) {
+      LOG_INF("LOCK", "Showing lock screen");
+      activityManager.replaceActivity(std::make_unique<LockScreenActivity>(
+          renderer, mappedInputManager, LockScreenActivity::Mode::Unlock, proceed, /*cleanFirstPaint=*/true));
+    } else {
+      proceed();
+    }
   }
 
   if (resume == BootResume::Silent) {

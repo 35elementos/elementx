@@ -296,6 +296,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     CLOCK_STYLE_COUNT
   };
   uint8_t clockStyle = CLOCK_STYLE_CLASSIC;
+  // Optional lock-screen PIN (see util/LockPin.h). Salted SHA-256 as hex; persisted manually
+  // in toJson/fromJson, not through SettingsList.
+  uint8_t lockPinEnabled = 0;
+  char lockPinSalt[9] = "";
+  char lockPinHash[65] = "";
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

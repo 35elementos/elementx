@@ -138,9 +138,9 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
   };
   // Clean desktop: date, clock and greeting on top, then the continue-reading card.
   {
-    const int16_t headerHeight = static_cast<int16_t>(desktopHeaderHeight());
+    const int16_t headerHeight = static_cast<int16_t>(desktopHeaderHeight(renderer));
     const auto header = screen.takeTop(headerHeight, theme.spaceLg);
-    drawDesktopHeader(header.y);
+    drawDesktopHeader(renderer, header.y);
   }
   if (books->empty()) {
     drawTabs(screen, fitTabWidth(tabRect.inset(fui::Insets{0, COVER_CELL_INSET, 0, COVER_CELL_INSET})));
@@ -215,7 +215,7 @@ void disc(GfxRenderer& r, int cx, int cy, int rad, bool state) {
 }  // namespace
 
 // Height of the Desktop clock block (date/clock/greeting or the chosen style).
-int CoverGridHomeUi::desktopHeaderHeight() const {
+int CoverGridHomeUi::desktopHeaderHeight(GfxRenderer& renderer) {
   if (!halClock.isAvailable()) return 0;
   const int c14 = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
   const int c18 = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
@@ -237,7 +237,7 @@ int CoverGridHomeUi::desktopHeaderHeight() const {
   }
 }
 
-void CoverGridHomeUi::drawDesktopHeader(int y) {
+void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& renderer, int y) {
   struct tm t{};
   if (!halClock.isAvailable() || !halClock.localTime(t)) return;
   const auto lang = I18n::getInstance().getLanguage();

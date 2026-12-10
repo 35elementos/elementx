@@ -112,6 +112,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // ElementX: minimal reader footer migration marker — handled manually.
   doc["elementxFooterMigrated"] = elementxFooterMigrated;
   doc["elementxMenuMigrated"] = elementxMenuMigrated;
+  doc["elementxThemeMigrated"] = elementxThemeMigrated;
   doc["lockPinEnabled"] = lockPinEnabled;
   doc["lockPinSalt"] = lockPinSalt;
   doc["lockPinHash"] = lockPinHash;
@@ -339,6 +340,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       readerMenuStyle = READER_MENU_TOOLBAR;
     }
     elementxMenuMigrated = 1;
+    needsResave = true;
+  }
+
+  elementxThemeMigrated = doc["elementxThemeMigrated"] | (uint8_t)0;
+  if (!elementxThemeMigrated) {
+    uiTheme = COVER_GRID;  // regardless of the stock value; the user can pick another theme afterwards
+    elementxThemeMigrated = 1;
     needsResave = true;
   }
 

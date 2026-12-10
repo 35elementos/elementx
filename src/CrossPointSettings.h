@@ -277,6 +277,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t elementxFooterMigrated = 0;
   // ElementX: one-time migration marker for the toolbar reader menu default.
   uint8_t elementxMenuMigrated = 0;
+  uint8_t elementxThemeMigrated = 0;  // one-time move to the ElementX (cover grid) theme
   // LEGACY, kept for migration only: quarter-hour UTC offset biased by 48
   // (48 = UTC+0). Superseded by clockTimezone; read once by
   // timezones::activeIndex() when clockTimezone is unset.
@@ -378,7 +379,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Defaults to Disabled so shortcut-based bookmark toggling remains opt-in.
   uint8_t longPressMenuFunction = LP_MENU_DISABLED;
   // UI Theme
-  uint8_t uiTheme = LYRA;
+  uint8_t uiTheme = COVER_GRID;  // ElementX Desktop; UITheme falls back to LYRA where unsupported
   // Sunlight fading compensation
   uint8_t fadingFix = 0;
   // Power button return from footnotes (1 = enabled, 0 = disabled)

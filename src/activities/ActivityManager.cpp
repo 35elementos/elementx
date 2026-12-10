@@ -300,6 +300,7 @@ void ActivityManager::goToSettings(const SettingsSection openSection) {
   // ElementX Ajustes: root menu, optionally with a group opened (e.g. Rede after the Wi-Fi silent restart).
   std::vector<int> stack{expages::P_SET_ROOT};
   if (openSection == SettingsSection::Network) stack.push_back(expages::P_REDE);
+  if (openSection == SettingsSection::Reader) stack.push_back(expages::P_LEITURA);  // from the reader's Fonte sheet
   auto activity = makeUniqueNoThrow<ExShellActivity>(renderer, mappedInput, std::move(stack));
   if (!activity) {
     LOG_ERR("ACT", "OOM: settings shell");

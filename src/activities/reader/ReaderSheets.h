@@ -48,6 +48,8 @@ enum class Act : uint8_t {
   SearchInput,
   SearchGo,
   SearchResult,  // v = result index
+  More,          // Fonte sheet: "Mais opcoes" -> Ajustes > Leitura
+  ChipPage,      // Fonte sheet: font chip row paging, v = -1 / +1
   Panel          // tap on the sheet body that does nothing
 };
 
@@ -77,6 +79,7 @@ struct Data {
   int sizeDeci = 140;  // point size x10
   int spacing = 1, align = 1, margin = 1, autoIdx = 0, rot = 0;
   bool bionic = false, rotAuto = false;
+  bool busy = false;  // Fonte sheet: re-paginating after a change (shows a small "..." hint)
   // Luz
   bool lightOn = true, dark = false;
   int brightness = 70, warmth = 45;
@@ -96,12 +99,17 @@ class Sheets {
   int scroll = 0;     // Fonte sheet content scroll (px)
   int focus = -1;     // menu tile focus for physical keys (-1 = none)
   int goPct = -1;     // "Ir para" slider while editing (-1 = current)
-  int chipScroll = 0; // first visible font chip
+  int chipScroll = 0; // first visible font chip (only used when the families do not fit one row)
   int resultScroll = 0;  // first visible search result
 
   void draw(const GfxRenderer& r, const Data& d);
   // Topmost hit at (x,y); Act::None when the point is outside every control and the sheet.
   Hit hit(int x, int y) const;
+  // Fonte sheet focus order for the physical keys (valid after a draw): focus is an index into it.
+  int focusCount() const { return static_cast<int>(focusList_.size()); }
+  Hit focusHit(int idx) const { return idx >= 0 && idx < focusCount() ? focusList_[idx] : Hit{}; }
+  static constexpr int kChipsPerPage = 5;  // chips per page once the families do not fit one row
+  static constexpr int kChipsOneRow = 7;
   // Slider position 0..1000 for a touch x on a slider hit.
   static int permille(const Hit& h, int x);
   // Maximum scroll of the Fonte sheet / Capitulos list (valid after a draw).
@@ -113,6 +121,7 @@ class Sheets {
 
  private:
   std::vector<Hit> hits_;
+  std::vector<Hit> focusList_;
   ex::Box panel_{0, 0, 0, 0};
   int maxScroll_ = 0;
   void add(ex::Box b, Act a, int v = 0, int pad = 0) { hits_.push_back({b, a, v, pad}); }
@@ -127,6 +136,10 @@ class Sheets {
 // Page chrome.
 void drawFooter(const GfxRenderer& r, const char* chapterTitle, bool dark = false);
 void drawRibbon(const GfxRenderer& r, bool leftHand = false);
+// Small dark value pill (edge-drag feedback: "Brilho 70% . Neutra") centred above the bottom zone.
+void drawIndicator(const GfxRenderer& r, const char* text);
+// Pixel box of the indicator pill for a given text (for partial clears).
+ex::Box indicatorBox(const GfxRenderer& r, const char* text);
 // Reading-margin px for margin index 0..2 (Estreita/Normal/Larga) -> screenMargin setting value.
 uint8_t marginSetting(int idx);
 int marginIndex(uint8_t setting);

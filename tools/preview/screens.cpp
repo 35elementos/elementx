@@ -182,7 +182,10 @@ static void renderReader(GfxRenderer& renderer) {
   if (g_host.rdBookmark) rs::drawRibbon(renderer);
   rs::Data d;
   d.bookmarked = g_host.rdBookmark;
-  d.fonts = {"Newsreader", "Garamond", "Bitter", "Playfair", "Montserrat"};
+  d.fonts = {"Noto Sans", "Newsreader", "Garamond", "Bitter", "Playfair", "Montserrat", "Lora", "Merriweather", "Charter"};
+  d.fonts.resize(std::max(1, std::min<int>(g_host.rdFonts, (int)d.fonts.size())));
+  d.fontIdx = std::min<int>(g_host.rdFont, (int)d.fonts.size() - 1);
+  d.sizePct = 100; d.spacing = 1; d.align = 1; d.margin = 1; d.bionic = false; d.autoIdx = 0;
   d.bookTitle = "Dom Casmurro";
   d.chapCount = 14; d.chapCur = g_host.rdChap; d.bookPct = 64;
   static const char* const titles[] = {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", "Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", "Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", "Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", "Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", "Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", "Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", "Cap\xC3\xADtulo VIII \xE2\x80\x94 \xC3\x89 tempo", "Cap\xC3\xADtulo IX \xE2\x80\x94 A \xC3\xB3pera", "Cap\xC3\xADtulo X \xE2\x80\x94 Aceito a teoria", "Cap\xC3\xADtulo XI \xE2\x80\x94 Uma id\xC3\xA9ia sa\xC3\xADda", "Cap\xC3\xADtulo XII \xE2\x80\x94 Uma vara de marmelo", "Cap\xC3\xADtulo XIII \xE2\x80\x94 Capitu", "Cap\xC3\xADtulo XIV \xE2\x80\x94 O primeiro filho"};
@@ -195,8 +198,11 @@ static void renderReader(GfxRenderer& renderer) {
   rs::Sheets sh;
   sh.kind = (rs::Kind)g_host.rdSheet;
   sh.scroll = g_host.rdScroll;
+  sh.focus = g_host.rdFocus;
+  if (d.fonts.size() > rs::Sheets::kChipsOneRow) sh.chipScroll = (d.fontIdx / rs::Sheets::kChipsPerPage) * rs::Sheets::kChipsPerPage;
   sh.chapScroll = g_host.rdChap > 5 ? (g_host.rdChap - 3) * 63 : 0;
   sh.draw(renderer, d);
+  if (g_host.rdInd) rs::drawIndicator(renderer, "Brilho 70% \xC2\xB7 Neutra");
 }
 
 // Tools / Ajustes shell (ExShellActivity::render over the page built by expages::build).

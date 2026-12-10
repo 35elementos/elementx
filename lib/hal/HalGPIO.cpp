@@ -198,6 +198,12 @@ bool HalGPIO::wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEn
   return inputMgr.wasSwipe(nxStart, nyStart, nxEnd, nyEnd);
 }
 
+bool HalGPIO::wasPinch(float& scale) const {
+  float cx = 0.0f, cy = 0.0f;
+  unsigned long durationMs = 0;
+  return inputMgr.wasMultiTouchPinch(scale, cx, cy, durationMs);
+}
+
 bool HalGPIO::wasTouchActivity() const { return inputMgr.wasTouchActivity(); }
 
 void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(const bool enabled) {

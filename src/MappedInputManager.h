@@ -72,6 +72,8 @@ class MappedInputManager {
   // contact ends.
   bool wasScreenLongPress(int& x, int& y) const;
   bool isScreenTouchHeld(int& x, int& y) const;
+  // One-shot two-finger pinch (scale < 1) / spread (scale > 1), reported when the fingers lift.
+  bool wasPinch(float& scale) const;
   // Raw release edge, also true when the contact ended in a swipe or drag-off
   // (which wasScreenTapped never reports). InputSnapshot builders forward it
   // off-target so FreeInkUI routing clears its pressed-element state.

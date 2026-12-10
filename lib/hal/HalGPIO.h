@@ -118,6 +118,8 @@ class HalGPIO {
   void suppressTouchContact();
   unsigned long lastTouchHeldMs() const;
   bool wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
+  // Two-finger pinch/spread on release (GT911 / multi-contact Picco): scale = end/start finger separation.
+  bool wasPinch(float& scale) const;
   bool wasTouchActivity() const;
   void setSharedConfirmPowerShortPressEmitsPower(bool enabled);
 

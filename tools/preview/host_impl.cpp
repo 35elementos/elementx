@@ -322,6 +322,7 @@ bool HalGPIO::wasTouchLongPress(float&, float&) const { return false; }
 void HalGPIO::suppressTouchContact() {}
 unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 bool HalGPIO::wasSwipe(float&, float&, float&, float&) const { return false; }
+bool HalGPIO::wasPinch(float&) const { return false; }
 bool HalGPIO::wasTouchActivity() const { return false; }
 
 #include "activities/Activity.h"

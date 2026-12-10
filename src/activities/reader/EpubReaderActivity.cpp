@@ -223,6 +223,7 @@ EpubReaderActivity::~EpubReaderActivity() {
   // taking another here self-deadlocks (renderingMutex is non-recursive).
   settleOverlayRefresh();
   discardOverlayPage();  // free the overlay's page snapshot if one is held
+  if (textApplyPending) SETTINGS.saveToFile();  // a Fonte change still inside its debounce window
   // A radio still stopped for this book's build may start again in the next one.
   if (radioReleasedForBuild.load()) bleturner::afterPaint();
 
@@ -735,6 +736,9 @@ void EpubReaderActivity::loop() {
   } else {
     pendingReadFolderMove = false;
   }
+
+  // Pinch / edge drags run before the tap + swipe classifiers so a recognized gesture never also turns the page.
+  if (overlay == Overlay::None && handleReaderGestures()) return;
 
   const auto touch =
       ReaderUtils::detectTouchPageTurn(renderer, mappedInput, ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
@@ -1741,11 +1745,12 @@ void EpubReaderActivity::renderBook() {
             showPopup = !targetAvailable && ((spineBytes > BUILD_POPUP_BYTE_THRESHOLD && willInflate) ||
                                              target > BUILD_POPUP_PAGE_THRESHOLD);
           }
+          if (overlay != Overlay::None) showPopup = false;  // the sheet stays; no popup flash over it
           if (showPopup) {
             GUI.drawPopup(renderer, tr(STR_INDEXING));
             pagesUntilFullRefresh = 1;
           }
-          buildPopupPending = !showPopup;
+          buildPopupPending = !showPopup && overlay == Overlay::None;
           // Section (re)builds are the heap-hungriest path (per-word
           // allocations for the whole section). Under TTF heap pressure, shed
           // every rebuildable font cache first — dropped glyphs re-fault on
@@ -1940,6 +1945,7 @@ void EpubReaderActivity::renderBook() {
     // stored-BW slot. Release the old page snapshot before renderContents()
     // needs that slot, then snapshot the newly rendered page below.
     discardOverlayPage();
+    edgeIndicatorUp = false;  // a fresh page replaces any edge-drag value pill
 
     const auto start = millis();
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
@@ -2137,6 +2143,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
   const auto tBwRender = millis();
+
+  // A sheet is open over this page (Fonte re-pagination, bookmark toggle ...): renderBook() paints the chrome onto
+  // this frame and pushes ONE FAST refresh. Skipping the page's own refresh here is what keeps the sheet from
+  // flashing away and back; the anti-aliased text pass is redone when the sheet closes.
+  if (overlay != Overlay::None && usesToolbarMenu()) {
+    return;
+  }
 
   if (absoluteImageGrayscale) {
     const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
@@ -2559,15 +2572,14 @@ void EpubReaderActivity::fillSheetData() {
       d.fontIdx = static_cast<int>(i) + 1;
     }
   }
-  if (d.fontIdx < sheets.chipScroll) sheets.chipScroll = d.fontIdx;
-  if (d.fontIdx > sheets.chipScroll + 3) sheets.chipScroll = d.fontIdx - 3;
+  d.busy = sheetBusy;
   const auto points = readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName);
   const int pt = snapToNearestPointSize(points, SETTINGS.fontPointSize);
   d.sizeDeci = pt * 10;
   d.sizePct = pt * 100 / CrossPointSettings::DEFAULT_FONT_POINT_SIZE;
-  d.spacing = SETTINGS.lineSpacing <= CrossPointSettings::LINE_SPACING_145
+  d.spacing = SETTINGS.lineSpacing <= CrossPointSettings::LINE_SPACING_120
                   ? 0
-                  : (SETTINGS.lineSpacing == CrossPointSettings::LINE_SPACING_160 ? 1 : 2);
+                  : (SETTINGS.lineSpacing < CrossPointSettings::LINE_SPACING_160 ? 1 : 2);
   d.align = SETTINGS.paragraphAlignment == CrossPointSettings::LEFT_ALIGN
                 ? 0
                 : (SETTINGS.paragraphAlignment == CrossPointSettings::CENTER_ALIGN ? 2 : 1);
@@ -2610,6 +2622,8 @@ void EpubReaderActivity::fillSheetData() {
 
 void EpubReaderActivity::openOverlay(Overlay target) {
   mappedInput.resetHomeButtonInput();
+  // Leaving the Fonte sheet with a change still waiting for its debounce: apply it now (the page is re-built below).
+  if (textApplyPending && target != Overlay::Text) commitPendingText(true);
   const Overlay previous = overlay;
   overlay = target;
   sheets.scroll = 0;
@@ -2628,6 +2642,14 @@ void EpubReaderActivity::openOverlay(Overlay target) {
     default: sheets.kind = rs::Kind::None; break;
   }
   sheetDragging = false;
+  if (target == Overlay::Text) {
+    fillSheetData();
+    const int n = static_cast<int>(sdata.fonts.size());
+    sheets.chipScroll = n > rs::Sheets::kChipsOneRow
+                            ? std::clamp(sdata.fontIdx / rs::Sheets::kChipsPerPage * rs::Sheets::kChipsPerPage, 0,
+                                         n - rs::Sheets::kChipsPerPage)
+                            : 0;
+  }
 
   // The page is already on screen and still in the framebuffer, so paint the chrome straight onto it and push
   // one FAST refresh; requestUpdate() would re-render the whole page first.
@@ -2666,6 +2688,7 @@ void EpubReaderActivity::repaintOverlay() {
 // Grayscale panels re-render to restore AA; other boards restore the B/W snapshot.
 void EpubReaderActivity::closeOverlayToPage() {
   mappedInput.resetHomeButtonInput();
+  if (textApplyPending) commitPendingText(true);
   overlay = Overlay::None;
   sheets.kind = rs::Kind::None;
   overlayPopup.dismiss();
@@ -2701,6 +2724,154 @@ void EpubReaderActivity::applyTextSettingLive() {
   applyReaderTextSettings();
   discardOverlayPage();  // the stored page is laid out with the old settings
   requestUpdate();
+}
+
+// A Fonte sheet change: SETTINGS already hold the new value. Repaint only the sheet now (selection state, one small
+// FAST update) and re-paginate once the taps stop: renderBook() then draws page + sheet into one FAST refresh.
+void EpubReaderActivity::scheduleTextApply() {
+  textApplyPending = true;
+  textApplyAt = millis() + kTextApplyDebounceMs;
+  repaintOverlay();
+}
+
+// Apply (relayout) or just persist (no relayout, e.g. leaving to Ajustes) a pending Fonte change.
+void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint) {
+  if (!textApplyPending) return;
+  textApplyPending = false;
+  if (!relayout) {
+    SETTINGS.saveToFile();
+    return;
+  }
+  if (hint && overlay == Overlay::Text && sheets.kind == rs::Kind::Text) {
+    sheetBusy = true;  // "..." hint on the sheet while the chapter re-paginates
+    repaintOverlay();
+    sheetBusy = false;
+  }
+  applyReaderTextSettings();
+  discardOverlayPage();  // the stored page is laid out with the old settings
+  requestUpdate();
+}
+
+// One size step per pinch (two for a big one): applied when the fingers lift, so the chapter re-paginates once.
+void EpubReaderActivity::stepFontSize(const int steps) {
+  const auto points = readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName);
+  if (points.empty() || steps == 0) return;
+  const int cur = snapToNearestPointSize(points, SETTINGS.fontPointSize);
+  int idx = 0;
+  for (size_t i = 0; i < points.size(); i++)
+    if (points[i] == cur) idx = static_cast<int>(i);
+  const int next = std::clamp(idx + steps, 0, static_cast<int>(points.size()) - 1);
+  if (next == idx) return;  // already at the smallest / largest size
+  SETTINGS.fontPointSize = points[next];
+  haptic_feedback::touchAction();
+  applyReaderTextSettings();
+  requestUpdate();
+}
+
+// Value pill for the edge drags, painted over the page like the sheets are: one async FAST refresh, no page redraw.
+void EpubReaderActivity::showEdgeIndicator(const char* text) {
+  if (!section || pageBufferStale) return;
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+  settleOverlayRefresh();
+  if (overlayPageStored) renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
+  overlayPageStored = renderer.storeBwBuffer();
+  rs::drawIndicator(renderer, text);
+  pushOverlayRefresh();
+  edgeIndicatorUp = true;
+  edgeIndicatorAt = millis();
+}
+
+bool EpubReaderActivity::handleReaderGestures() {
+  if (!section || isAtEndOfBook() || !SETTINGS.touchReaderControls || !mappedInput.hasTouch() || !usesToolbarMenu()) {
+    return false;
+  }
+  // Indicator timeout: back to the clean page (a normal page render restores the anti-aliased text).
+  if (edgeIndicatorUp && !edgeContact && millis() >= edgeHideAt) {
+    edgeIndicatorUp = false;
+    discardOverlayPage();
+    requestUpdate();
+    return true;
+  }
+
+  float scale = 1.0f;
+  if (mappedInput.wasPinch(scale)) {
+    pendingManualTurn = 0;
+    edgeContact = false;
+    edgeDragging = false;
+    stepFontSize(scale > 1.0f ? (scale > 1.6f ? 2 : 1) : (scale < 0.6f ? -2 : -1));
+    return true;
+  }
+
+  constexpr int kEdgeW = 26, kStartPx = 14;
+  int hx = 0, hy = 0;
+  const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+  const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+  if (held) {
+    if (!edgeContact) {  // first sample of this contact: does it start in an edge strip?
+      edgeContact = true;
+      edgeDragging = false;
+      edgeStartX = hx;
+      edgeStartY = hy;
+      const bool inY = hy >= h * 12 / 100 && hy < h * 88 / 100;
+      edgeMode = !inY ? 0 : (hx < kEdgeW ? 1 : (hx >= w - kEdgeW ? 2 : 0));
+      if (edgeMode == 1 && !Frontlight.hasColorTemperature()) edgeMode = 0;
+      if (edgeMode != 0 && !Frontlight.present()) edgeMode = 0;
+    } else if (edgeMode != 0) {
+      if (!edgeDragging) {
+        const int dx = std::abs(hx - edgeStartX), dy = std::abs(hy - edgeStartY);
+        if (dx > 30) {
+          edgeMode = 0;  // sideways: a swipe / tap, not an edge drag
+        } else if (dy >= kStartPx && dy > 2 * dx) {
+          edgeDragging = true;
+          edgeBaseY = hy;
+          edgeBaseVal = edgeMode == 2 ? std::max<int>(1, Frontlight.brightness()) : Frontlight.warmth();
+          edgeVal = edgeBaseVal;
+          pendingManualTurn = 0;
+          if (!Frontlight.isOn()) {
+            Frontlight.setOn(true);
+            SETTINGS.frontlightOn = 1;
+          }
+        }
+      }
+      if (edgeDragging) {
+        // 1.6 px per unit (SPEC 4); dragging up raises the value. The light changes live; the screen does not.
+        const int v = std::clamp(edgeBaseVal + (edgeBaseY - hy) * 10 / 16, edgeMode == 2 ? 1 : 0, 100);
+        if (v != edgeVal) {
+          edgeVal = v;
+          if (edgeMode == 2) Frontlight.setBrightness(static_cast<uint8_t>(v));
+          else Frontlight.setWarmth(static_cast<uint8_t>(v));
+        }
+        // Value pill: first at the start of the drag, then at most every 450 ms while the value moves.
+        if (!edgeIndicatorUp || (edgeShownVal != edgeVal && millis() - edgeIndicatorAt >= 450)) {
+          edgeShownVal = edgeVal;
+          char txt[48];
+          const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
+          snprintf(txt, sizeof(txt), "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
+          showEdgeIndicator(txt);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+  if (edgeContact) {  // finger lifted
+    edgeContact = false;
+    if (edgeDragging) {
+      edgeDragging = false;
+      gpio.suppressTouchContact();  // the lift must neither tap nor swipe
+      SETTINGS.frontlightBrightness = static_cast<uint8_t>(std::max<int>(1, Frontlight.brightness()));
+      SETTINGS.frontlightWarmth = Frontlight.warmth();
+      SETTINGS.saveToFile();
+      char txt[48];
+      const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
+      snprintf(txt, sizeof(txt), "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
+      showEdgeIndicator(txt);  // final value
+      edgeHideAt = millis() + 1400;
+      return true;
+    }
+  }
+  return false;
 }
 
 void EpubReaderActivity::runSearch() {
@@ -2779,6 +2950,7 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
   };
   switch (hit.act) {
     case Act::Library:
+      commitPendingText(false);
       overlay = Overlay::None;
       sheets.kind = rs::Kind::None;
       discardOverlayPage();
@@ -2804,7 +2976,7 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
         return;
       }
       setPointSize(pointsNow(), SETTINGS.fontPointSize);
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     }
     case Act::SizeMinus:
@@ -2816,34 +2988,35 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
         if (points[i] == cur) idx = static_cast<int>(i);
       idx = std::clamp(idx + (hit.act == Act::SizePlus ? 1 : -1), 0, std::max(0, static_cast<int>(points.size()) - 1));
       if (!points.empty()) SETTINGS.fontPointSize = points[idx];
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     }
     case Act::SizeSlider: {
       const int pct = 70 + rs::Sheets::permille(hit, x) * 150 / 1000;
       setPointSize(pointsNow(), CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pct / 100);
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     }
     case Act::Spacing:
-      SETTINGS.lineSpacing = hit.v == 0 ? CrossPointSettings::LINE_SPACING_145
-                                        : (hit.v == 1 ? CrossPointSettings::LINE_SPACING_160
-                                                      : CrossPointSettings::LINE_SPACING_175);
-      applyTextSettingLive();
+      // Compacto 1.1 / Normal 1.3 / Amplo 1.6 line heights (the default 1.2 reads as Compacto).
+      SETTINGS.lineSpacing = hit.v == 0 ? CrossPointSettings::LINE_SPACING_110
+                                        : (hit.v == 1 ? CrossPointSettings::LINE_SPACING_130
+                                                      : CrossPointSettings::LINE_SPACING_160);
+      scheduleTextApply();
       return;
     case Act::Align:
       SETTINGS.paragraphAlignment = hit.v == 0 ? CrossPointSettings::LEFT_ALIGN
                                                : (hit.v == 1 ? CrossPointSettings::JUSTIFIED
                                                              : CrossPointSettings::CENTER_ALIGN);
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     case Act::Margin:
       SETTINGS.screenMargin = rs::marginSetting(hit.v);
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     case Act::Bionic:
       SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     case Act::Auto:
       setAuto(hit.v);
@@ -2861,9 +3034,9 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
     case Act::Preset: {
       struct Preset { int pct; uint8_t spacing, align, margin; };
       static constexpr Preset kPresets[] = {
-          {100, CrossPointSettings::LINE_SPACING_175, CrossPointSettings::JUSTIFIED, 15},
-          {89, CrossPointSettings::LINE_SPACING_145, CrossPointSettings::LEFT_ALIGN, 5},
-          {200, CrossPointSettings::LINE_SPACING_175, CrossPointSettings::LEFT_ALIGN, 30},
+          {100, CrossPointSettings::LINE_SPACING_130, CrossPointSettings::JUSTIFIED, 15},
+          {89, CrossPointSettings::LINE_SPACING_110, CrossPointSettings::LEFT_ALIGN, 5},
+          {200, CrossPointSettings::LINE_SPACING_160, CrossPointSettings::LEFT_ALIGN, 30},
       };
       if (hit.v < 0 || hit.v >= 3) return;
       const Preset& pr = kPresets[hit.v];
@@ -2871,10 +3044,22 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       SETTINGS.lineSpacing = pr.spacing;
       SETTINGS.paragraphAlignment = pr.align;
       SETTINGS.screenMargin = pr.margin;
-      applyTextSettingLive();
+      scheduleTextApply();
       return;
     }
+    case Act::More:
+      commitPendingText(false);
+      overlay = Overlay::None;
+      sheets.kind = rs::Kind::None;
+      discardOverlayPage();
+      activityManager.goToSettings(SettingsSection::Reader);  // Ajustes > Leitura: rotation, layout, images ...
+      return;
+    case Act::ChipPage:
+      sheets.chipScroll = std::max(0, sheets.chipScroll + hit.v * rs::Sheets::kChipsPerPage);
+      repaintOverlay();
+      return;
     case Act::BackLibrary:
+      commitPendingText(false);
       overlay = Overlay::None;
       sheets.kind = rs::Kind::None;
       discardOverlayPage();
@@ -2980,7 +3165,13 @@ void EpubReaderActivity::handleOverlayInput() {
 
   // Touch: a finger-down drag is tracked; the release decides slider / scroll, a plain tap dispatches the hit.
   int hx = 0, hy = 0;
-  if (mappedInput.isScreenTouchHeld(hx, hy)) {
+  const bool touching = mappedInput.isScreenTouchHeld(hx, hy);
+  // Fonte sheet: the taps stopped for kTextApplyDebounceMs -> re-paginate once and redraw page + sheet together.
+  if (textApplyPending && !touching && millis() >= textApplyAt) {
+    commitPendingText(true, true);
+    return;
+  }
+  if (touching) {
     if (!sheetDragging) {
       sheetDragging = true;
       dragStartX = hx;
@@ -3085,16 +3276,22 @@ void EpubReaderActivity::handleOverlayInput() {
       }
       break;
     }
-    case rs::Kind::Text:
+    case rs::Kind::Text: {
+      const int n = sheets.focusCount();
+      if (n > 0 && (left || right || up || down)) {
+        int f = sheets.focus < 0 ? 0 : std::min(sheets.focus, n - 1);
+        if (sheets.focus >= 0) f = (right || down) ? (f + 1) % n : (f + n - 1) % n;
+        sheets.focus = f;
+        repaintOverlay();
+      } else if (confirm && sheets.focus >= 0) {
+        applySheetAction(sheets.focusHit(sheets.focus), 0);
+      }
+      break;
+    }
     case rs::Kind::Chapters: {
       if (up || down) {
-        if (sheets.kind == rs::Kind::Text) sheets.scroll = std::clamp(sheets.scroll + (down ? 120 : -120), 0, sheets.maxScroll());
-        else sheets.chapScroll = std::clamp(sheets.chapScroll + (down ? 63 : -63), 0, sheets.maxScroll());
+        sheets.chapScroll = std::clamp(sheets.chapScroll + (down ? 63 : -63), 0, sheets.maxScroll());
         repaintOverlay();
-      } else if (sheets.kind == rs::Kind::Text && (left || right)) {
-        rs::Hit h;
-        h.act = right ? Act::SizePlus : Act::SizeMinus;
-        applySheetAction(h, 0);
       }
       break;
     }

@@ -189,6 +189,25 @@ class EpubReaderActivity final : public ReaderActivity {
   void repaintOverlay();
   void applySheetAction(const rs::Hit& hit, int x);
   void applyTextSettingLive();
+  // Fonte sheet: a change updates SETTINGS and the sheet at once; the chapter re-paginates once, kTextApplyDebounceMs
+  // after the last change, and page + sheet are drawn together in a single FAST refresh.
+  static constexpr unsigned long kTextApplyDebounceMs = 600;
+  bool textApplyPending = false;
+  bool sheetBusy = false;
+  unsigned long textApplyAt = 0;
+  void scheduleTextApply();
+  void commitPendingText(bool relayout, bool hint = false);
+  // Reader page gestures (overlay closed): two-finger pinch = one font-size step; vertical drag along the right /
+  // left edge = frontlight brightness / warmth, live. Returns true when the frame was consumed.
+  bool handleReaderGestures();
+  void stepFontSize(int steps);
+  void showEdgeIndicator(const char* text);
+  uint8_t edgeMode = 0;       // 0 none, 1 left strip (warmth), 2 right strip (brightness)
+  bool edgeContact = false;   // a finger is down and has been classified
+  bool edgeDragging = false;
+  int edgeStartX = 0, edgeStartY = 0, edgeBaseY = 0, edgeBaseVal = 0, edgeVal = 0, edgeShownVal = -1;
+  unsigned long edgeIndicatorAt = 0, edgeHideAt = 0;
+  bool edgeIndicatorUp = false;
   void runSearch();
   void openSearchKeyboard();
   void paintOverlayPopup();

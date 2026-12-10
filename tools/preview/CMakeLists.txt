@@ -76,6 +76,7 @@ set(SRCS
   ${ROOT}/src/components/elementx/ExUi.cpp
   ${ROOT}/src/components/elementx/ExIcons.cpp
   ${ROOT}/src/components/elementx/ExFonts.cpp
+  ${ROOT}/src/components/elementx/ExFontChips.cpp
   ${ROOT}/src/components/elementx/ExPage.cpp
   ${ROOT}/src/activities/elementx/ExPages.cpp
   ${ROOT}/src/components/UiAppHost.cpp

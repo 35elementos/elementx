@@ -260,15 +260,21 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Sleep screen cover filter
   uint8_t sleepScreenCoverFilter = NO_FILTER;
   // Status bar settings
-  uint8_t statusBarChapterPageCount = 1;
-  uint8_t statusBarBookProgressPercentage = 1;
+  // ElementX: the reading footer defaults to the minimal layout — no chapter
+  // page count, no book progress percentage, clock on the right. Existing
+  // installs are moved to this once via elementxFooterMigrated (see
+  // CrossPointSettings.cpp); a user's own customisation is preserved.
+  uint8_t statusBarChapterPageCount = 0;
+  uint8_t statusBarBookProgressPercentage = 0;
   uint8_t statusBarProgressBar = HIDE_PROGRESS;
   uint8_t statusBarProgressBarThickness = PROGRESS_BAR_NORMAL;
   uint8_t statusBarTitle = CHAPTER_TITLE;
   uint8_t statusBarBattery = 1;
   uint8_t xtcStatusBarMode = XTC_STATUS_BAR_HIDE;
   // Clock display in status bar (any board whose RTC probe succeeds)
-  uint8_t statusBarClock = STATUS_BAR_CLOCK_HIDE;
+  uint8_t statusBarClock = STATUS_BAR_CLOCK_RIGHT;
+  // ElementX: one-time migration marker for the minimal reader footer default.
+  uint8_t elementxFooterMigrated = 0;
   // LEGACY, kept for migration only: quarter-hour UTC offset biased by 48
   // (48 = UTC+0). Superseded by clockTimezone; read once by
   // timezones::activeIndex() when clockTimezone is unset.

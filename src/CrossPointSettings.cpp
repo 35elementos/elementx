@@ -109,6 +109,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   // display-index mapping and is skipped by the generic persistence loop.
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
+  // ElementX: minimal reader footer migration marker — handled manually.
+  doc["elementxFooterMigrated"] = elementxFooterMigrated;
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -299,6 +301,23 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   }
 
   if (!bleturner::readJson(ble, doc)) {
+    needsResave = true;
+  }
+
+  // --- ElementX: one-time migration to the minimal reader footer ---
+  // Installs still carrying the CrossPoint 2.0.0 footer defaults (chapter page
+  // count and book progress percentage on, clock hidden) are switched to the
+  // ElementX minimal footer exactly once. If the user already customised any of
+  // these, their choice is kept. The marker makes this run only one time.
+  elementxFooterMigrated = doc["elementxFooterMigrated"] | (uint8_t)0;
+  if (!elementxFooterMigrated) {
+    if (statusBarChapterPageCount == 1 && statusBarBookProgressPercentage == 1 &&
+        statusBarClock == STATUS_BAR_CLOCK_HIDE) {
+      statusBarChapterPageCount = 0;
+      statusBarBookProgressPercentage = 0;
+      statusBarClock = STATUS_BAR_CLOCK_RIGHT;
+    }
+    elementxFooterMigrated = 1;
     needsResave = true;
   }
 

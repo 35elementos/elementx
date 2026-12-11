@@ -205,7 +205,8 @@ void Sheets::drawLight(const GfxRenderer& r, const Data& d) {
 // visible above it so live changes can be seen. Rows, top to bottom: font chips, size steps, spacing | alignment,
 // margins | bionic, presets, auto turn, "Mais opcoes".
 namespace {
-constexpr int kTextSheetH = 416;
+constexpr int kTextSheetH = 660;      // portrait: status bar + ~2 text lines stay visible above
+constexpr int kTextSheetHLand = 272;  // landscape: full-width bottom strip
 
 // Rounded control with a black hairline (active = solid black); focus adds the key-navigation ring behind it.
 void ctl(const GfxRenderer& r, Box b, int rad, bool active, bool focus) {
@@ -248,10 +249,22 @@ void drawChipFace(const GfxRenderer& r, const Box& c, const char* family, bool i
 }
 }  // namespace
 
+// Shared pieces of the Fonte sheet (portrait and landscape): the controls are drawn by the same helpers, only the
+// geometry differs.
+namespace {
+using GlyphFn = void (*)(const GfxRenderer&, int, int, int, bool);
+}
+
 void Sheets::drawText(const GfxRenderer& r, const Data& d) {
-  const int top = kSheetBottom - kTextSheetH;
-  panel_ = Box{kSheetX, top, kSheetW, kTextSheetH};
-  ex::card(r, panel_, 22, false, true);
+  const bool land = r.getScreenWidth() > r.getScreenHeight();
+  const int W = r.getScreenWidth(), H = r.getScreenHeight();
+  // Portrait: tall sheet that leaves the status bar and ~2 text lines visible. Landscape: full-width bottom strip.
+  const int sheetH = land ? kTextSheetHLand : kTextSheetH;
+  const int sx = land ? 8 : kSheetX, sw = land ? W - 16 : kSheetW;
+  const int bottom = land ? H - 8 : kSheetBottom;
+  const int top = bottom - sheetH;
+  panel_ = Box{sx, top, sw, sheetH};
+  ex::card(r, panel_, land ? 18 : 22, false, true);
   add(panel_, Act::Panel);
   maxScroll_ = 0;
   scroll = 0;
@@ -263,76 +276,12 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     focusList_.push_back({b, a, v, 0});
     return focus == fi++;
   };
-
-  // Head: title, selected family, close
-  ex::textCY(r, ex::F_14_SB, kPadX, top + 25, T("Texto", "Text"), Align::Left);
-  {
-    const char* name = d.fontIdx >= 0 && d.fontIdx < static_cast<int>(d.fonts.size()) ? d.fonts[d.fontIdx].c_str() : "";
-    const std::string shown = d.busy ? std::string("\xE2\x80\xA6") : ex::fit(r, ex::F_12_MD, name, 220);
-    ex::textCY(r, ex::F_12_MD, 408, top + 26, shown.c_str(), Align::Right);
-  }
-  ex::iconCircle(r, 435, top + 28, 36, Ic::Close, 16, false);
-  {
-    const Box cb{413, top + 6, 44, 44};
-    add(cb, Act::Close);
-    focusList_.push_back({cb, Act::Close, 0, 0});
-    if (focus == fi++) ex::iconCircle(r, 435, top + 28, 36, Ic::Close, 16, false, true);
-  }
-
-  // Font chips: round buttons, "Aa" in each family; paged with chevrons only when they do not fit one row.
-  {
-    const int n = static_cast<int>(d.fonts.size());
-    constexpr int kD = 48;
-    const bool paged = n > kChipsOneRow;
-    const int perPage = paged ? kChipsPerPage : n;
-    chipScroll = std::clamp(chipScroll, 0, std::max(0, n - perPage));
-    const int areaX = paged ? 66 : 34, areaW = paged ? 348 : 412;
-    const int gap = perPage > 1 ? std::min(20, (areaW - perPage * kD) / (perPage - 1)) : 0;
-    const int groupW = perPage * kD + (perPage - 1) * gap;
-    const int x0 = areaX + (areaW - groupW) / 2;
-    const int cy = top + 74;
-    for (int k = 0; k < perPage && chipScroll + k < n; k++) {
-      const int i = chipScroll + k;
-      const Box c{x0 + k * (kD + gap), cy - kD / 2, kD, kD};
-      const bool sel = i == d.fontIdx;
-      const bool f = foc(Box{c.x - 4, c.y - 2, kD + 8, kD + 4}, Act::Font, i);
-      ctl(r, c, kD / 2, sel, f);
-      drawChipFace(r, c, d.fonts[i].c_str(), !sel);
-    }
-    if (paged) {
-      for (int dir = -1; dir <= 1; dir += 2) {
-        const bool can = dir < 0 ? chipScroll > 0 : chipScroll + perPage < n;
-        const Box cb{dir < 0 ? 34 : 418, cy - 14, 28, 28};
-        if (!can) continue;
-        const bool f = foc(Box{cb.x - 4, cb.y - 8, cb.w + 8, cb.h + 16}, Act::ChipPage, dir);
-        ctl(r, cb, 14, false, f);
-        ex::iconCenter(r, dir < 0 ? Ic::ChevronLeft : Ic::ChevronRight, 16, cb.x + cb.w / 2, cb.y + cb.h / 2);
-      }
-    }
-  }
-
-  // Size: A- / value / A+
-  {
-    const int cy = top + 127;
-    ex::textCY(r, ex::F_11_B, kPadX, cy, T("TAMANHO", "SIZE"), Align::Left);
-    const Box m{232, cy - 19, 56, 38}, p{390, cy - 19, 56, 38};
-    bool f = foc(m, Act::SizeMinus);
-    ctl(r, m, 19, false, f);
-    ex::textCY(r, ex::F_13_SB, m.x + m.w / 2, cy, "A\xE2\x80\x93", Align::Center);
-    char b[16];
-    snprintf(b, sizeof(b), "%d%%", d.sizePct);
-    ex::textCY(r, ex::F_14_SB, 339, cy, b, Align::Center);
-    f = foc(p, Act::SizePlus);
-    ctl(r, p, 19, false, f);
-    ex::textCY(r, ex::F_13_SB, p.x + p.w / 2, cy, "A+", Align::Center);
-  }
-
-  // Icon segmented controls: spacing | alignment, then margins | bionic.
-  const auto seg = [&](Box b, int sel, Act act, void (*glyph)(const GfxRenderer&, int, int, int, bool)) {
+  // Icon segmented control of three segments.
+  const auto seg = [&](Box b, int sel, Act act, GlyphFn glyph) {
     ex::roundBox(r, b, b.h / 2, true, 1, 3);
-    const int sw = b.w / 3;
+    const int segW = b.w / 3;
     for (int i = 0; i < 3; i++) {
-      const Box s{b.x + i * sw, b.y, sw, b.h};
+      const Box s{b.x + i * segW, b.y, segW, b.h};
       const bool f = foc(s, act, i);
       if (f) {
         r.fillRoundedRect(s.x, s.y, s.w, s.h, s.h / 2, Color::Black);
@@ -343,69 +292,171 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       glyph(r, s.x + s.w / 2, s.y + s.h / 2, i, !on);
     }
   };
-  ex::textCY(r, ex::F_11_B, kPadX, top + 164, T("ESPA\xC3\x87" "AMENTO", "SPACING"), Align::Left);
-  seg(Box{34, top + 174, 200, 36}, d.spacing, Act::Spacing, drawSpacingGlyph);
-  ex::textCY(r, ex::F_11_B, 246, top + 164, T("ALINHAMENTO", "ALIGNMENT"), Align::Left);
-  seg(Box{246, top + 174, 200, 36}, d.align, Act::Align, drawAlignGlyph);
-  ex::textCY(r, ex::F_11_B, kPadX, top + 224, T("MARGENS", "MARGINS"), Align::Left);
-  seg(Box{34, top + 234, 200, 36}, d.margin, Act::Margin, drawMarginGlyph);
-  ex::textCY(r, ex::F_11_B, 246, top + 224, T("LEITURA BI\xC3\x94NICA", "BIONIC READING"), Align::Left);
-  {
-    const Box b{246, top + 234, 200, 36};
-    const bool f = foc(b, Act::Bionic);
-    ctl(r, b, 18, false, f);
-    ex::textCY(r, ex::F_13_SB, b.x + 16, b.y + b.h / 2, d.bionic ? T("Ligada", "On") : T("Desligada", "Off"),
-               Align::Left);
-    const int sx = b.x + b.w - 14 - 22, sy = b.y + b.h / 2;
-    if (d.bionic) {
-      r.fillRoundedRect(sx - 22, sy - 11, 44, 22, 11, Color::Black);
-      ex::disc(r, sx + 11, sy, 16, false);
-    } else {
-      ex::roundBox(r, Box{sx - 22, sy - 11, 44, 22}, 11, true, 1, 3);
-      ex::disc(r, sx - 11, sy, 16, true);
+  // Font chips: round buttons, "Aa" in each family; paged with chevrons only when they do not fit one row.
+  const auto chips = [&](int areaX, int areaW, int cy, int kD) {
+    const int n = static_cast<int>(d.fonts.size());
+    const bool paged = n > kChipsOneRow;
+    const int perPage = paged ? kChipsPerPage : n;
+    chipScroll = std::clamp(chipScroll, 0, std::max(0, n - perPage));
+    const int arrow = land ? 36 : 40;
+    const int ax = paged ? areaX + arrow + 6 : areaX, aw = paged ? areaW - 2 * (arrow + 6) : areaW;
+    const int gap = perPage > 1 ? std::min(20, (aw - perPage * kD) / (perPage - 1)) : 0;
+    const int groupW = perPage * kD + (perPage - 1) * gap;
+    const int x0 = ax + (aw - groupW) / 2;
+    for (int k = 0; k < perPage && chipScroll + k < n; k++) {
+      const int i = chipScroll + k;
+      const Box c{x0 + k * (kD + gap), cy - kD / 2, kD, kD};
+      const bool sel = i == d.fontIdx;
+      const bool f = foc(Box{c.x - std::min(4, gap / 2), c.y - 2, kD + 2 * std::min(4, gap / 2), kD + 4}, Act::Font, i);
+      ctl(r, c, kD / 2, sel, f);
+      drawChipFace(r, c, d.fonts[i].c_str(), !sel);
     }
+    if (paged) {
+      for (int dir = -1; dir <= 1; dir += 2) {
+        const bool can = dir < 0 ? chipScroll > 0 : chipScroll + perPage < n;
+        if (!can) continue;
+        const Box cb{dir < 0 ? areaX : areaX + areaW - arrow, cy - arrow / 2, arrow, arrow};
+        const bool f = foc(Box{cb.x, cb.y - 4, cb.w, cb.h + 8}, Act::ChipPage, dir);
+        ctl(r, cb, arrow / 2, false, f);
+        ex::iconCenter(r, dir < 0 ? Ic::ChevronLeft : Ic::ChevronRight, 16, cb.x + cb.w / 2, cb.y + cb.h / 2);
+      }
+    }
+  };
+  // Size: A- / value / A+
+  const auto sizeRow = [&](int x0, int x1, int cy, int bw, int bh) {
+    const Box m{x0, cy - bh / 2, bw, bh}, p{x1 - bw, cy - bh / 2, bw, bh};
+    bool f = foc(m, Act::SizeMinus);
+    ctl(r, m, bh / 2, false, f);
+    ex::textCY(r, ex::F_14_SB, m.x + m.w / 2, cy, "A\xE2\x80\x93", Align::Center);
+    char b[16];
+    snprintf(b, sizeof(b), "%d%%", d.sizePct);
+    ex::textCY(r, ex::F_20_SB, (x0 + x1) / 2, cy, b, Align::Center);
+    f = foc(p, Act::SizePlus);
+    ctl(r, p, bh / 2, false, f);
+    ex::textCY(r, ex::F_14_SB, p.x + p.w / 2, cy, "A+", Align::Center);
+  };
+  const auto bionicSwitch = [&](Box b) {
+    const bool f = foc(b, Act::Bionic);
+    ctl(r, b, b.h / 2, false, f);
+    const int sx2 = b.x + b.w - 16 - 22, sy = b.y + b.h / 2;
+    if (d.bionic) {
+      r.fillRoundedRect(sx2 - 22, sy - 12, 44, 24, 12, Color::Black);
+      ex::disc(r, sx2 + 11, sy, 18, false);
+    } else {
+      ex::roundBox(r, Box{sx2 - 22, sy - 12, 44, 24}, 12, true, 1, 3);
+      ex::disc(r, sx2 - 11, sy, 18, true);
+    }
+    return Box{b.x, b.y, b.w - 76, b.h};
+  };
+  const char* const rotNames[] = {"0\xC2\xB0", "90\xC2\xB0", "180\xC2\xB0", "270\xC2\xB0"};
+
+  if (land) {
+    // ---- landscape: two columns, icons only, no labels, no scrolling.
+    constexpr int kPad = 20, kColGap = 24;
+    const int colW = (sw - 2 * kPad - kColGap) / 2;
+    const int lx = sx + kPad, rx = lx + colW + kColGap;
+    chips(lx, colW, top + 42, 48);
+    sizeRow(lx + 4, lx + colW - 4, top + 114, 72, 48);
+    const int segH = 48;
+    seg(Box{rx, top + 18, colW, segH}, d.spacing, Act::Spacing, drawSpacingGlyph);
+    seg(Box{rx, top + 80, colW, segH}, d.align, Act::Align, drawAlignGlyph);
+    seg(Box{rx, top + 142, colW, segH}, d.margin, Act::Margin, drawMarginGlyph);
+    // Bottom row: rotate | more | bionic | close
+    r.fillRect(sx + kPad, top + 200, sw - 2 * kPad, 1, true);
+    const int by = top + 214, bh = 46;
+    const int bw = (colW - 12) / 2;
+    {
+      const Box rb{lx, by, bw, bh};
+      const bool f = foc(rb, Act::RotStep);
+      ctl(r, rb, bh / 2, false, f);
+      ex::iconCenter(r, Ic::Rotate, 20, rb.x + 30, rb.y + bh / 2);
+      ex::textCY(r, ex::F_13_SB, rb.x + 52, rb.y + bh / 2, rotNames[d.rot & 3], Align::Left);
+      const Box mb{lx + bw + 12, by, bw, bh};
+      const bool f2 = foc(mb, Act::More);
+      ctl(r, mb, bh / 2, false, f2);
+      ex::iconCenter(r, Ic::Settings2, 20, mb.x + mb.w / 2, mb.y + bh / 2);
+    }
+    {
+      const Box bb{rx, by, bw, bh};
+      const bool f = foc(bb, Act::Bionic);
+      ctl(r, bb, bh / 2, d.bionic, f);
+      ex::textCY(r, ex::F_20_SB, bb.x + bb.w / 2, bb.y + bb.h / 2, "B", Align::Center, !d.bionic);
+      const Box cb{rx + bw + 12, by, bw, bh};
+      const bool f2 = foc(cb, Act::Close);
+      ctl(r, cb, bh / 2, false, f2);
+      ex::iconCenter(r, Ic::Close, 18, cb.x + cb.w / 2, cb.y + bh / 2);
+    }
+    if (d.busy) ex::textCY(r, ex::F_13_SB, lx + colW / 2, top + 170, "\xE2\x80\xA6", Align::Center);
+    return;
   }
 
+  // ---- portrait
+  ex::textCY(r, ex::F_20_SB, kPadX, top + 36, T("Texto", "Text"), Align::Left);
+  {
+    const char* name = d.fontIdx >= 0 && d.fontIdx < static_cast<int>(d.fonts.size()) ? d.fonts[d.fontIdx].c_str() : "";
+    const std::string shown = d.busy ? std::string("\xE2\x80\xA6") : ex::fit(r, ex::F_13_SB, name, 200);
+    ex::textCY(r, ex::F_13_SB, 396, top + 37, shown.c_str(), Align::Right);
+  }
+  ex::iconCircle(r, 428, top + 36, 40, Ic::Close, 18, false);
+  {
+    const Box cb{404, top + 12, 48, 48};
+    add(cb, Act::Close);
+    focusList_.push_back({cb, Act::Close, 0, 0});
+    if (focus == fi++) ex::iconCircle(r, 428, top + 36, 40, Ic::Close, 18, false, true);
+  }
+  chips(34, 412, top + 110, 60);
+  ex::textCY(r, ex::F_13_SB, kPadX, top + 196, T("TAMANHO", "SIZE"), Align::Left);
+  sizeRow(150, 446, top + 196, 76, 50);
+  const int segH = 50;
+  ex::textCY(r, ex::F_13_SB, kPadX, top + 262, T("ESPA\xC3\x87" "AMENTO", "SPACING"), Align::Left);
+  seg(Box{34, top + 278, 200, segH}, d.spacing, Act::Spacing, drawSpacingGlyph);
+  ex::textCY(r, ex::F_13_SB, 246, top + 262, T("ALINHAMENTO", "ALIGNMENT"), Align::Left);
+  seg(Box{246, top + 278, 200, segH}, d.align, Act::Align, drawAlignGlyph);
+  ex::textCY(r, ex::F_13_SB, kPadX, top + 358, T("MARGENS", "MARGINS"), Align::Left);
+  seg(Box{34, top + 374, 200, segH}, d.margin, Act::Margin, drawMarginGlyph);
+  ex::textCY(r, ex::F_13_SB, 246, top + 358, T("LEITURA BI\xC3\x94NICA", "BIONIC READING"), Align::Left);
+  {
+    const Box b{246, top + 374, 200, segH};
+    const Box lab = bionicSwitch(b);
+    ex::textCY(r, ex::F_14_SB, lab.x + 18, lab.y + lab.h / 2, d.bionic ? T("Ligada", "On") : T("Desligada", "Off"),
+               Align::Left);
+  }
   // Presets
   {
     const char* const names[] = {T("Conforto", "Comfort"), T("Compacto", "Compact"), T("Acess\xC3\xADvel", "Accessible")};
     for (int i = 0; i < 3; i++) {
-      const Box b{34 + i * 140, top + 282, 132, 32};
+      const Box b{34 + i * 140, top + 446, 132, 46};
       const bool f = foc(b, Act::Preset, i);
-      ctl(r, b, 16, false, f);
-      ex::textCY(r, ex::F_13_SB, b.x + b.w / 2, b.y + b.h / 2, names[i], Align::Center);
+      ctl(r, b, 23, false, f);
+      ex::textCY(r, ex::F_14_SB, b.x + b.w / 2, b.y + b.h / 2, names[i], Align::Center);
     }
   }
-
   // Auto turn
   {
     static const char* const autos[] = {"Off", "15s", "30s", "45s", "60s"};
-    ex::textCY(r, ex::F_11_B, kPadX, top + 341, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
-    const Box b{160, top + 323, 286, 36};
+    ex::textCY(r, ex::F_13_SB, kPadX, top + 538, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
+    const Box b{160, top + 518, 286, 46};
     drawSeg(r, b, autos, 5, d.autoIdx);
-    const int sw = b.w / 5;
+    const int segW = b.w / 5;
     for (int i = 0; i < 5; i++) {
-      const Box s{b.x + i * sw, b.y, sw, b.h};
-      if (foc(s, Act::Auto, i)) {
-        ex::roundBox(r, Box{s.x + 1, s.y + 1, s.w - 2, s.h - 2}, (s.h - 2) / 2, false, 2, 3);
-      }
+      const Box s{b.x + i * segW, b.y, segW, b.h};
+      if (foc(s, Act::Auto, i)) ex::roundBox(r, Box{s.x + 1, s.y + 1, s.w - 2, s.h - 2}, (s.h - 2) / 2, false, 2, 3);
     }
   }
-
-  // Bottom row: rotate button (each tap = 90 deg clockwise, label = current orientation) | "Mais opcoes" -> Ajustes > Leitura
-  r.fillRect(34, top + 368, 412, 1, true);
+  // Bottom row: rotate (each tap = 90 deg clockwise, label = current orientation) | "Mais opcoes" -> Ajustes > Leitura
+  r.fillRect(34, top + 584, 412, 1, true);
   {
     static const char* const kRot[] = {"Retrato 0\xC2\xB0", "Paisagem 90\xC2\xB0", "Invertido 180\xC2\xB0", "Paisagem 270\xC2\xB0"};
-    const Box rb{34, top + 374, 200, 34};
+    const Box rb{34, top + 596, 200, 46};
     const bool rf = foc(rb, Act::RotStep);
-    ctl(r, rb, 17, false, rf);
-    ex::iconCenter(r, Ic::Rotate, 18, rb.x + 22, rb.y + rb.h / 2);
-    ex::textCY(r, ex::F_13_SB, rb.x + 40, rb.y + rb.h / 2, kRot[d.rot & 3], Align::Left);
-    const Box b{246, top + 374, 200, 34};
+    ctl(r, rb, 23, false, rf);
+    ex::iconCenter(r, Ic::Rotate, 20, rb.x + 26, rb.y + rb.h / 2);
+    ex::textCY(r, ex::F_14_SB, rb.x + 46, rb.y + rb.h / 2, kRot[d.rot & 3], Align::Left);
+    const Box b{246, top + 596, 200, 46};
     const bool f = foc(b, Act::More);
-    if (f) ex::roundBox(r, b, 14, false, 2, 3);
-    ex::textCY(r, ex::F_13_SB, b.x + 12, b.y + b.h / 2, T("Mais op\xC3\xA7\xC3\xB5" "es", "More options"), Align::Left);
-    ex::iconCenter(r, Ic::ChevronRight, 16, b.x + b.w - 14, b.y + b.h / 2);
+    if (f) ex::roundBox(r, b, 18, false, 2, 3);
+    ex::textCY(r, ex::F_14_SB, b.x + 12, b.y + b.h / 2, T("Mais op\xC3\xA7\xC3\xB5" "es", "More options"), Align::Left);
+    ex::iconCenter(r, Ic::ChevronRight, 18, b.x + b.w - 14, b.y + b.h / 2);
   }
 }
 
@@ -550,7 +601,7 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
 
 // ---------------------------------------------------------------- page chrome
 void drawFooter(const GfxRenderer& r, const char* chapterTitle, bool dark) {
-  const int cy = 779;
+  const int cy = r.getScreenHeight() - 21;  // 779 on the 800 px portrait panel
   const bool ink = !dark;
   const int fL = 32, fR = r.getScreenWidth() - 32;
   const std::string t = ex::fit(r, ex::F_12_MD, chapterTitle ? chapterTitle : "", 250);
@@ -576,7 +627,7 @@ void drawFooter(const GfxRenderer& r, const char* chapterTitle, bool dark) {
 
 ex::Box indicatorBox(const GfxRenderer& r, const char* text) {
   const int w = r.getTextWidth(ex::F_12_MD, text) + 40, h = 34;
-  return Box{(r.getScreenWidth() - w) / 2, r.getScreenHeight() - 150, w, h};
+  return Box{(r.getScreenWidth() - w) / 2, r.getScreenHeight() - (r.getScreenWidth() > r.getScreenHeight() ? 96 : 150), w, h};
 }
 
 void drawIndicator(const GfxRenderer& r, const char* text) {

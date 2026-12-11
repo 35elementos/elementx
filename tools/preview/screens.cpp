@@ -352,7 +352,7 @@ static void renderReaderMenu(GfxRenderer& renderer) {
 // ElementX reader: page + footer + bookmark ribbon + the sheet selected by --sheet.
 static void renderReader(GfxRenderer& renderer) {
   drawFakePage(renderer);
-  renderer.fillRect(0, 0, 480, 36, false);
+  renderer.fillRect(0, 0, renderer.getScreenWidth(), 36, false);
   ex::statusBar(renderer);
   rs::drawFooter(renderer, "Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo");
   if (g_host.rdBookmark) rs::drawRibbon(renderer);

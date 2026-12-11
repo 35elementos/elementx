@@ -54,3 +54,11 @@ Calculadora removida da Caixa de ferramentas (decisão do dono). A caixa tem 9 b
 - **Diálogos/popups** (`OptionPopup`, central: confirmações, avisos, menus de opção): cartão branco, borda 1 px preta, sombra dura, título Montserrat 20, corpo 14, botões em pílula (primário = preenchido preto, secundário = contorno; com 3+ opções, vertical e a opção em foco preenchida). Caminhos longos quebram em `/` ou `-`, no máx. 3 linhas, reticências no meio.
 - Textos novos de UI passam por `ex::T(pt, en)` ou pelas tabelas i18n (PT padrão, EN presente); nada de literal só em PT.
 - Fontes: `montserrat_*` (UI, com Hebraico/Árabe) e `exm_*` (redesenho, só Latim, outros tamanhos/pesos) **não são duplicatas** de dados; mesclar exigiria perder cobertura ou regerar conjuntos — decisão do dono pendente.
+
+## Paisagem: painéis do leitor viram faixa inferior de largura total, só ícones (B7)
+- Em paisagem (800x480) a folha de texto (Fonte) vira uma faixa inferior de largura total (~272 px) que deixa o texto do livro visível acima: coluna esquerda com chips "Aa" e tamanho A−/valor/A+; coluna direita com três segmentos só de ícones (espaçamento, alinhamento, margens); linha inferior com girar, mais opções, leitura biônica ("B") e fechar. Sem rótulos de seção. Predefinições e virada automática ficam só no retrato (e em Ajustes). Alvos de toque >= 44 px; teclas físicas percorrem todos os controles.
+- Toda a geometria usa a largura/altura lógicas do renderer, nunca 480/800 fixos. Rodapé da página e pílula de brilho seguem a altura lógica.
+- Retrato: a folha de texto cresce até deixar só a barra de status e ~2 linhas do livro; controles maiores, sem rolagem.
+
+## Sem textos de dica nos painéis (B7)
+Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do leitor nem nas telas de Ajustes (ex.: "Pinça sobre o texto também ajusta o tamanho…" e as notas de rodapé das páginas de Ajustes). Descrições de linha dentro de menus continuam.

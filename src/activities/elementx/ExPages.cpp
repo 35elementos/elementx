@@ -286,12 +286,10 @@ void buildTransfer(ex::Page& p, const Env& e) {
     p.blocks.push_back(sec("RECEBER E ENVIAR"));
     p.blocks.push_back(card({nav("Transfer\xC3\xAAncia por Wi-Fi", "Abre a p\xC3\xA1gina de envio do aparelho", [&e] { e.launch(A_WEB_TRANSFER); }),
                              nav("Calibre", "Enviar e receber da sua biblioteca no PC", [&e] { e.launch(A_CALIBRE); })}));
-    p.blocks.push_back(note("Livros, fontes e imagens enviados entram no cart\xC3\xA3o microSD, nas pastas Pushed."));
   } else {
     Row st = mk(Row::Info, "Modo USB", e.hasUsb ? "Conecte o cabo USB-C para ativar" : "Indispon\xC3\xADvel neste aparelho");
     p.blocks.push_back(card({st}));
     p.blocks.push_back(buttons({btn("Ativar modo USB", true, [&e] { e.launch(A_USB); }, !e.hasUsb)}));
-    p.blocks.push_back(note("No modo USB o X4 Pro aparece como um pendrive: arraste livros, fontes e imagens para as pastas Pushed do cart\xC3\xA3o."));
   }
 }
 
@@ -304,7 +302,6 @@ void buildHighlightsHub(ex::Page& p, const Env& e) {
   dict.icon = Ic::Book;
   dict.value = [] { return std::string(SETTINGS.dictionaryName[0] ? SETTINGS.dictionaryName : "Nenhum"); };
   p.blocks.push_back(card({dict}));
-  p.blocks.push_back(note("Cada palavra consultada fica salva no vocabul\xC3\xA1rio. Segure uma palavra no vocabul\xC3\xA1rio para excluir ou exportar (Markdown, Anki)."));
 }
 
 void buildSoon(ex::Page& p, const char* title, Ic icon, const char* what) {
@@ -354,7 +351,7 @@ Row rowFromSetting(const SettingInfo& s) {
 // A page made of the shared-list rows whose key is in `keys` (rows absent on this board are skipped).
 void buildSubset(ex::Page& p, const char* title, std::initializer_list<const char*> keys, const char* intro = nullptr) {
   p.title = title;
-  if (intro) p.blocks.push_back(note(intro));
+  (void)intro;  // no hint paragraphs (DECISIONS.md: Sem textos de dica)
   const auto all = getSettingsList();
   std::vector<Row> rows;
   for (const char* key : keys) {
@@ -397,7 +394,6 @@ void buildConta(ex::Page& p, const Env& e) {
 
 void buildContaSync(ex::Page& p, const Env&) {
   p.title = "Sincroniza\xC3\xA7\xC3\xA3o";
-  p.blocks.push_back(note("Estilo CrossPoint Sync / KOReader: o progresso viaja entre aparelhos com a sua chave e continua na mesma p\xC3\xA1gina."));
   p.blocks.push_back(card({soonInfo("\xC3\x9Altima sincroniza\xC3\xA7\xC3\xA3o", "Hoje, \xC3\xA0s 03:12 \xC2\xB7 tudo em dia"),
                            soonInfo("Chave de sincroniza\xC3\xA7\xC3\xA3o", "caju-8f3k-29qx"),
                            soonInfo("Neste aparelho", "Dom Casmurro \xC2\xB7 64% \xC2\xB7 p\xC3\xA1gina 42"),
@@ -443,7 +439,6 @@ void buildGeralLock(ex::Page& p, const Env& e) {
 
 void buildSetup(ex::Page& p, const Env& e) {
   p.title = "Configura\xC3\xA7\xC3\xA3o inicial";
-  p.blocks.push_back(note("Tr\xC3\xAAs passos r\xC3\xA1pidos para deixar o ElementX do seu jeito. Pode pular e voltar quando quiser."));
   p.blocks.push_back(setupProgress());
   if (g_setupStep == 0) {
     auto radio = [&e](const char* t, const char* d, std::function<bool()> on, Act a) {
@@ -459,14 +454,11 @@ void buildSetup(ex::Page& p, const Env& e) {
                                    [] { return I18N.getLanguage() == Language::PT || I18N.getLanguage() == Language::P2; }, A_LANG_PT),
                              radio("English", "Interface in English", [] { return I18N.getLanguage() == Language::EN; }, A_LANG_EN),
                              radio("Espa\xC3\xB1ol", "Interfaz en espa\xC3\xB1ol", [] { return I18N.getLanguage() == Language::ES; }, A_LANG_ES)}));
-    p.blocks.push_back(note("O idioma vale para a interface inteira. D\xC3\xA1 para trocar depois em Ajustes > Geral."));
   } else if (g_setupStep == 1) {
     p.blocks.push_back(card({brightnessSlider(), warmthSlider()}));
     p.blocks.push_back(card({lightSwitch(), darkSwitch("P\xC3\xA1gina escura com texto claro")}));
-    p.blocks.push_back(note("Na leitura, arrastar a borda da p\xC3\xA1gina ajusta brilho e temperatura."));
   } else {
     p.blocks.push_back(card({soonSw("Modo canhoto", "Inverte p\xC3\xA1ginas, bordas de luz e marcador")}));
-    p.blocks.push_back(note("Laterais viram a p\xC3\xA1gina, o centro abre a barra de ferramentas, tocar embaixo abre as fontes e segurar uma palavra abre o dicion\xC3\xA1rio. Tudo ajust\xC3\xA1vel em Ajustes > Bot\xC3\xB5""es."));
   }
   auto next = [&e] {
     if (g_setupStep >= 2) e.back();
@@ -560,7 +552,6 @@ void buildWallpapers(ex::Page& p, const Env& e) {
   };
   if (SETTINGS.wallpaperMode == 0) {
     p.blocks.push_back(sec("IMAGENS PADR\xC3\x83O"));
-    p.blocks.push_back(note("Quatro samambaias que se alternam a cada bloqueio, s\xC3\xB3 a imagem."));
     Block g;
     g.kind = Block::Tiles;
     g.perPage = 4;
@@ -624,7 +615,6 @@ void buildWpLock(ex::Page& p, const Env& e) {
 
 void buildCentral(ex::Page& p, const Env&) {
   p.title = "Itens da Central";
-  p.blocks.push_back(note("Os itens ligados aparecem ao deslizar de cima para baixo."));
   p.blocks.push_back(card({soonSw("Brilho", "Controle deslizante de brilho", true), soonSw("Temperatura", "Controle deslizante de temperatura", true),
                            soonSw("Wi-Fi", "Bot\xC3\xA3o liga/desliga", true), soonSw("Bluetooth", "Bot\xC3\xA3o liga/desliga", true),
                            soonSw("Modo escuro", "Bot\xC3\xA3o liga/desliga", true), soonSw("Luz frontal", "Bot\xC3\xA3o liga/desliga", true)}));
@@ -642,7 +632,6 @@ void buildRede(ex::Page& p, const Env& e) {
 
 void buildRedeLink(ex::Page& p, const Env& e) {
   p.title = "Link \xC2\xB7 receber arquivos";
-  p.blocks.push_back(note("Abra a p\xC3\xA1gina de envio e, no celular, aponte a c\xC3\xA2mera para o endere\xC3\xA7o mostrado para enviar livros, fontes e wallpapers \xE2\x80\x94 sem instalar nada."));
   p.blocks.push_back(buttons({btn("Abrir p\xC3\xA1gina de envio", true, [&e] { e.launch(A_WEB_TRANSFER); })}));
 }
 
@@ -701,7 +690,6 @@ void buildBtnHome(ex::Page& p, const Env&) {
 // another action.
 void buildBtnLight(ex::Page& p, const Env&) {
   p.title = "Atalhos de luz";
-  p.blocks.push_back(note("As formas podem ficar ativas ao mesmo tempo; cada uma tem a sua chave."));
   struct Item {
     StrId label;
     uint8_t CrossPointSettings::* field;

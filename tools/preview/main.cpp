@@ -107,6 +107,7 @@ int main(int argc, char** argv) {
     else if (a == "--anchor") g_host.libAnchor = atoi(nextArg(i, argc, argv));
     else if (a == "--query") g_host.libQuery = nextArg(i, argc, argv);
     else if (a == "--search-open") g_host.libSearchOpen = true;
+    else if (a == "--orient") g_host.orient = atoi(nextArg(i, argc, argv));
     else if (a == "--sheet") g_host.rdSheet = atoi(nextArg(i, argc, argv));
     else if (a == "--scroll") g_host.rdScroll = atoi(nextArg(i, argc, argv));
     else if (a == "--font") g_host.rdFont = atoi(nextArg(i, argc, argv));
@@ -167,7 +168,11 @@ int main(int argc, char** argv) {
   SETTINGS.language = (uint8_t)I18N.getLanguage();
 
   renderer.begin();
-  renderer.setOrientation(GfxRenderer::Portrait);
+  {
+    static const GfxRenderer::Orientation kOr[] = {GfxRenderer::Portrait, GfxRenderer::LandscapeClockwise,
+                                                   GfxRenderer::PortraitInverted, GfxRenderer::LandscapeCounterClockwise};
+    renderer.setOrientation(kOr[g_host.orient & 3]);
+  }
   setupFonts();
   UITheme::getInstance().reload();
   populateFakeSd(sdDir);

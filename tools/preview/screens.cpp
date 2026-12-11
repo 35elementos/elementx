@@ -391,7 +391,7 @@ static void renderReader(GfxRenderer& renderer) {
   d.fonts.resize(std::max(1, std::min<int>(g_host.rdFonts, (int)d.fonts.size())));
   d.fontIdx = std::min<int>(g_host.rdFont, (int)d.fonts.size() - 1);
   { static const int ps[] = {128, 142, 192}; d.sizePct = (g_host.rdPreset >= 0 && g_host.rdPreset < 3) ? ps[g_host.rdPreset] : 100; }
-  d.spacing = 1; d.align = 1; d.margin = 1; d.bionic = false; d.autoIdx = 0;
+  d.spacing = 1; d.align = 2; d.margin = 1; d.bionic = false; d.autoIdx = 0;
   d.preset = g_host.rdPreset; d.myValid = g_host.rdMy != 0; d.autoIdx = 2; d.bionic = g_host.rdMore && g_host.rdMy;
   d.bookTitle = "Dom Casmurro";
   d.chapCount = 14; d.chapCur = g_host.rdChap; d.bookPct = 64;

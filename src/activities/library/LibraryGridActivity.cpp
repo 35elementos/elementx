@@ -33,10 +33,11 @@ using ex::Box;
 
 namespace {
 constexpr int CARD_W = 210, CARD_X[2] = {22, 248}, ROW_GAP = 14, PAD = 12;
-// Compact 2x2 page: cover 3:4 on the left, progress column on the right, title + author below.
-constexpr int COVER_W = 108, COVER_H = 144;
+// Compact 2x2 page: cover 2:3 on the left, progress column on the right (bottom-aligned with the cover),
+// title + author anchored to the card's bottom edge.
+constexpr int COVER_W = 104, COVER_H = 156, COVER_Y = 12;
 constexpr int INNER_W = CARD_W - 2 * PAD;  // text width inside a card
-constexpr int CARD_H = 228;                // fixed card height: two rows + gap always fit above the pager
+constexpr int CARD_H = 234;                // fixed card height: two rows + gap always fit above the pager
 constexpr int ROWS_PER_PAGE = 2;           // 2 columns x 2 rows = 4 books per page
 constexpr int HEADER_H = 27;               // collection header row
 constexpr int THUMB_W = 186;  // thumbnail request width (cache stays compatible with earlier builds)
@@ -110,13 +111,30 @@ int wrapTitle(const GfxRenderer& r, const std::string& t, int w1, int w2, std::s
 struct Lay {
   int title0, authorCy, btnCy, h;
 };
+constexpr int LINE_H = 18;
 Lay layoutFor(int lines, bool) {
   Lay l{};
-  l.title0 = 11 + COVER_H + 19;
-  l.authorCy = l.title0 + 19 * (lines - 1) + 19;
-  l.btnCy = 11 + COVER_H - 8;  // "+ Capa" sits at the bottom of the right-hand column
+  l.authorCy = CARD_H - 15;  // last line sits just above the card's bottom edge
+  l.title0 = l.authorCy - LINE_H * lines;
+  l.btnCy = COVER_Y + 14;  // "+ Capa" sits at the top of the right-hand column
   l.h = CARD_H;
   return l;
+}
+
+// Scale the thumbnail to fill the slot (object-fit: cover): the whole cover shows, cropped only on the axis whose
+// aspect differs. drawBitmap1Bit scales down to the smaller of the two bounds, so pass the scaled size as both.
+bool drawThumbFill(const GfxRenderer& r, const Bitmap& bmp, const Box& slot) {
+  const int bw = bmp.getWidth(), bh = bmp.getHeight();
+  if (bw <= 0 || bh <= 0) return false;
+  const float s = std::min(1.0f, std::max(static_cast<float>(slot.w) / bw, static_cast<float>(slot.h) / bh));
+  const int w = std::max(1, static_cast<int>(bw * s + 0.5f)), h = std::max(1, static_cast<int>(bh * s + 0.5f));
+  const auto clip = r.getClipRect();
+  const int left = std::max(slot.x, clip[0]), top = std::max(slot.y, clip[1]);
+  r.setClipRect(left, top, std::max(0, std::min(slot.x + slot.w, clip[0] + clip[2]) - left),
+                std::max(0, std::min(slot.y + slot.h, clip[1] + clip[3]) - top));
+  const bool drawn = r.drawBitmap(bmp, slot.x + (slot.w - w) / 2, slot.y + (slot.h - h) / 2, w, h);
+  r.setClipRect(clip[0], clip[1], clip[2], clip[3]);
+  return drawn;
 }
 }  // namespace
 
@@ -297,7 +315,7 @@ const LibraryGridActivity::Cell* LibraryGridActivity::cellFor(int entry) {
 void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, int lines) {
   ex::card(renderer, b, 22, focus);
   const Lay l = layoutFor(lines, c.hasCover);
-  const Box cover{b.x + PAD, b.y + 11, COVER_W, COVER_H};
+  const Box cover{b.x + PAD, b.y + COVER_Y, COVER_W, COVER_H};
   const bool current = !RECENT_BOOKS.getBooks().empty() && RECENT_BOOKS.getBooks().front().path == c.path;
   // The current book is marked by the dot before its title. No fill behind the cover: the thumbnail only inks its
   // dark pixels, so a black backing showed through every light pixel and the whole cover read as a black block.
@@ -307,7 +325,7 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
     if (Storage.openFileForRead("LIB", c.thumbPath, f)) {
       Bitmap bmp(f);
       if (bmp.parseHeaders() == BmpReaderError::Ok) {
-        drawn = GUI.drawCoverThumbFill(renderer, bmp, Rect{cover.x, cover.y, cover.w, cover.h}, 0);
+        drawn = drawThumbFill(renderer, bmp, cover);
       }
       f.close();
     }
@@ -326,20 +344,21 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
   const int n = wrapTitle(renderer, c.title, INNER_W - dotIndent, INNER_W, t);
   ex::textCY(renderer, ex::F_14_SB, tx + dotIndent, b.y + l.title0, t[0].c_str());
   if (current) ex::disc(renderer, tx + 4, b.y + l.title0, 8, true);
-  if (n > 1) ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.title0 + 19, t[1].c_str());
+  if (n > 1) ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.title0 + LINE_H, t[1].c_str());
   ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_14_SB, c.author.c_str(), INNER_W).c_str());
-  // Right-hand column next to the cover: big percentage, bar, status caption, "+ Capa" when there is no cover.
-  const int colX = cover.x + cover.w + 10, colW = b.x + b.w - PAD - colX;
+  // Right-hand column next to the cover: "+ Capa" on top when there is no cover; big percentage, bar and status
+  // caption at the bottom, level with the cover's lower edge.
+  const int colX = cover.x + cover.w + 12, colW = b.x + b.w - PAD - colX, colB = cover.y + cover.h;
   const int pct = c.pct < 0 ? 0 : c.pct;
   char big[8];
   snprintf(big, sizeof(big), "%d%%", pct);
-  ex::textCY(renderer, ex::F_20_SB, colX, cover.y + 18, big);
-  ex::progress(renderer, Box{colX, cover.y + 40, colW, 5}, pct);
+  ex::textCY(renderer, ex::F_20_SB, colX, colB - 52, big);
+  ex::progress(renderer, Box{colX, colB - 32, colW, 5}, pct);
   char cap[24];
   if (pct >= 100) snprintf(cap, sizeof(cap), "%s", pt ? "Conclu\xC3\xAD" "do" : "Completed");
   else if (pct == 0) snprintf(cap, sizeof(cap), "%s", pt ? "Novo" : "New");
   else snprintf(cap, sizeof(cap), "%s", pt ? "lido" : "read");
-  ex::textCY(renderer, ex::F_14_SB, colX, cover.y + 58, cap);
+  ex::textCY(renderer, ex::F_14_SB, colX, colB - 10, cap);
   if (!c.hasCover) ex::textCY(renderer, ex::F_14_SB, colX, b.y + l.btnCy, pt ? "+ Capa" : "+ Cover");
 }
 
@@ -436,8 +455,10 @@ void LibraryGridActivity::render(RenderLock&&) {
         const Box b{CARD_X[k], y, CARD_W, h};
         drawCard(*cs[k], b, pt, focusShown && ctrlFocus < 0 && sel == row.first + k, lines[k]);
         const Lay l = layoutFor(lines[k], cs[k]->hasCover);
-        hits.push_back({b, Box{b.x + PAD, b.y + 11, COVER_W, COVER_H},
-                        cs[k]->hasCover ? Box{0, 0, 0, 0} : Box{b.x + PAD, b.y + l.btnCy - 14, 130, 28}, row.first + k});
+        hits.push_back({b, Box{b.x + PAD, b.y + COVER_Y, COVER_W, COVER_H},
+                        cs[k]->hasCover ? Box{0, 0, 0, 0}
+                                        : Box{b.x + PAD + COVER_W + 4, b.y + l.btnCy - 16, CARD_W - 2 * PAD - COVER_W - 4, 32},
+                        row.first + k});
       }
       y += h + ROW_GAP;
     }

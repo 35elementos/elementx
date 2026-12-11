@@ -81,10 +81,11 @@ void drawSeg(const GfxRenderer& r, Box b, const char* const* labels, int n, int 
 
 // Alignment glyph (17x13): four 2 px lines.
 void drawAlignGlyph(const GfxRenderer& r, int cx, int cy, int mode, bool ink) {
-  static const int widths[3][4] = {{17, 11, 17, 8}, {17, 17, 17, 17}, {17, 11, 15, 9}};
+  // 0 Esquerda, 1 Centro, 2 Justificado.
+  static const int widths[3][4] = {{17, 11, 17, 8}, {17, 11, 15, 9}, {17, 17, 17, 17}};
   for (int i = 0; i < 4; i++) {
     const int w = widths[mode][i];
-    const int x = mode == 2 ? cx - w / 2 : cx - 8;
+    const int x = mode == 1 ? cx - w / 2 : cx - 8;
     r.fillRect(x, cy - 7 + i * 5, w, 2, ink);
   }
 }

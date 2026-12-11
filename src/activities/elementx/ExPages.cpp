@@ -265,7 +265,6 @@ void buildTools(ex::Page& p, const Env& e) {
   tile(Ic::Chart, "Estat\xC3\xADsticas", "", [&e] { e.push(P_SOON_STATS); });
   tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "", [&e] { e.push(P_HIGHLIGHTS); });
   tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "", [&e] { e.push(P_WALLPAPERS); });
-  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "", [&e] { e.push(P_SOON_TEST1); });
   p.blocks.push_back(std::move(b));
 }
 
@@ -853,7 +852,6 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_TRANSFER: buildTransfer(p, e); break;
     case P_SOON_STATS: buildSoon(p, "Estat\xC3\xADsticas de leitura", ex::Ic::Chart, "As estat\xC3\xADsticas de leitura chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_HIGHLIGHTS: buildHighlightsHub(p, e); break;
-    case P_SOON_TEST1: buildSoon(p, "Vers\xC3\xA3o de teste 1", ex::Ic::Check, "A pr\xC3\xA9via clic\xC3\xA1vel da vers\xC3\xA3o de teste chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_WALLPAPERS: buildWallpapers(p, e); break;
     case P_SET_ROOT: buildSettingsRoot(p, e); break;
     case P_CONTA: buildConta(p, e); break;

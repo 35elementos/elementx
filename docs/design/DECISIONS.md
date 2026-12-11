@@ -93,3 +93,12 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
 - **Relógio: uma página ElementX** (dez/2026, dono): fuso horário, horário de verão, formato 24 h, sincronizar agora, estilo do relógio e mostrar no topo numa só página (Ajustes → Tela → Relógio, Geral → Data e hora, ou toque longo no relógio). Substitui a tela em lista herdada do CrossPoint.
 - **Papéis de parede: uma página** (dez/2026, dono): 3 imagens grandes por página, tocar abre a prévia daquela imagem; as opções de tela de bloqueio ficam embaixo, sem submenu.
 - **Girar** (dez/2026, dono): botão com "90°" dentro da seta. Um toque = um quarto de volta: o botão fica preto (sinal de que está trabalhando), a barra fecha e a página gira em seguida.
+
+## Fonte sheet presets, alignment order, library card (teste34)
+- The three size presets (Conforto / Padrão / Grande) change only the text size; spacing and margins stay as set.
+- Default margin is the middle option (screenMargin 15).
+- Alinhamento segment order: Esquerda | Centro | Justificado (centre in the middle, as the owner expected).
+- Fonte changes re-paginate 400 ms after the last tap (was 600 ms).
+- "Versão de teste 1" placeholder removed from Caixa de ferramentas.
+- Library card: cover slot 104×156 (2:3), thumbnail scaled to fill (no more centre-crop of the 186 px thumb);
+  percentage, bar and status sit at the bottom of the right column; title + author anchored to the card's bottom.

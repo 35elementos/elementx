@@ -2857,9 +2857,10 @@ void EpubReaderActivity::fillSheetData() {
   d.spacing = SETTINGS.lineSpacing <= CrossPointSettings::LINE_SPACING_120
                   ? 0
                   : (SETTINGS.lineSpacing < CrossPointSettings::LINE_SPACING_160 ? 1 : 2);
+  // Alinhamento segment: Esquerda | Centro | Justificado.
   d.align = SETTINGS.paragraphAlignment == CrossPointSettings::LEFT_ALIGN
                 ? 0
-                : (SETTINGS.paragraphAlignment == CrossPointSettings::CENTER_ALIGN ? 2 : 1);
+                : (SETTINGS.paragraphAlignment == CrossPointSettings::CENTER_ALIGN ? 1 : 2);
   d.margin = rs::marginIndex(SETTINGS.screenMargin);
   d.bionic = SETTINGS.bionicReadingEnabled != 0 || SETTINGS.focusReadingEnabled != 0;
   // Active style preset: built-ins match on size + spacing + margins, "Meu estilo" also on the font family.
@@ -2867,10 +2868,11 @@ void EpubReaderActivity::fillSheetData() {
   d.preset = -1;
   {
     const int spIdx = rs::spacingIndex(SETTINGS.lineSpacing), mgIdx = rs::marginIdx(SETTINGS.screenMargin);
+    // Built-in presets set only the size, so they match on size alone.
     for (int i = 0; i < rs::kStylePresetCount && d.preset < 0; i++) {
       const rs::StylePreset& pr = rs::kStylePresets[i];
       const int want = snapToNearestPointSize(points, static_cast<uint8_t>(CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pr.pct / 100));
-      if (want == pt && rs::spacingIndex(pr.spacing) == spIdx && rs::marginIdx(pr.margin) == mgIdx) d.preset = i;
+      if (want == pt) d.preset = i;
     }
     if (d.preset < 0 && d.myValid && strcmp(SETTINGS.myStyleFont, SETTINGS.sdFontFamilyName) == 0 &&
         snapToNearestPointSize(points, SETTINGS.myStylePoint) == pt &&
@@ -3268,8 +3270,8 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       return;
     case Act::Align:
       SETTINGS.paragraphAlignment = hit.v == 0 ? CrossPointSettings::LEFT_ALIGN
-                                               : (hit.v == 1 ? CrossPointSettings::JUSTIFIED
-                                                             : CrossPointSettings::CENTER_ALIGN);
+                                               : (hit.v == 1 ? CrossPointSettings::CENTER_ALIGN
+                                                             : CrossPointSettings::JUSTIFIED);
       scheduleTextApply();
       return;
     case Act::Margin:
@@ -3342,9 +3344,7 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
         SETTINGS.screenMargin = SETTINGS.myStyleMargin;
       } else if (hit.v >= 0 && hit.v < rs::kStylePresetCount) {
         const rs::StylePreset& pr = rs::kStylePresets[hit.v];
-        setPointSize(pointsNow(), CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pr.pct / 100);
-        SETTINGS.lineSpacing = pr.spacing;
-        SETTINGS.screenMargin = pr.margin;
+        setPointSize(pointsNow(), CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pr.pct / 100);  // size only
       } else {
         return;
       }

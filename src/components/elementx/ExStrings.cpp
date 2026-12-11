@@ -51,7 +51,7 @@ constexpr Pair kTable[] = {
     {"Caixa de ferramentas", "Toolbox"}, {"Arquivos", "Files"}, {"Cartão microSD", "microSD card"}, {"Transferência", "Transfer"},
     {"Wi-Fi e USB", "Wi-Fi and USB"}, {"Estatísticas", "Statistics"}, {"Tempo de leitura", "Reading time"},
     {"Destaques e vocabulário", "Highlights and vocabulary"}, {"Trechos e palavras", "Passages and words"},
-    {"Papéis de parede", "Wallpapers"}, {"Tela de bloqueio", "Lock screen"}, {"Versão de teste 1", "Test version 1"},
+    {"Papéis de parede", "Wallpapers"}, {"Tela de bloqueio", "Lock screen"},
     {"Prévia clicável do que vai para o aparelho", "Clickable preview of what is coming to the device"},
     {"Modo USB", "USB mode"}, {"RECEBER E ENVIAR", "RECEIVE AND SEND"}, {"Transferência por Wi-Fi", "Wi-Fi transfer"},
     {"Abre a página de envio do aparelho", "Opens the device upload page"}, {"Conecte o cabo USB-C para ativar", "Connect the USB-C cable to enable"},

@@ -851,8 +851,8 @@ void Dictionary::stemVariants(const std::string& word, std::vector<std::string>&
 
   // Portuguese: plurals whose singular changes the ending. A wrong guess is
   // harmless — it only matches when the variant is a real headword.
-  if (endsWith("\xC3\xB5es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // corações -> coração
-  if (endsWith("\xC3\xA3es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // pães -> pão
+  if (endsWith("\xC3\xB5" "es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // corações -> coração
+  if (endsWith("\xC3\xA3" "es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // pães -> pão
   if (endsWith("ais")) add(word.substr(0, n - 3) + "al");                // animais -> animal
   if (endsWith("\xC3\xA9is")) add(word.substr(0, n - 4) + "el");         // papéis -> papel
   if (endsWith("\xC3\xB3is")) add(word.substr(0, n - 4) + "ol");         // faróis -> farol

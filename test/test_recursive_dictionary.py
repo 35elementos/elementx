@@ -35,6 +35,7 @@ methods = "\n".join(block(viewer, signature) for signature in (
     "void DictionaryDefinitionActivity::navigateDefinition",
     "bool DictionaryDefinitionActivity::buildPlainSelectionPages",
     "void DictionaryDefinitionActivity::startSelection",
+    "void DictionaryDefinitionActivity::stripUnrenderablePronunciation",
 ))
 structs = "\n".join(block(header, f"struct {name} {{", True) for name in (
     "Line", "BodyArea", "Definition", "HistoryEntry", "LookupState"
@@ -57,8 +58,14 @@ back_handler = "  int sx = 0;" + back_handler
 lookup_source = (ROOT / "src/activities/reader/DictionaryWordSelectActivity.cpp").read_text()
 definition_result = block(lookup_source, "[this](const ActivityResult& result)")
 reader_source = (ROOT / "src/activities/reader/EpubReaderActivity.cpp").read_text()
-lookup_result = block(reader_source.split("startActivityForResult(std::move(lookup)", 1)[1],
-                      "[this](const ActivityResult& result)")
+# ElementX added captures and a highlight branch to this lambda; the harness keeps only the
+# parts that matter for lookup navigation (auto-turn restart + word-select reopen on buttons).
+lookup_lambda = block(reader_source.split("startActivityForResult(std::move(lookup)", 1)[1],
+                      "[this, clipping,")
+reopen_line = next(line.strip() for line in lookup_lambda.splitlines()
+                   if "openDictionaryWordSelect()" in line)
+lookup_result = ("[this](const ActivityResult& result) {\n  lastPageTurnTime = millis();\n  " +
+                 reopen_line + "\n}")
 reader_constants = (ROOT / "src/activities/reader/ReaderUtils.h").read_text().split("namespace ReaderUtils {", 1)[1].split(
     "constexpr unsigned long SKIP_HOLD_MS", 1
 )[0]
@@ -132,11 +139,23 @@ struct Renderer {
   void ensureSdCardFontReady(int, const char*, int) { cache.released = false; }
   int getSpaceWidth(int, EpdFontFamily::Style) const { return 1; }
   int getLineHeight(int, float) const { return 10; }
+  // No font map in the harness: pronunciation lines cannot be verified and are kept.
+  struct Font { bool hasCodepoint(uint32_t, EpdFontFamily::Style) const { return true; } };
+  std::map<int, Font> fonts;
+  const std::map<int, Font>& getFontMap() const { return fonts; }
 };
 struct Settings {
   bool touchReaderControls = true;
+  bool vocabularyHistoryEnabled = false;
+  bool isReaderTouchEnabled() const { return touchReaderControls; }
   int getReaderFontId() const { return 0; }
 } SETTINGS;
+struct VocabularyContext {};
+struct VocabularyStore {
+  static bool append(const VocabularyContext&, const std::string&, const std::string&, const std::string&, bool) {
+    return true;
+  }
+};
 struct MappedInputManager {
   enum class Button { Back };
   bool touch = false;
@@ -174,6 +193,7 @@ struct Dictionary {
     text = entries.at(location.offset);
     return true;
   }
+  bool definitionsAreHtml() const { return false; }
   bool lookup(const char* word, std::string& text, std::string& headword, LookupResult* result) {
     lastQuery = word;
     if (std::strcmp(word, "missing") == 0) { *result = LookupResult::NotFound; return false; }
@@ -206,6 +226,9 @@ struct DictionaryDefinitionActivity {
   Renderer renderer;
   MappedInputManager mappedInput;
   bool htmlDefinition = false;
+  bool recordVocabulary = false;
+  VocabularyContext vocabularyContext;
+  unsigned long lastPageTurnTime = 0;
   Definition content;
   std::unique_ptr<LookupState> lookup;
   StrId message{};
@@ -239,6 +262,7 @@ struct DictionaryDefinitionActivity {
   bool restoreCurrentDefinition(bool);
   bool buildPlainSelectionPages();
   void startSelection(int x = -1, int y = -1);
+  void stripUnrenderablePronunciation(std::string& text) const;
 };
 ''' + methods + r'''
 int main() {

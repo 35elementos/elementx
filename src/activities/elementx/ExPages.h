@@ -87,6 +87,8 @@ enum Act : int {
   A_LOCK_NOW,
   A_HIGHLIGHTS,
   A_VOCABULARY,
+  A_STATUSBAR,
+  A_FACTORY_RESET,
 };
 
 struct Env {

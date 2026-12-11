@@ -68,8 +68,11 @@ bool showOnDevice(const SettingInfo& setting) {
   }
   // Merged into the Text Settings screen.
   if (setting.category == StrId::STR_CAT_READER && setting.inTextSettings) return false;
-  if (setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack &&
-      SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::FOOTNOTES) {
+  // ElementX (B13): rotation lives only in the quick bar ("Girar"), the menu style is fixed, the quick link-return
+  // setting was dead, and the sleep timeout is owned by Ajustes > Geral > Bloqueio e senha.
+  if (setting.valuePtr == &CrossPointSettings::orientation || setting.valuePtr == &CrossPointSettings::readerMenuStyle ||
+      setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack ||
+      setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) {
     return false;
   }
   return true;
@@ -216,14 +219,14 @@ void SettingsActivity::rebuildSettings() {
   }
   addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
   addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
-  addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
+  // Plugin Hub (crosspointreader.com) is not offered by ElementX.
 
   // OTA fetches this board's own release asset (see OtaUpdater); boards whose
   // asset isn't published yet just report no update available. The Picco's
   // stock layout has one app slot (partitions_picco.csv), so it cannot update
   // itself either way.
   if (!BoardConfig::isPicco()) {
-    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
+    // "Check for updates" fetched upstream CrossPoint releases: replaced by Ajustes > Sobre > Atualizar firmware.
     addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
   }
   addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);

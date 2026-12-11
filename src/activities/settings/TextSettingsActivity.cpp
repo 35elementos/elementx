@@ -619,7 +619,7 @@ int TextSettingsActivity::listCount() const {
     case Tab::Size:
       return static_cast<int>(sizes_.size());
     case Tab::Layout:
-      return static_cast<int>(LayoutRow::Count);
+      return static_cast<int>(LayoutRow::Count) - 1;  // B13: no Orientation row (rotation lives only in the quick bar)
     case Tab::Style:
       return static_cast<int>(StyleRow::Count);
 

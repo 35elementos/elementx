@@ -121,6 +121,23 @@ void numberWords(char* out, size_t n, int v, bool pt) {
   }
 }
 
+// Sunrise / sunset in minutes after local midnight for day-of-year `yday` (NOAA simplified formula). Default place:
+// Sao Paulo (-23.55, -46.63), UTC-3, until the device has a location setting.
+void sunTimes(int yday, int& riseMin, int& setMin) {
+  constexpr float kPi = 3.14159265f, kLat = -23.55f, kLon = -46.63f, kTz = -3.0f;
+  const float g = 2.0f * kPi / 365.0f * static_cast<float>(yday);
+  const float eq = 229.18f * (0.000075f + 0.001868f * cosf(g) - 0.032077f * sinf(g) - 0.014615f * cosf(2 * g) -
+                              0.040849f * sinf(2 * g));
+  const float decl = 0.006918f - 0.399912f * cosf(g) + 0.070257f * sinf(g) - 0.006758f * cosf(2 * g) +
+                     0.000907f * sinf(2 * g) - 0.002697f * cosf(3 * g) + 0.00148f * sinf(3 * g);
+  const float lat = kLat * kPi / 180.0f;
+  float c = cosf(90.833f * kPi / 180.0f) / (cosf(lat) * cosf(decl)) - tanf(lat) * tanf(decl);
+  c = c < -1 ? -1 : (c > 1 ? 1 : c);
+  const float ha = acosf(c) * 180.0f / kPi;
+  riseMin = static_cast<int>(720.0f - 4.0f * (kLon + ha) - eq + kTz * 60.0f + 0.5f);
+  setMin = static_cast<int>(720.0f - 4.0f * (kLon - ha) - eq + kTz * 60.0f + 0.5f);
+}
+
 // Tabular digit run: each digit centred in a fixed cell (widest digit), letter-spacing ls between cells.
 int cellWidth(const GfxRenderer& r, int font) { return r.getTextWidth(font, "0"); }
 
@@ -313,7 +330,11 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
     case CrossPointSettings::CLOCK_STYLE_ARC: {
       dateLine(10);
       const int R = 150, acx = cx, acy = y + 36 + R;
-      constexpr int RISE = 5 * 60 + 48, SET = 18 * 60 + 12;  // fixed example sunrise/sunset (as the prototype)
+      int RISE = 0, SET = 0;
+      sunTimes(t.tm_yday, RISE, SET);
+      char riseTxt[8], setTxt[8];
+      snprintf(riseTxt, sizeof(riseTxt), "%02d:%02d", RISE / 60, RISE % 60);
+      snprintf(setTxt, sizeof(setTxt), "%02d:%02d", SET / 60, SET % 60);
       const int cur = t.tm_hour * 60 + t.tm_min;
       float p = static_cast<float>(cur - RISE) / (SET - RISE);
       p = p < 0 ? 0 : (p > 1 ? 1 : p);
@@ -335,8 +356,8 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       disc(r, sx, sy, 6, false);
       textBL(r, F_ARC_L, cx, acy - 14, hhmm, Align::Center);
       const int lx = acx - R - 8, rx = acx + R + 8;
-      textBL(r, F_14_SB, lx, acy + 30, "05:48", Align::Left);
-      textBL(r, F_14_SB, rx, acy + 30, "18:12", Align::Right);
+      textBL(r, F_14_SB, lx, acy + 30, riseTxt, Align::Left);
+      textBL(r, F_14_SB, rx, acy + 30, setTxt, Align::Right);
       trackedBL(r, F_14_SB, lx, acy + 52, pt ? "NASCER" : "SUNRISE", 1, Align::Left);
       trackedBL(r, F_14_SB, rx, acy + 52, pt ? "P\xC3\x94R" : "SUNSET", 1, Align::Right);
       greetLine(acy - y + 84);

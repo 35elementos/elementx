@@ -31,6 +31,12 @@
 #include "activities/settings/OtaUpdateActivity.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "activities/settings/SettingsActivity.h"
+#include "activities/settings/StatusBarSettingsActivity.h"
+#include "activities/network/WifiSelectionActivity.h"
+#include "activities/util/ConfirmationActivity.h"
+#include "SilentRestart.h"
+#include "ElementXVersion.h"
+#include <WiFi.h>
 #include "activities/util/KeyboardEntryActivity.h"
 #include "WallpaperPreviewActivity.h"
 #include "components/elementx/ExWallpaper.h"
@@ -62,7 +68,7 @@ void ExShellActivity::onEnter() {
     char buf[40];
     switch (item) {
       case 0: return BoardConfig::ACTIVE.name;
-      case 1: return CROSSPOINT_VERSION;
+      case 1: return ELEMENTX_VERSION;
       case 2:
         snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
         return buf;
@@ -396,7 +402,36 @@ void ExShellActivity::launch(int act) {
     case A_SDFW: startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), refresh); break;
     case A_OTA: startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), refresh); break;
     case A_ABOUT: startActivityForResult(std::make_unique<AboutActivity>(renderer, mappedInput), refresh); break;
-    case A_WIFI:
+    case A_WIFI: {
+      auto activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);
+      if (!activity) return;
+      startActivityForResult(std::move(activity), [](const ActivityResult&) {
+        SETTINGS.saveToFile();
+        if (WiFi.getMode() == WIFI_MODE_NULL) return;
+        WiFi.disconnect(false);
+        delay(30);
+        RenderLock lock;
+        silentRestartToSettings();
+      });
+      break;
+    }
+    case A_STATUSBAR: startActivityForResult(std::make_unique<StatusBarSettingsActivity>(renderer, mappedInput), refresh); break;
+    case A_FACTORY_RESET: {
+      const bool pt = I18N.getLanguage() == Language::PT || I18N.getLanguage() == Language::P2;
+      startActivityForResult(
+          std::make_unique<ConfirmationActivity>(
+              renderer, mappedInput, pt ? "Redefinir de f\xC3\xA1brica?" : "Factory reset?",
+              pt ? "Os ajustes voltam ao padr\xC3\xA3o e o aparelho reinicia. Livros, destaques, vocabul\xC3\xA1rio e dicion\xC3\xA1rios no cart\xC3\xA3o SD s\xC3\xA3o mantidos."
+                 : "Settings go back to defaults and the device restarts. Books, highlights, vocabulary and dictionaries on the SD card are kept.",
+              pt ? "Cancelar" : "Cancel", pt ? "Redefinir" : "Reset"),
+          [](const ActivityResult& result) {
+            if (result.isCancelled) return;
+            Storage.remove(CrossPointSettings::getFilePath());
+            delay(100);
+            ESP.restart();
+          });
+      break;
+    }
     case A_STOCK_NETWORK: stock(SettingsSection::Network); break;
     case A_STOCK_GENERAL: stock(SettingsSection::General); break;
     case A_STOCK_DISPLAY: stock(SettingsSection::Display); break;

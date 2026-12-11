@@ -177,8 +177,7 @@ void Sheets::drawLight(const GfxRenderer& r, const Data& d) {
   panel_ = Box{kSheetX, top, kSheetW, kSheetBottom - top};
   ex::card(r, panel_, 22, false, true);
   add(panel_, Act::Panel);
-  header(r, T("Luz frontal", "Frontlight"), T("Tamb\xC3\xA9m dá para arrastar nas bordas da página.",
-                                                 "You can also drag along the page edges."), top);
+  header(r, T("Luz frontal", "Frontlight"), nullptr, top);
   ex::textCY(r, ex::F_14_SB, kPadX, top + 93, T("Luz ligada", "Light on"), Align::Left);
   drawSwitch(r, 418, top + 93, d.lightOn);
   add(Box{356, top + 65, 100, 52}, Act::LightOn);
@@ -478,10 +477,7 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   panel_ = Box{kSheetX, top, kSheetW, kSheetBottom - top};
   ex::card(r, panel_, 22, false, true);
   add(panel_, Act::Panel);
-  char sub[160];
-  snprintf(sub, sizeof(sub), "%s \xC2\xB7 %s", d.bookTitle.c_str(),
-           T("toque em um cap\xC3\xADtulo para ir at\xC3\xA9 ele", "tap a chapter to go to it"));
-  const std::string subF = ex::fit(r, ex::F_14_SB, sub, 360);
+  const std::string subF = ex::fit(r, ex::F_14_SB, d.bookTitle.c_str(), 360);
   header(r, T("Cap\xC3\xADtulos", "Chapters"), subF.c_str(), top);
 
   const int listTop = 265, rowH = 56, rowStep = 63;
@@ -508,13 +504,17 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
     if (read) ex::iconCenter(r, Ic::Check, 20, 425, y + 18, ink);
     char cap[40];
     if (cur) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lendo", "Reading"), d.bookPct);
-    else if (read) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lido", "Read"), cr.pct);
+    else if (read) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("In\xC3\xADcio", "Starts"), cr.pct);
     else snprintf(cap, sizeof(cap), "%d%%", cr.pct);
     const int cw = r.getTextWidth(ex::F_14_SB, cap);
     ex::textCY(r, ex::F_14_SB, 429, y + 40, cap, Align::Right, ink);
     // Progress hairline bar
     const int bx0 = 96, bx1 = 429 - cw - 10;
-    const int prog = cur ? 42 : (read ? 100 : 0);
+    int prog = read ? 100 : 0;
+    if (cur) {  // real progress inside the chapter: book position between this chapter start and the next one
+      const int nextPct = (i + 1 < d.chapCount && d.chapRow) ? d.chapRow(i + 1).pct : 100;
+      prog = nextPct > cr.pct ? std::clamp((d.bookPct - cr.pct) * 100 / (nextPct - cr.pct), 1, 100) : 50;
+    }
     r.fillRect(bx0, y + 40, bx1 - bx0, 1, ink);
     if (prog > 0) r.fillRoundedRect(bx0, y + 38, std::max(4, (bx1 - bx0) * prog / 100), 5, 2, ink ? Color::Black : Color::White);
     add(b, Act::Chapter, i);
@@ -547,13 +547,12 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   panel_ = Box{kSheetX, top, kSheetW, h};
   ex::card(r, panel_, 22, false, true);
   add(panel_, Act::Panel);
-  header(r, T("Buscar no livro", "Search the book"), T("As ocorr\xC3\xAAncias ficam destacadas na p\xC3\xA1gina.",
-                                                      "Matches are listed below."), top);
+  header(r, T("Buscar no livro", "Search the book"), nullptr, top);
   // Input
   const Box in{35, top + 64, 306, 52};
   ex::roundBox(r, in, 26, true, 1, 3);
   if (d.query.empty()) {
-    ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, T("Ex.: Capitu, ironia, lacuna\xE2\x80\xA6", "e.g. Capitu, irony\xE2\x80\xA6"),
+    ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, T("Buscar no livro\xE2\x80\xA6", "Search the book\xE2\x80\xA6"),
                Align::Left);
   } else {
     const std::string q = ex::fit(r, ex::F_14_SB, d.query.c_str(), in.w - 32);

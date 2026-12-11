@@ -1,0 +1,330 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual do ElementX</title><link rel="icon" href="img/favicon.png"><style>
+body{margin:0;font-family:"Montserrat","Segoe UI",system-ui,sans-serif;color:#111;line-height:1.6}
+.bar{background:#000;color:#fff;position:sticky;top:0}.bar div{max-width:820px;margin:0 auto;padding:0 20px;height:56px;display:flex;align-items:center;gap:16px}
+.bar a{color:#fff;text-decoration:none;font-weight:700}.bar a.pdf{margin-left:auto;background:#d9a23a;color:#000;padding:7px 14px;border-radius:999px;font-size:14px}
+main{max-width:820px;margin:0 auto;padding:24px 20px 60px}h1{font-size:28px}h2{margin-top:36px;font-size:21px}h3{font-size:17px}
+table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}th,td{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f4f3ef}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #d9a23a;background:#f7f5ef}code{background:#eeece6;padding:1px 5px;border-radius:5px;font-size:.9em}hr{border:0;border-top:1px solid #ddd;margin:28px 0}
+</style></head><body><nav class="bar"><div><a href="index.html">← ElementX</a><a class="pdf" href="Manual-ElementX.pdf">Baixar PDF</a></div></nav><main><h1>Manual do ElementX 1.0</h1>
+<p>O ElementX é um sistema para o leitor de e-books <strong>Xteink X4 Pro</strong> (tela de tinta eletrônica sensível ao toque).
+Este manual mostra como instalar, ler, ajustar o texto e usar as ferramentas do aparelho.</p>
+<hr />
+<h2>1. Instalação</h2>
+<h3>Primeira instalação (pelo computador)</h3>
+<ol>
+<li>Baixe o arquivo do firmware (<code>elementx-x4pro.bin</code>) na página de versões do ElementX.</li>
+<li>Ligue o aparelho, desbloqueie a tela e conecte-o ao computador com o cabo USB-C.</li>
+<li>No computador, abra o Chrome ou o Edge em <strong>crosspointreader.com/#flash-tools</strong>.</li>
+<li>Escolha o aparelho <strong>Xteink X4 Pro</strong>, clique em <strong>Custom .bin</strong> e selecione o arquivo baixado.</li>
+<li>Aguarde a gravação terminar. O aparelho reinicia já no ElementX.</li>
+</ol>
+<blockquote>
+<p>Aparelhos comprados direto em xteink.com não vêm bloqueados. Alguns aparelhos de lojas de terceiros vêm com a
+gravação por USB bloqueada de fábrica. Se o seu não aparecer na lista do navegador, teste outra porta USB ou outro
+navegador antes de qualquer outra coisa.</p>
+</blockquote>
+<h3>Atualizar quando o ElementX já está instalado</h3>
+<p>Em <strong>Ajustes › Sobre › Atualizar firmware</strong>:</p>
+<ul>
+<li><strong>Pelo cartão SD:</strong> copie o arquivo <code>.bin</code> para a raiz do cartão (ou para a pasta <code>/firmware</code>), toque em
+  <em>Pelo cartão SD</em>, escolha o arquivo e confirme. É preciso ter pelo menos 20 % de bateria (ou estar no carregador).</li>
+<li><strong>Pela rede (Wi-Fi):</strong> o aparelho procura a versão mais nova do ElementX na internet e instala sozinho, se houver.</li>
+</ul>
+<p>Para enviar o arquivo sem tirar o cartão, use a <strong>Transferência por Wi-Fi</strong> (seção 7).</p>
+<hr />
+<h2>2. Conhecendo o sistema</h2>
+<p>Embaixo da tela fica o <strong>dock</strong>, com cinco botões:</p>
+<table>
+<thead>
+<tr>
+<th>Botão</th>
+<th>Abre</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Casa</td>
+<td><strong>Início</strong>: relógio, saudação e o livro que você está lendo</td>
+</tr>
+<tr>
+<td>Marcador</td>
+<td><strong>Biblioteca</strong>: todos os seus livros</td>
+</tr>
+<tr>
+<td>Livro aberto</td>
+<td><strong>Leitura</strong>: volta ao livro atual</td>
+</tr>
+<tr>
+<td>Hexágono</td>
+<td><strong>Caixa de ferramentas</strong></td>
+</tr>
+<tr>
+<td>Controles</td>
+<td><strong>Ajustes</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Os menus nunca rolam: quando há mais itens, aparecem setas <strong>‹ x/y ›</strong> para trocar de página.</p>
+<h3>Início</h3>
+<ul>
+<li>Toque no cartão do livro para continuar lendo.</li>
+<li><strong>Toque longo</strong> na área do relógio abre a página <strong>Relógio</strong>: estilo (Simples, Órbita, Contraste, Arco, Brilho),
+  fuso horário, horário de verão, formato 24 horas e "Sincronizar agora".</li>
+</ul>
+<h3>Barra rápida (em qualquer tela)</h3>
+<p>Puxe o dedo <strong>de cima para baixo</strong> a partir do topo da tela. A barra tem:</p>
+<ul>
+<li><strong>Brilho</strong> e <strong>Temperatura</strong> da luz (arraste o dedo na trilha);</li>
+<li><strong>Noite</strong> (inverte as cores: fundo preto e letras brancas), <strong>Atualizar tela</strong> (limpa marcas de imagens anteriores),
+  <strong>Girar</strong> (gira a tela 90° a cada toque), <strong>Trava de toque</strong> e <strong>Bluetooth</strong>;</li>
+<li><strong>Bloquear tela</strong>.</li>
+</ul>
+<p>Para fechar, deslize para cima ou toque fora da barra.</p>
+<hr />
+<h2>3. Biblioteca</h2>
+<ul>
+<li><strong>Lupa:</strong> busca por título ou autor.</li>
+<li><strong>Filtros:</strong> <em>Todos</em>, <em>Lendo</em> (livros em andamento) e <em>Coleções</em> (agrupados por pasta).</li>
+<li><strong>Ordenar:</strong> <em>Recentes</em>, <em>Título (AZ)</em> e <em>Autor</em>.</li>
+<li>Cada cartão mostra a capa, a porcentagem lida, uma barra de progresso e o título com o autor.
+  O livro que você está lendo tem um ponto antes do título.</li>
+<li>Livro sem capa: toque em <strong>+ Capa</strong> para escolher uma imagem do cartão SD.</li>
+</ul>
+<p>Formatos aceitos: <strong>EPUB</strong>, <strong>XTC/XTCH</strong>, <strong>TXT</strong> e <strong>BMP</strong>. Coloque os livros em qualquer pasta do cartão SD.</p>
+<hr />
+<h2>4. Lendo</h2>
+<h3>Virar páginas</h3>
+<ul>
+<li>Toque na <strong>lateral direita</strong> para avançar e na <strong>esquerda</strong> para voltar, ou deslize para os lados.</li>
+<li>Pelas <strong>teclas laterais</strong> (padrão de fábrica):<ul>
+<li>esquerda, toque: próxima página · esquerda, segurar: fonte maior;</li>
+<li>direita, toque: página anterior · direita, segurar: fonte menor;</li>
+<li>as duas juntas: liga e desliga a luz.</li>
+</ul>
+</li>
+<li>Tudo isso pode ser mudado em <strong>Ajustes › Botões</strong>.</li>
+</ul>
+<h3>Gestos na página</h3>
+<table>
+<thead>
+<tr>
+<th>Gesto</th>
+<th>O que faz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Toque no <strong>centro</strong> da tela</td>
+<td>Abre o menu do leitor</td>
+</tr>
+<tr>
+<td>Deslizar <strong>de baixo para cima</strong> (a partir da borda de baixo)</td>
+<td>Abre o painel <strong>Fonte (Aa)</strong></td>
+</tr>
+<tr>
+<td>Puxar <strong>de cima para baixo</strong></td>
+<td>Abre a barra rápida</td>
+</tr>
+<tr>
+<td>Toque no <strong>canto superior direito</strong></td>
+<td>Marca ou desmarca a página (a fitinha aparece)</td>
+</tr>
+<tr>
+<td><strong>Pinça</strong> com dois dedos</td>
+<td>Aumenta ou diminui a letra</td>
+</tr>
+<tr>
+<td>Arrastar na <strong>borda direita</strong> para cima ou para baixo</td>
+<td>Brilho</td>
+</tr>
+<tr>
+<td>Arrastar na <strong>borda esquerda</strong> para cima ou para baixo</td>
+<td>Temperatura da luz</td>
+</tr>
+<tr>
+<td><strong>Segurar</strong> uma palavra</td>
+<td>Abre o dicionário</td>
+</tr>
+<tr>
+<td>Tocar em uma nota, como <strong>[1]</strong></td>
+<td>Abre a nota de rodapé num cartão sobre a página</td>
+</tr>
+</tbody>
+</table>
+<p>Se o toque no centro não abrir o menu: toque rápido (segurar abre o dicionário), longe das bordas e fora de links.
+Confira também se a <strong>Trava de toque</strong> não está ligada na barra rápida.</p>
+<h3>Menu do leitor (toque no centro)</h3>
+<ul>
+<li><strong>Biblioteca:</strong> volta para a lista de livros.</li>
+<li><strong>Fonte:</strong> abre o painel de texto.</li>
+<li><strong>Luz:</strong> brilho e temperatura.</li>
+<li><strong>Marcador:</strong> marca a página atual.</li>
+<li><strong>Capítulos:</strong> lista do livro com o progresso de cada capítulo; toque para ir direto.
+  Dentro dele, <strong>Ir para %</strong> leva a qualquer ponto do livro.</li>
+<li><strong>Buscar:</strong> procura uma palavra no livro.</li>
+</ul>
+<h3>Painel Fonte (Aa)</h3>
+<p>Na primeira parte:</p>
+<ul>
+<li><strong>Tamanhos prontos:</strong> três letras "A" (pequeno, médio, grande). Mudam só o tamanho do texto.
+  A estrela é o <strong>Meu estilo</strong>: segure para salvar o jeito atual (fonte, tamanho, espaçamento, margem) e toque para aplicar.</li>
+<li><strong>Fontes:</strong> a primeira, com borda mais grossa, é a <strong>Noto Sans</strong> embutida (a padrão e a mais rápida).
+  As outras vêm do cartão SD: Inter, Montserrat, Garamond e Libron (veja a seção 8).</li>
+<li><strong>Tamanho:</strong> barra de 70 % a 220 %. O livro é reorganizado um instante depois que você solta o dedo.</li>
+<li><strong>Espaçamento entre linhas:</strong> três opções.</li>
+</ul>
+<p>Em <strong>Mais ›</strong>:</p>
+<ul>
+<li><strong>Margens:</strong> estreita, média (padrão) e larga.</li>
+<li><strong>Alinhamento:</strong> esquerda, centro e justificado.</li>
+<li><strong>Leitura biônica:</strong> deixa em negrito o começo de cada palavra para guiar o olhar.</li>
+<li><strong>Virada automática:</strong> 15, 30, 45 ou 60 segundos. Ela <strong>pausa</strong> enquanto um menu estiver aberto e volta sozinha ao fechar.</li>
+<li><strong>Ajustes:</strong> abre as opções completas de leitura.</li>
+</ul>
+<p>Para fechar o painel, deslize-o para baixo ou toque no texto acima dele.</p>
+<blockquote>
+<p>Mudar fonte ou tamanho faz o aparelho reorganizar o capítulo. Com a fonte embutida (Noto Sans) isso é mais rápido.</p>
+</blockquote>
+<h3>Girar a tela</h3>
+<p>Na barra rápida, toque em <strong>Girar</strong>: a tela gira 90° a cada toque (retrato, paisagem, retrato invertido, paisagem invertida).</p>
+<hr />
+<h2>5. Dicionário, destaques e vocabulário</h2>
+<ul>
+<li><strong>Segure uma palavra</strong> para ver o significado. O cartão tem ícones para <strong>Destacar</strong>, <strong>Copiar</strong> e <strong>Estender</strong>
+  (selecionar um trecho maior a partir dali).</li>
+<li><strong>Destacar um trecho:</strong> segure, arraste sobre o texto e toque em Destacar. O trecho fica sublinhado.</li>
+<li>Os destaques e as palavras salvas ficam em <strong>Caixa de ferramentas › Destaques e vocabulário</strong>.
+  Os destaques podem ser <strong>exportados em Markdown</strong> (<code>.md</code>).</li>
+<li>O dicionário precisa estar instalado no cartão SD (formato StarDict). O dicionário em uso aparece nessa mesma tela.</li>
+</ul>
+<hr />
+<h2>6. Caixa de ferramentas</h2>
+<ul>
+<li><strong>Arquivos:</strong> navegue pelas pastas do cartão SD.</li>
+<li><strong>Transferência:</strong> envie e receba arquivos pelo Wi-Fi ou ative o <strong>Modo USB</strong> (o cartão aparece como um pendrive no computador).</li>
+<li><strong>Estatísticas:</strong><ul>
+<li><em>Esta semana:</em> páginas lidas, tempo de leitura e dias seguidos lendo;</li>
+<li><em>Páginas por dia:</em> gráfico dos últimos 7 dias;</li>
+<li>totais de páginas, tempo e livros concluídos, e a lista <strong>Por livro</strong>.</li>
+<li>Cada página avançada conta uma página; o tempo para de contar se você ficar mais de 3 minutos sem virar a página.</li>
+<li>Para ver o gráfico por dia, a data e a hora precisam estar certas (Ajustes › Geral › Data e hora).</li>
+</ul>
+</li>
+<li><strong>Destaques e vocabulário:</strong> veja a seção 5.</li>
+<li><strong>Papéis de parede:</strong> imagens da tela de bloqueio.<ul>
+<li><em>Padrão:</em> as imagens do ElementX, trocando a cada bloqueio.</li>
+<li><em>Minhas imagens:</em> escolha imagens do cartão SD (<strong>Adicionar</strong>) ou envie pelo Wi-Fi.</li>
+<li>Toque numa imagem para ver a prévia em tela cheia.</li>
+<li>Embaixo: o que mostrar na <strong>Tela de bloqueio</strong> e <strong>Trocar a cada bloqueio</strong>.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2>7. Transferência por Wi-Fi</h2>
+<ol>
+<li>Abra <strong>Caixa de ferramentas › Transferência › Transferência por Wi-Fi</strong>.</li>
+<li>Escolha <strong>Entrar em uma rede</strong> e conecte-se a um Wi-Fi <strong>de 2,4 GHz</strong>. Sem rede por perto, use <strong>Criar hotspot</strong>:
+   o próprio aparelho cria uma rede Wi-Fi e você conecta o celular nela.</li>
+<li>Abra no navegador do celular ou do computador o endereço mostrado na tela (ou leia o QR code).</li>
+<li>Envie livros, imagens, fontes ou arquivos de firmware.</li>
+</ol>
+<p>Se o Wi-Fi não conectar:</p>
+<ul>
+<li>o aparelho só usa redes de <strong>2,4 GHz</strong>;</li>
+<li>confira maiúsculas e minúsculas da senha;</li>
+<li>redes de hotel ou de convidados com página de login não funcionam;</li>
+<li>no iPhone, ligue "Maximizar compatibilidade" no Acesso Pessoal;</li>
+<li>se nada der certo, use <strong>Criar hotspot</strong> (a rede do próprio aparelho).</li>
+</ul>
+<hr />
+<h2>8. Fontes do cartão SD</h2>
+<p>A fonte <strong>Noto Sans</strong> já vem no aparelho. As fontes extras (Inter, Montserrat, Garamond e Libron) vêm no pacote
+<code>elementx-fontes-sd.zip</code>:</p>
+<ol>
+<li>Desligue o aparelho e conecte o cartão SD ao computador.</li>
+<li>Copie a pasta <code>fonts</code> do pacote para a <strong>raiz</strong> do cartão (fica <code>/fonts/Inter/...</code>, <code>/fonts/Libron/...</code> etc.).</li>
+<li>Recoloque o cartão e ligue o aparelho. As fontes aparecem no painel <strong>Fonte (Aa)</strong>.</li>
+</ol>
+<p>Também é possível enviar os arquivos <code>.cpfont</code> pela página <strong>Fontes</strong> da transferência por Wi-Fi.
+A opção <strong>Gerenciar fontes</strong> baixa fontes de um catálogo on-line; os arquivos são grandes e o download pode falhar,
+por isso o pacote pelo cartão é o caminho mais seguro.</p>
+<hr />
+<h2>9. Ajustes</h2>
+<table>
+<thead>
+<tr>
+<th>Seção</th>
+<th>O que tem</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Conta</strong></td>
+<td>Nome do aparelho</td>
+</tr>
+<tr>
+<td><strong>Geral</strong></td>
+<td>Data e hora, idioma, bloqueio, configuração inicial</td>
+</tr>
+<tr>
+<td><strong>Tela</strong></td>
+<td>Luz frontal, luz noturna (luz mais quente num horário), atualização da tela, relógio</td>
+</tr>
+<tr>
+<td><strong>Rede</strong></td>
+<td>Wi-Fi, Bluetooth (controle remoto de virar páginas), serviços</td>
+</tr>
+<tr>
+<td><strong>Botões</strong></td>
+<td>Teclas laterais, botão Home, toque na leitura, atalhos de luz, gestos de borda, botão ligar</td>
+</tr>
+<tr>
+<td><strong>Leitura</strong></td>
+<td>Layout e estilo de leitura</td>
+</tr>
+<tr>
+<td><strong>Sobre</strong></td>
+<td>Atualizar firmware, informações do aparelho, créditos e <strong>Redefinir de fábrica</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Redefinir de fábrica</strong> volta os ajustes ao padrão, mas <strong>mantém</strong> os livros, destaques, vocabulário e dicionários do cartão.</p>
+<hr />
+<h2>10. Problemas comuns</h2>
+<table>
+<thead>
+<tr>
+<th>Problema</th>
+<th>O que fazer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A tela ficou com marcas de imagens anteriores</td>
+<td>Barra rápida › <strong>Atualizar tela</strong></td>
+</tr>
+<tr>
+<td>O toque não responde</td>
+<td>Veja se a <strong>Trava de toque</strong> está ligada na barra rápida</td>
+</tr>
+<tr>
+<td>Trocar a fonte ou o tamanho demora</td>
+<td>É o capítulo sendo reorganizado; com a Noto Sans embutida é mais rápido</td>
+</tr>
+<tr>
+<td>O Wi-Fi não conecta</td>
+<td>Veja a seção 7</td>
+</tr>
+<tr>
+<td>O gráfico de estatísticas pede data e hora</td>
+<td>Ajuste em <strong>Ajustes › Geral › Data e hora</strong> ou toque em <em>Sincronizar agora</em> na página Relógio</td>
+</tr>
+<tr>
+<td>O aparelho reiniciou com uma tela de falha</td>
+<td>Envie ao desenvolvedor o arquivo <code>crash_report.txt</code> da raiz do cartão SD</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p>ElementX — criado por Wellington Henrique de Freitas (@35elementos). Baseado no CrossPoint Reader 2.0.0 (código aberto).</p></main></body></html>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GestureMap.h"
+
 #include <CrossPointSettings.h>
 #include <FreeInkUICore.h>
 #include <GfxRenderer.h>
@@ -205,8 +207,8 @@ inline EdgeEvent trackEdgeLight(const GfxRenderer& renderer, const MappedInputMa
       g.contact = true;
       g.startX = x;
       g.startY = y;
-      const int bandLo = std::max(h * 12 / 100, static_cast<int>(h * freeink::ui::EDGE_SWIPE_TOP_BOTTOM_FRAC));
-      if (y >= bandLo && y < h - bandLo) g.side = x < EDGE_STRIP_PX ? 1 : (x >= w - EDGE_STRIP_PX ? 2 : 0);
+      const auto start = gesture::edgeLightStart(w, h, x, y);
+      g.side = start == gesture::DragStart::EdgeLeft ? 1 : (start == gesture::DragStart::EdgeRight ? 2 : 0);
       if (g.side != 0) {
         g.brightness = (g.side == 2) != (SETTINGS.edgeGesturesSwapped != 0);
         const bool ok = g.brightness ? SETTINGS.edgeBrightnessEnabled != 0

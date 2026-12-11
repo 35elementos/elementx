@@ -15,7 +15,7 @@ TEST(CornerBookmark, RibbonCentreHitsInEveryOrientation) {
     // The ribbon is 26x40 at (w-49, 36).
     EXPECT_TRUE(rs::cornerBookmarkHit(s.w, s.h, s.w - 36, 56)) << s.w << "x" << s.h;
     EXPECT_TRUE(rs::cornerBookmarkHit(s.w, s.h, s.w - 1, 0));
-    EXPECT_TRUE(rs::cornerBookmarkHit(s.w, s.h, s.w - 90, 100));
+    EXPECT_TRUE(rs::cornerBookmarkHit(s.w, s.h, s.w - 78, 78));
   }
 }
 

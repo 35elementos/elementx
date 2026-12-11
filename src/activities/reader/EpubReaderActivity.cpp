@@ -1111,8 +1111,11 @@ void EpubReaderActivity::loop() {
     int touchX = 0;
     int touchY = 0;
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
-      const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
-                                                      currentPageLinkMarginTop);
+      const auto* link = gesture::classifyTap(renderer.getScreenWidth(), renderer.getScreenHeight(), touchX, touchY) ==
+                                 gesture::Zone::CornerBookmark
+                             ? nullptr  // the bookmark corner outranks links
+                             : EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
+                                                            currentPageLinkMarginTop);
       if (link) {
         // A tap in the centre menu zone is also the menu gesture: the turn
         // used to stop on it (and the tap was swallowed), so keep the stop
@@ -1130,12 +1133,13 @@ void EpubReaderActivity::loop() {
     int cx = 0, cy = 0;
     if (mappedInput.wasScreenTapped(cx, cy)) {
       const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
-      if (rs::cornerBookmarkHit(w, h, cx, cy)) {
+      const gesture::Zone zone = gesture::classifyTap(w, h, cx, cy);
+      if (zone == gesture::Zone::CornerBookmark) {
         haptic_feedback::touchAction();
         addBookmark();
         return;
       }
-      if (cy >= h - 100) {
+      if (zone == gesture::Zone::BottomSheet) {
         haptic_feedback::touchAction();
         pendingManualTurn = 0;
         openOverlay(Overlay::Text);

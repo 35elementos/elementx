@@ -1,4 +1,5 @@
 #include "MappedInputManager.h"
+#include "GestureMap.h"
 
 #include <BoardConfig.h>
 #include <FreeInkUICore.h>
@@ -567,7 +568,13 @@ bool MappedInputManager::wasBackGesture() const {
   return wasEdgeSwipe(fui::ScreenEdge::Left);
 }
 
-bool MappedInputManager::wasTopEdgeDownSwipe() const { return wasEdgeSwipe(fui::ScreenEdge::Top); }
+bool MappedInputManager::wasTopEdgeDownSwipe() const {
+  // The pull-down may not start inside the top-right bookmark corner (see GestureMap.h).
+  int sx = 0, sy = 0, ex = 0, ey = 0;
+  if (!decodeSwipe(sx, sy, ex, ey)) return false;
+  if (!gesture::pullDownMayStart(renderer.getScreenWidth(), renderer.getScreenHeight(), sx, sy)) return false;
+  return wasEdgeSwipe(fui::ScreenEdge::Top);
+}
 
 bool MappedInputManager::wasBottomEdgeUpSwipe() const { return wasEdgeSwipe(fui::ScreenEdge::Bottom); }
 

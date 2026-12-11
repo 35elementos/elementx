@@ -2053,7 +2053,7 @@ void EpubReaderActivity::renderBook() {
     showBuildError(tr(STR_BT_BUILD_REFUSED));
     return;
   }
-  if (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount)) {
+  if (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount) ) {
     GUI.drawPopup(renderer, tr(STR_INDEXING));
     pagesUntilFullRefresh = 1;
   }
@@ -3431,12 +3431,23 @@ void EpubReaderActivity::handleOverlayInput() {
   if (touching) {
     if (!sheetDragging) {
       sheetDragging = true;
+      sliderLiveX = -1;
       dragStartX = hx;
       dragStartY = hy;
       dragHit = sheets.hit(hx, hy);
     }
     dragLastX = hx;
     dragLastY = hy;
+    // Size slider: the thumb follows the finger live (repainting only the sheet, throttled to the panel's FAST
+    // refresh), the book reflows once, debounced, after the release (scheduleTextApply / commitPendingText).
+    if (sheets.kind == rs::Kind::Text && dragHit.act == Act::SizeSlider && std::abs(hx - dragStartX) >= 6) {
+      const unsigned long now = millis();
+      if (hx != sliderLiveX && now - sliderLiveAt >= 140) {
+        sliderLiveX = hx;
+        sliderLiveAt = now;
+        applySheetAction(dragHit, hx);
+      }
+    }
     // Holding A- / A+ auto-repeats: ~300 ms first, then every ~150 ms; the chapter reflows once after the release.
     if (sheets.kind == rs::Kind::Text && (dragHit.act == Act::SizeMinus || dragHit.act == Act::SizePlus) &&
         sheets.hit(hx, hy).act == dragHit.act) {

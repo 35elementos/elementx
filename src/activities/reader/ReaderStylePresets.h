@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-// Fonte sheet style presets (B8): one tap applies size + line spacing + margins. "Meu estilo" (index 4) is the
+// Fonte sheet style presets (B8): one tap applies size + line spacing + margins. "Meu estilo" (index 3) is the
 // user's saved style (font + size + spacing + margins, see CrossPointSettings::myStyle*).
 namespace rs {
 
@@ -14,14 +14,14 @@ struct StylePreset {
   uint8_t margin;   // screenMargin setting value
 };
 
-constexpr int kStylePresetCount = 4;  // Padrao, Conforto, Compacto, Grande
+constexpr int kStylePresetCount = 3;  // Conforto, Padrao, Grande
 constexpr int kMyStyle = kStylePresetCount;
 
+// pct is the size shown in the sheet (point size / default point size): Conforto 128, Padrao 142, Grande 192.
 constexpr StylePreset kStylePresets[kStylePresetCount] = {
-    {100, CrossPointSettings::LINE_SPACING_120, 5},    // Padrao
-    {100, CrossPointSettings::LINE_SPACING_130, 15},   // Conforto
-    {86, CrossPointSettings::LINE_SPACING_110, 5},     // Compacto
-    {143, CrossPointSettings::LINE_SPACING_160, 15},   // Grande
+    {128, CrossPointSettings::LINE_SPACING_130, 15},   // Conforto
+    {142, CrossPointSettings::LINE_SPACING_120, 5},    // Padrao
+    {192, CrossPointSettings::LINE_SPACING_160, 15},   // Grande
 };
 
 // Spacing / margin indexes (0..2) the sheet's segmented controls use.

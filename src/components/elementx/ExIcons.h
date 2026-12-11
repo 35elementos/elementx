@@ -41,6 +41,7 @@ enum class Ic : uint8_t {
   Close,
   Library,
   Settings,
+  Calculator,
   Cloud,
   Usb,
   Highlighter,
@@ -52,10 +53,16 @@ enum class Ic : uint8_t {
   Sparkles,
   Flask,
   Wand,
+  Copy,
+  Star,
+  Pointer,
+  BluetoothOff,
+  MoveH,
+  Unlock,
   Count
 };
-constexpr int kIconSizes[] = {16, 18, 20, 22, 24};
+constexpr int kIconSizes[] = {16, 18, 20, 22, 24, 28, 32};
 struct IconSized { uint8_t size; const uint8_t* bits; };
-struct IconBitmap { IconSized s[5]; };
+struct IconBitmap { IconSized s[7]; };
 extern const IconBitmap kIcons[];
 }  // namespace ex

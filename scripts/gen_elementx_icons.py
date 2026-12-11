@@ -11,9 +11,9 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SVG = os.path.join(ROOT, "freeink-sdk/libs/assets/Icons/lucide/icons")
 OUT = os.path.join(ROOT, "src/components/elementx")
-SIZES = [16, 18, 20, 22, 24]
+SIZES = [16, 18, 20, 22, 24, 28, 32]
 # Stroke in DEVICE pixels per icon size (uniform, whole-ish pixel strokes), converted to viewBox units.
-STROKE_PX = {16: 1.5, 18: 1.8, 20: 2.0, 22: 2.0, 24: 2.0}
+STROKE_PX = {16: 1.5, 18: 1.8, 20: 2.0, 22: 2.0, 24: 2.0, 28: 2.0, 32: 2.0}
 SS = 8  # supersampling
 COV = 0.42  # coverage needed for a pixel to be ink
 
@@ -33,6 +33,8 @@ ICONS = [
     ("Cloud", "cloud"), ("Usb", "usb"), ("Highlighter", "highlighter"), ("Image", "image"),
     ("Download", "download"), ("Plus", "plus"), ("Filter", "list-filter"), ("Type", "a-large-small"),
     ("Sparkles", "sparkles"), ("Flask", "flask-conical"), ("Wand", "wand-sparkles"),
+    ("Copy", "copy"), ("Star", "star"), ("Pointer", "pointer"), ("BluetoothOff", "bluetooth-off"),
+    ("MoveH", "move-horizontal"), ("Unlock", "lock-open"),
 ]
 
 

@@ -203,6 +203,8 @@ class EpubReaderActivity final : public ReaderActivity {
   static constexpr unsigned long kTextApplyDebounceMs = 600;
   // Fonte sheet: held A-/A+ (touch or page keys) auto-repeat state.
   bool sizeRepeatArmed = false, sizeRepeatFired = false;
+  int sliderLiveX = -1;
+  unsigned long sliderLiveAt = 0;
   unsigned long sizeRepeatAt = 0, keyRepeatAt = 0;
   void saveMyStyle();
   bool textApplyPending = false;

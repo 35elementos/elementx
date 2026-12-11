@@ -52,7 +52,7 @@ enum class Act : uint8_t {
   More,          // Fonte sheet: "Mais opcoes" -> Ajustes > Leitura
   ChipPage,      // Fonte sheet: font chip row paging, v = -1 / +1
   ListPage,      // Capitulos / Buscar: whole-page paging, v = -1 / +1
-  Style,         // Fonte sheet: style preset, v = 0..3 built-in, 4 = Meu estilo (long-press saves)
+  Style,         // Fonte sheet: style preset, v = 0..2 built-in, 3 = Meu estilo (long-press saves)
   TextPage,      // Fonte sheet: v = 1 open the "Mais" panel, 0 back to the main panel
   Panel          // tap on the sheet body that does nothing
 };

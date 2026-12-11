@@ -1,4 +1,5 @@
 #include "ReaderSheets.h"
+#include "ReaderStylePresets.h"
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
@@ -327,32 +328,34 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       }
     }
   };
-  // Style presets: Padrao | Conforto | Compacto | Grande | Meu estilo (black = the active one).
+  // Style presets, icons only: three "A" glyphs of growing size (Conforto 128 % | Padrao 142 % | Grande 192 %) and
+  // a star for "Meu estilo". Black = the active one.
   const auto presets = [&](int x0, int y, int totalW, int h) {
-    const char* const names[] = {T("Padr\xC3\xA3o", "Default"), T("Conforto", "Comfort"), T("Compacto", "Compact"),
-                                 T("Grande", "Large"), T("Meu estilo", "My style")};
-    constexpr int kGap = 4;
-    const int bw = (totalW - 4 * kGap) / 5;
-    for (int i = 0; i < 5; i++) {
+    constexpr int kGap = 8;
+    const int n = kStylePresetCount + 1;
+    const int bw = (totalW - (n - 1) * kGap) / n;
+    static const int glyphFont[kStylePresetCount] = {ex::F_14_SB, ex::F_20_SB, ex::F_24_SB};
+    for (int i = 0; i < n; i++) {
       const Box b{x0 + i * (bw + kGap), y, bw, h};
       const bool on = d.preset == i;
       const bool f = foc(b, Act::Style, i);
       ctl(r, b, h / 2, on, f);
-      ex::textCY(r, on ? ex::F_13_SB : ex::F_12_MD, b.x + b.w / 2, b.y + b.h / 2, names[i], Align::Center, !on);
+      if (i < kStylePresetCount)
+        ex::textCY(r, glyphFont[i], b.x + b.w / 2, b.y + b.h / 2, "A", Align::Center, !on);
+      else
+        ex::iconCenter(r, Ic::Star, 24, b.x + b.w / 2, b.y + b.h / 2, !on);
     }
   };
-  // Size: A- / value / A+ (hold = auto-repeat)
-  const auto sizeRow = [&](int x0, int x1, int cy, int bw, int bh) {
-    const Box m{x0, cy - bh / 2, bw, bh}, p{x1 - bw, cy - bh / 2, bw, bh};
-    bool f = foc(m, Act::SizeMinus);
-    ctl(r, m, bh / 2, false, f);
-    ex::textCY(r, ex::F_20_SB, m.x + m.w / 2, cy, "A\xE2\x80\x93", Align::Center);
+  // Size: compact slider 70..220 % with the live value on its right (the A- / A+ buttons are gone; the page keys
+  // still step the size).
+  const auto sizeSlider = [&](int x0, int x1, int cy, int hh) {
+    const int trackX1 = x1 - 72;
+    const int pm = std::clamp((d.sizePct - 70) * 1000 / 150, 0, 1000);
+    drawSlider(r, x0, trackX1, cy, pm);
+    add(Box{x0 - 8, cy - hh / 2, trackX1 - x0 + 16, hh}, Act::SizeSlider, 0, 8 + 13);
     char b[16];
     snprintf(b, sizeof(b), "%d%%", d.sizePct);
-    ex::textCY(r, ex::F_20_SB, (x0 + x1) / 2, cy, b, Align::Center);
-    f = foc(p, Act::SizePlus);
-    ctl(r, p, bh / 2, false, f);
-    ex::textCY(r, ex::F_20_SB, p.x + p.w / 2, cy, "A+", Align::Center);
+    ex::textCY(r, ex::F_20_SB, x1, cy, b, Align::Right);
   };
   const auto bionicBtn = [&](Box b, bool withLabel) {
     const bool f = foc(b, Act::Bionic);
@@ -381,13 +384,6 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       if (foc(s, Act::Auto, i)) ex::roundBox(r, Box{s.x + 1, s.y + 1, s.w - 2, s.h - 2}, (s.h - 2) / 2, false, 2, 3);
     }
   };
-  static const char* const kRot[] = {"Retrato 0\xC2\xB0", "Paisagem 90\xC2\xB0", "Invertido 180\xC2\xB0", "Paisagem 270\xC2\xB0"};
-  const auto rotateBtn = [&](Box rb) {
-    const bool f = foc(rb, Act::RotStep);
-    ctl(r, rb, rb.h / 2, false, f);
-    ex::iconCenter(r, Ic::Rotate, 20, rb.x + 30, rb.y + rb.h / 2);
-    ex::textCY(r, ex::F_14_SB, rb.x + 54, rb.y + rb.h / 2, kRot[d.rot & 3], Align::Left);
-  };
   const auto backBtn = [&](Box b) {
     const bool f = foc(b, Act::TextPage, 0);
     ctl(r, b, b.h / 2, false, f);
@@ -412,19 +408,18 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     const int colW = (sw - 2 * kPad - kColGap) / 2;
     const int lx = sx + kPad, rx = lx + colW + kColGap;
     if (!more) {
-      presets(lx, top + 22, sw - 2 * kPad, 52);
+      presets(lx, top + 22, sw - 2 * kPad, 56);
       chips(lx, colW, top + 122, 60);
       seg(Box{rx, top + 92, colW, 60}, 3, d.spacing, Act::Spacing, drawSpacingGlyph);
-      sizeRow(lx + 4, lx + colW - 4, top + 204, 96, 60);
+      sizeSlider(lx + 8, lx + colW - 4, top + 204, 60);
       moreBtn(Box{rx, top + 174, colW, 60});
     } else {
       backBtn(Box{lx, top + 22, colW, 56});
       seg(Box{rx, top + 22, colW, 56}, 3, d.margin, Act::Margin, drawMarginGlyph);
-      rotateBtn(Box{lx, top + 96, colW, 56});
+      settingsBtn(Box{lx, top + 96, colW, 56});
       seg(Box{rx, top + 96, colW, 56}, 3, d.align, Act::Align, drawAlignGlyph);
-      settingsBtn(Box{lx, top + 170, colW, 56});
-      bionicBtn(Box{rx, top + 170, 96, 56}, false);
-      autoSeg(Box{rx + 108, top + 170, colW - 108, 56});
+      bionicBtn(Box{lx, top + 170, 96, 56}, false);
+      autoSeg(Box{lx + 108, top + 170, colW - 108, 56});
     }
     if (d.busy) ex::textCY(r, ex::F_13_SB, sx + sw / 2, top + 20, "\xE2\x80\xA6", Align::Center);
     return;
@@ -432,9 +427,9 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
 
   // ---- portrait (content x 34..446)
   if (!more) {
-    presets(34, top + 28, 412, 52);
+    presets(34, top + 28, 412, 56);
     chips(34, 412, top + 146, 68);
-    sizeRow(34, 446, top + 238, 100, 64);
+    sizeSlider(42, 446, top + 238, 64);
     seg(Box{34, top + 292, 412, 64}, 3, d.spacing, Act::Spacing, drawSpacingGlyph);
     moreBtn(Box{34, top + 392, 412, 60});
   } else {
@@ -445,8 +440,7 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     ex::textCY(r, ex::F_13_SB, 34, top + 344, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
     autoSeg(Box{160, top + 322, 286, 48});
     r.fillRect(34, top + 386, 412, 1, true);
-    rotateBtn(Box{34, top + 402, 200, 56});
-    settingsBtn(Box{246, top + 402, 200, 56});
+    settingsBtn(Box{34, top + 402, 412, 56});
   }
   if (d.busy) ex::textCY(r, ex::F_13_SB, sx + sw - 40, top + 20, "\xE2\x80\xA6", Align::Right);
 }

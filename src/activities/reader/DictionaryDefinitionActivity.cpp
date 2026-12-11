@@ -21,6 +21,7 @@
 #include "ReaderUtils.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExUi.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
 
@@ -39,14 +40,14 @@ constexpr size_t MAX_PLAIN_WORDS = (MAX_LINE_BYTES + 1) / 2;
 // ElementX popup card geometry. The card is centered in the oriented
 // viewable area and leaves the reader page visible around it; its body is
 // the definition viewport, so long definitions paginate inside the card.
-constexpr int POPUP_CARD_SIDE_MARGIN = 24;
+constexpr int POPUP_CARD_SIDE_MARGIN = 18;
 constexpr int POPUP_CARD_MAX_WIDTH = 560;
-constexpr int POPUP_CARD_HEIGHT_PERCENT = 70;  // of the viewable height
-constexpr int POPUP_CARD_CORNER_RADIUS = 12;
-constexpr int POPUP_CARD_BORDER_WIDTH = 2;
-constexpr int POPUP_CARD_HEADER_HEIGHT = 52;
-constexpr int POPUP_CARD_FOOTER_HEIGHT = 60;
-constexpr int POPUP_CARD_PADDING = 16;
+constexpr int POPUP_CARD_HEIGHT_PERCENT = 54;  // of the viewable height: compact floating card
+constexpr int POPUP_CARD_CORNER_RADIUS = 22;
+constexpr int POPUP_CARD_BORDER_WIDTH = 1;  // ElementX hairline
+constexpr int POPUP_CARD_HEADER_HEIGHT = 54;
+constexpr int POPUP_CARD_FOOTER_HEIGHT = 64;
+constexpr int POPUP_CARD_PADDING = 18;
 constexpr int POPUP_CARD_BODY_TOP_GAP = 8;
 constexpr int POPUP_CARD_FOOTER_GAP = 8;
 constexpr int POPUP_CARD_FOOTER_BUTTONS = 3;
@@ -1021,46 +1022,29 @@ void DictionaryDefinitionActivity::renderPopup() {
     backgroundPage->render(renderer, backgroundFontId, backgroundMarginLeft, backgroundMarginTop);
   }
 
-  // Card: black border, white face.
+  // Card: ElementX floating card (1 px black hairline, white face, hard shadow).
   const Rect card = cardRect();
-  renderer.fillRoundedRect(card.x - POPUP_CARD_BORDER_WIDTH, card.y - POPUP_CARD_BORDER_WIDTH,
-                           card.width + 2 * POPUP_CARD_BORDER_WIDTH, card.height + 2 * POPUP_CARD_BORDER_WIDTH,
-                           POPUP_CARD_CORNER_RADIUS + POPUP_CARD_BORDER_WIDTH, Color::Black);
-  renderer.fillRoundedRect(card.x, card.y, card.width, card.height, POPUP_CARD_CORNER_RADIUS, Color::White);
+  const ex::Box cardBox{card.x, card.y, card.width, card.height};
+  ex::hardShadow(renderer, cardBox, POPUP_CARD_CORNER_RADIUS);
+  renderer.fillRoundedRect(card.x, card.y, card.width, card.height, POPUP_CARD_CORNER_RADIUS, Color::Black);
+  renderer.fillRoundedRect(card.x + POPUP_CARD_BORDER_WIDTH, card.y + POPUP_CARD_BORDER_WIDTH,
+                           card.width - 2 * POPUP_CARD_BORDER_WIDTH, card.height - 2 * POPUP_CARD_BORDER_WIDTH,
+                           POPUP_CARD_CORNER_RADIUS - POPUP_CARD_BORDER_WIDTH, Color::White);
 
-  // Header: headword on the left, page counter on the right, divider below.
-  const int headerY = card.y + (POPUP_CARD_HEADER_HEIGHT - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+  // Header: headword (Montserrat 20) on the left, x/y page counter on the right, hairline below.
   char counter[16] = {};
   if (totalPages > 1) {
     snprintf(counter, sizeof(counter), "%d/%d", currentPage + 1, totalPages);
   }
-  const int counterWidth = counter[0] ? renderer.getTextWidth(UI_12_FONT_ID, counter, EpdFontFamily::REGULAR) : 0;
+  const int counterWidth = counter[0] ? renderer.getTextWidth(ex::F_13_SB, counter) : 0;
   const int maxHeadwordWidth =
       card.width - 2 * POPUP_CARD_PADDING - counterWidth - (counter[0] ? POPUP_CARD_PADDING : 0);
-  // Headword, truncated with "..." to fit the header. Stack buffer only:
-  // this runs on every popup render (page turns), so no heap allocation.
-  // Room is kept for the ellipsis: 120 bytes of headword plus "...".
-  char headword[128];
-  size_t headwordLen = static_cast<size_t>(
-      utf8SafeTruncateBuffer(content.headword.c_str(), std::min<int>(static_cast<int>(content.headword.size()), 120)));
-  std::memcpy(headword, content.headword.data(), headwordLen);
-  if (headwordLen < content.headword.size()) {
-    std::memcpy(headword + headwordLen, "...", 4);  // NUL-terminated
-  } else {
-    headword[headwordLen] = '\0';
-  }
-  while (renderer.getTextWidth(UI_12_FONT_ID, headword, EpdFontFamily::BOLD) > maxHeadwordWidth) {
-    if (headwordLen == 0) break;  // only "..." is left; nothing more to drop
-    // Drop the last codepoint before the ellipsis.
-    size_t cut = headwordLen;
-    while (cut > 1 && (static_cast<uint8_t>(headword[cut - 1]) & 0xC0) == 0x80) cut--;
-    headwordLen = cut - 1;
-    std::memcpy(headword + headwordLen, "...", 4);
-  }
-  renderer.drawText(UI_12_FONT_ID, card.x + POPUP_CARD_PADDING, headerY, headword, true, EpdFontFamily::BOLD);
+  // The headword is bounded (a stack-free ex::fit copy per render is fine: page turns only).
+  const std::string headword = ex::fit(renderer, ex::F_20_SB, content.headword.c_str(), maxHeadwordWidth);
+  const int headerCy = card.y + POPUP_CARD_HEADER_HEIGHT / 2;
+  ex::textCY(renderer, ex::F_20_SB, card.x + POPUP_CARD_PADDING, headerCy, headword.c_str());
   if (counter[0]) {
-    renderer.drawText(UI_12_FONT_ID, card.x + card.width - POPUP_CARD_PADDING - counterWidth, headerY, counter, true,
-                      EpdFontFamily::REGULAR);
+    ex::textCY(renderer, ex::F_13_SB, card.x + card.width - POPUP_CARD_PADDING, headerCy, counter, ex::Align::Right);
   }
   renderer.fillRect(card.x + POPUP_CARD_PADDING, card.y + POPUP_CARD_HEADER_HEIGHT, card.width - 2 * POPUP_CARD_PADDING,
                     1, true);
@@ -1074,18 +1058,25 @@ void DictionaryDefinitionActivity::renderPopup() {
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
 
-  // Footer: divider, then three action buttons.
+  // Footer: hairline, then three pill buttons (primary "Destacar" filled black).
   const int footerY = card.y + card.height - POPUP_CARD_FOOTER_HEIGHT;
   renderer.fillRect(card.x + POPUP_CARD_PADDING, footerY, card.width - 2 * POPUP_CARD_PADDING, 1, true);
   const char* footerLabels[POPUP_CARD_FOOTER_BUTTONS] = {tr(STR_HIGHLIGHT_PASSAGE), tr(STR_DICT_VIEW_ALL),
                                                          tr(STR_DICT_CLOSE)};
   for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
     const Rect button = cardFooterButtonRect(i);
-    renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 1, POPUP_CARD_CORNER_RADIUS / 2, true);
-    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, footerLabels[i], EpdFontFamily::REGULAR);
-    renderer.drawText(UI_12_FONT_ID, button.x + (button.width - labelWidth) / 2,
-                      button.y + (button.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, footerLabels[i], true,
-                      EpdFontFamily::REGULAR);
+    const bool primary = i == 0;
+    const int radius = button.height / 2;
+    if (primary) {
+      renderer.fillRoundedRect(button.x, button.y, button.width, button.height, radius, Color::Black);
+    } else {
+      renderer.fillRoundedRect(button.x, button.y, button.width, button.height, radius, Color::Black);
+      renderer.fillRoundedRect(button.x + 1, button.y + 1, button.width - 2, button.height - 2, radius - 1,
+                               Color::White);
+    }
+    const std::string label = ex::fit(renderer, ex::F_13_SB, footerLabels[i], button.width - 12);
+    ex::textCY(renderer, ex::F_13_SB, button.x + button.width / 2, button.y + button.height / 2, label.c_str(),
+               ex::Align::Center, !primary);
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_HIGHLIGHT_PASSAGE), (currentPage > 0 ? "<" : ""),

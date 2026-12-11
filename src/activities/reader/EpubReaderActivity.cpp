@@ -60,6 +60,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/DictionaryRegistry.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
@@ -467,6 +468,16 @@ void EpubReaderActivity::backgroundBuildTick() {
 }
 
 void EpubReaderActivity::openDictionaryWordSelect() {
+  if (SETTINGS.dictionaryName[0] == '\0') {
+    // ElementX: with exactly one dictionary on the card there is nothing to choose; use it right away.
+    std::vector<DictionaryEntry> found;
+    DictionaryRegistry::discover(found);
+    if (found.size() == 1) {
+      strncpy(SETTINGS.dictionaryName, found[0].name.c_str(), sizeof(SETTINGS.dictionaryName) - 1);
+      SETTINGS.dictionaryName[sizeof(SETTINGS.dictionaryName) - 1] = '\0';
+      SETTINGS.saveToFile();
+    }
+  }
   if (SETTINGS.dictionaryName[0] == '\0') {
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();

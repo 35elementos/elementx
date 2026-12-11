@@ -53,7 +53,12 @@ int CoverGridHomeUi::selectedAction(const MappedInputManager& input) {
 
 void CoverGridHomeUi::draw(UiScreen&) {
   statusBar(renderer);
-  drawDesktopHeader(renderer, 86);
+  {
+    // Centre the clock block in the free area between the status bar and the continue-reading card.
+    const int top = 44, bottom = cardBox().y - 12;
+    const int h = desktopHeaderHeight(renderer);
+    drawDesktopHeader(renderer, std::max(top, top + (bottom - top - h) / 2));
+  }
   drawCard();
   dock(renderer, DOCK_HOME, focusVisible && focusIndex >= 1 ? focusIndex - 1 : -1);
 }
@@ -68,7 +73,7 @@ void CoverGridHomeUi::drawCard() {
   roundBox(renderer, tb, S(13), true, 1, 2);
   iconCenter(renderer, Ic::BookOpen, 24, tcx, cy);
   const int tx = c.x + X(15) + tile + X(13);
-  const int chev = 18;
+  const int chev = 20;
   const int right = c.x + c.w - X(15);
   const int maxW = right - chev - X(10) - tx;
   const bool pt = [] {
@@ -169,13 +174,13 @@ void upper(char* s) {
 int CoverGridHomeUi::desktopHeaderHeight(GfxRenderer&) {
   if (!halClock.isAvailable()) return 0;
   switch (SETTINGS.clockStyle) {
-    case CrossPointSettings::CLOCK_STYLE_RETRO: return 172;
-    case CrossPointSettings::CLOCK_STYLE_CARDS: return 173;
+    case CrossPointSettings::CLOCK_STYLE_RETRO: return 214;
+    case CrossPointSettings::CLOCK_STYLE_CARDS: return 248;
     case CrossPointSettings::CLOCK_STYLE_WORDS: return 188;
     case CrossPointSettings::CLOCK_STYLE_MINIMAL: return 344;
-    case CrossPointSettings::CLOCK_STYLE_ARC: return 253;
-    case CrossPointSettings::CLOCK_STYLE_TYPO: return 229;
-    default: return 135;
+    case CrossPointSettings::CLOCK_STYLE_ARC: return 280;
+    case CrossPointSettings::CLOCK_STYLE_TYPO: return 332;
+    default: return 164;
   }
 }
 
@@ -217,51 +222,52 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
   if (SETTINGS.userName[0]) snprintf(greeting, sizeof(greeting), "%s, %s", greet, SETTINGS.userName);
   else snprintf(greeting, sizeof(greeting), "%s", greet);
 
+  // B12-7: every style is laid out relative to y (top of the date line) with its time block at ~60-70 % of the screen
+  // width (stacked styles: the 148 px faces); the Desktop centres the block between the status bar and the card.
   const int W = r.getScreenWidth();
   const int cx = W / 2;
-  const int dy = y - 86;  // shift relative to the Desktop placement (lock screen starts higher)
-  auto dateLine = [&](int cyCss) { textCY(r, F_14_SB, cx, Y(cyCss) + dy, date, Align::Center); };
-  auto greetLine = [&](int cyCss) { textCY(r, F_14_SB, cx, Y(cyCss) + dy, greeting, Align::Center); };
+  auto dateLine = [&](int cy) { textCY(r, F_14_SB, cx, y + cy, date, Align::Center); };
+  auto greetLine = [&](int cy) { textCY(r, F_14_SB, cx, y + cy, greeting, Align::Center); };
 
   switch (SETTINGS.clockStyle) {
     case CrossPointSettings::CLOCK_STYLE_RETRO: {
-      dateLine(93);
-      const Box b{105, 120 + dy, 270, 107};
-      card(r, b, S(24));
+      dateLine(10);
+      const Box b{cx - 160, y + 34, 320, 136};
+      card(r, b, 24);
       char meta[24];
       snprintf(meta, sizeof(meta), "%s \xC2\xB7 %d %s", pt ? DOW3_PT[t.tm_wday % 7] : DOW3_EN[t.tm_wday % 7],
                t.tm_mday, pt ? MON3_PT[t.tm_mon % 12] : MON3_EN[t.tm_mon % 12]);
-      trackedBL(r, F_14_SB, b.x + 24, b.y + 22, meta, 2, Align::Left);
-      trackedBL(r, F_14_SB, b.x + b.w - 24, b.y + 22, h12 ? "12H" : "24H", 2, Align::Right);
-      const int cell = r.getTextWidth(F_RETRO_67_MONO, "0") + 6;  // prototype digits sit in wider cells
+      trackedBL(r, F_14_SB, b.x + 24, b.y + 30, meta, 1, Align::Left);
+      trackedBL(r, F_14_SB, b.x + b.w - 24, b.y + 30, h12 ? "12H" : "24H", 1, Align::Right);
+      const int cell = r.getTextWidth(F_RETRO_MONO, "0") + 6;
       const int tw = 5 * cell - 6;
       int x = b.x + (b.w - tw) / 2;
       for (const char* p = hhmm; *p; ++p) {
         char ch[2] = {*p, 0};
-        textBL(r, F_RETRO_67_MONO, x + (cell - 6 - r.getTextWidth(F_RETRO_67_MONO, ch)) / 2, b.y + 84, ch);
+        textBL(r, F_RETRO_MONO, x + (cell - 6 - r.getTextWidth(F_RETRO_MONO, ch)) / 2, b.y + 112, ch);
         x += cell;
       }
-      greetLine(237);
+      greetLine(194);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_CARDS: {
-      dateLine(93);
-      const int cw = 93, ch = 114, gap = 28;
+      dateLine(10);
+      const int cw = 140, ch = 170, gap = 36;
       const int x0 = cx - (2 * cw + gap) / 2;
-      const int top = 121 + dy;
+      const int top = y + 34;
       for (int i = 0; i < 2; i++) {
         const Box b{x0 + i * (cw + gap), top, cw, ch};
-        card(r, b, S(22));
+        card(r, b, 26);
         r.fillRect(b.x + 4, b.y + b.h / 2, b.w - 8, 1, true);  // fold line
         r.fillRect(b.x + 4, b.y + b.h / 2 + 1, b.w - 8, 1, false);
-        textBL(r, F_CARD_60_SB, b.x + b.w / 2, b.y + b.h / 2 + S(21), i == 0 ? hh : mm, Align::Center);
+        textBL(r, F_CARD_SB, b.x + b.w / 2, b.y + b.h / 2 + 31, i == 0 ? hh : mm, Align::Center);
       }
-      textBL(r, F_CARDC_40_SB, cx, top + ch / 2 + S(14), ":", Align::Center);
-      greetLine(238);
+      textBL(r, F_CARDC_SB, cx, top + ch / 2 + 20, ":", Align::Center);
+      greetLine(34 + ch + 28);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_WORDS: {
-      dateLine(93);
+      dateLine(10);
       char num[28], light[40], strong[28];
       const int hour12 = h24 % 12;
       const char* hw;
@@ -287,26 +293,26 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
           numberWords(strong, sizeof(strong), t.tm_min, pt);
         }
       }
-      textBL(r, F_WORDS_43_L, cx, 158 + dy, light, Align::Center);
-      textBL(r, F_WORDS_43_B, cx, 208 + dy, strong, Align::Center);
+      textBL(r, F_WORDS_43_L, cx, y + 72, light, Align::Center);
+      textBL(r, F_WORDS_43_B, cx, y + 122, strong, Align::Center);
       char d2[40];
       if (pt) snprintf(d2, sizeof(d2), "%d DE %s", t.tm_mday, MONTHS_PT[t.tm_mon % 12]);
       else snprintf(d2, sizeof(d2), "%s %d", MONTHS_EN[t.tm_mon % 12], t.tm_mday);
       upper(d2);
-      trackedBL(r, F_14_SB, cx, 242 + dy, d2, 2, Align::Center);
-      greetLine(252);
+      trackedBL(r, F_14_SB, cx, y + 156, d2, 1, Align::Center);
+      greetLine(180);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_MINIMAL:
-      dateLine(93);
-      drawDigits(r, F_MIN_148_XB, hh, cx, 227 + dy, 7);
-      drawDigits(r, F_MIN_148_XB, mm, cx - 4, 359 + dy, -7);
-      dateLine(386);
-      greetLine(405);
+      dateLine(10);
+      drawDigits(r, F_MIN_148_XB, hh, cx, y + 141, 7);
+      drawDigits(r, F_MIN_148_XB, mm, cx - 4, y + 273, -7);
+      dateLine(312);
+      greetLine(334);
       break;
     case CrossPointSettings::CLOCK_STYLE_ARC: {
-      dateLine(93);
-      const int R = 131, acx = cx, acy = 274 + dy;
+      dateLine(10);
+      const int R = 150, acx = cx, acy = y + 36 + R;
       constexpr int RISE = 5 * 60 + 48, SET = 18 * 60 + 12;  // fixed example sunrise/sunset (as the prototype)
       const int cur = t.tm_hour * 60 + t.tm_min;
       float p = static_cast<float>(cur - RISE) / (SET - RISE);
@@ -327,26 +333,26 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       disc(r, sx, sy, 24, false);
       disc(r, sx, sy, 19, true);
       disc(r, sx, sy, 6, false);
-      textBL(r, F_ARC_45_L, cx, 240 + dy, hhmm, Align::Center);
-      const int lx = cx - 169, rx = cx + 169;
-      textBL(r, F_14_SB, lx, 292 + dy, "05:48", Align::Left);
-      textBL(r, F_14_SB, rx, 292 + dy, "18:12", Align::Right);
-      trackedBL(r, F_14_SB, lx, 312 + dy, pt ? "NASCER DO SOL" : "SUNRISE", 1, Align::Left);
-      trackedBL(r, F_14_SB, rx, 312 + dy, pt ? "P\xC3\x94R DO SOL" : "SUNSET", 1, Align::Right);
-      greetLine(328);
+      textBL(r, F_ARC_L, cx, acy - 14, hhmm, Align::Center);
+      const int lx = acx - R - 8, rx = acx + R + 8;
+      textBL(r, F_14_SB, lx, acy + 30, "05:48", Align::Left);
+      textBL(r, F_14_SB, rx, acy + 30, "18:12", Align::Right);
+      trackedBL(r, F_14_SB, lx, acy + 52, pt ? "NASCER" : "SUNRISE", 1, Align::Left);
+      trackedBL(r, F_14_SB, rx, acy + 52, pt ? "P\xC3\x94R" : "SUNSET", 1, Align::Right);
+      greetLine(acy - y + 84);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_TYPO:
-      dateLine(93);
-      drawDigits(r, F_TYPO_82_B, hh, cx, 177 + dy, 7);
-      r.fillRect(cx - 32, 196 + dy, 64, 4, true);
-      drawDigits(r, F_TYPO_82_L, mm, cx - 3, 278 + dy, 1);
-      greetLine(292);
+      dateLine(10);
+      drawDigits(r, F_MIN_148_XB, hh, cx, y + 138, 7);
+      r.fillRect(cx - 40, y + 152, 80, 4, true);
+      drawDigits(r, F_TYPO_L, mm, cx - 3, y + 282, 1);
+      greetLine(318);
       break;
     default:
-      dateLine(93);
-      drawDigits(r, F_CLOCK_90_L, hhmm, cx - 3, 182 + dy, 4);
-      greetLine(201);
+      dateLine(10);
+      drawDigits(r, F_CLOCK_L, hhmm, cx - 3, y + 120, 4);
+      greetLine(150);
       break;
   }
 }

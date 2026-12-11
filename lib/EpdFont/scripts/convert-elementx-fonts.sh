@@ -31,13 +31,12 @@ gen exm_17_semi    17 $MS/Montserrat-SemiBold.ttf TEXT
 gen exm_20_semi    20 $MS/Montserrat-SemiBold.ttf TEXT
 gen exm_28_semi    28 $MS/Montserrat-SemiBold.ttf TEXT
 # Clock faces (digits + colon only)
-gen exm_clock_90_light   90  $MS/Montserrat-Light.ttf DIGITS
-gen exm_card_60_semi     60  $MS/Montserrat-SemiBold.ttf DIGITS
-gen exm_cardc_40_semi    40  $MS/Montserrat-SemiBold.ttf COLON
-gen exm_arc_45_light     45  $MS/Montserrat-Light.ttf DIGITS
+gen exm_clock_112_light  112 $MS/Montserrat-Light.ttf DIGITS
+gen exm_card_88_semi     88  $MS/Montserrat-SemiBold.ttf DIGITS
+gen exm_cardc_56_semi    56  $MS/Montserrat-SemiBold.ttf COLON
+gen exm_arc_64_light     64  $MS/Montserrat-Light.ttf DIGITS
 gen exm_min_148_xbold    148 $MS/Montserrat-ExtraBold.ttf DIGITS
-gen exm_typo_82_bold     82  $MS/Montserrat-Bold.ttf DIGITS
-gen exm_typo_82_light    82  $MS/Montserrat-Light.ttf DIGITS
+gen exm_typo_148_light   148 $MS/Montserrat-Light.ttf DIGITS
 gen exm_words_43_light   43  $MS/Montserrat-Light.ttf WORDS
 gen exm_words_43_bold    43  $MS/Montserrat-Bold.ttf WORDS
-gen exm_retro_67_mono    67  ../builtinFonts/source/ShareTechMono/ShareTechMono-Regular.ttf DIGITS
+gen exm_retro_80_mono    80  ../builtinFonts/source/ShareTechMono/ShareTechMono-Regular.ttf DIGITS

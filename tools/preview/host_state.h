@@ -22,6 +22,7 @@ struct HostState {
   std::string libQuery;
   // Reader preview: --sheet 0 none,1 menu,2 text,3 light,4 chapters,5 search; --bookmark; --scroll N; --dark
   int rdSheet = 0, rdScroll = 0, rdChap = 0, rdQuery = 0, rdFont = 1, rdFocus = -1, rdFonts = 6, rdInd = 0;
+  int rdMore = 0, rdPreset = 1, rdMy = 0;  // --more (Mais panel), --preset N (-1 none), --my (Meu estilo saved)
   int orient = 0;  // --orient 0 portrait, 1 landscape CW (90), 2 inverted, 3 landscape CCW (270)
   bool rdBookmark = false, rdDark = false;
   // Tools/Ajustes shell: --page N (expages::PageId), --pscroll N, --pfocus N, --popup T (open the select of target T), --step N (setup)

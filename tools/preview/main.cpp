@@ -108,6 +108,9 @@ int main(int argc, char** argv) {
     else if (a == "--query") g_host.libQuery = nextArg(i, argc, argv);
     else if (a == "--search-open") g_host.libSearchOpen = true;
     else if (a == "--orient") g_host.orient = atoi(nextArg(i, argc, argv));
+    else if (a == "--more") g_host.rdMore = 1;
+    else if (a == "--preset") g_host.rdPreset = atoi(nextArg(i, argc, argv));
+    else if (a == "--my") g_host.rdMy = 1;
     else if (a == "--sheet") g_host.rdSheet = atoi(nextArg(i, argc, argv));
     else if (a == "--scroll") g_host.rdScroll = atoi(nextArg(i, argc, argv));
     else if (a == "--font") g_host.rdFont = atoi(nextArg(i, argc, argv));

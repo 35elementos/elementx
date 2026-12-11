@@ -101,6 +101,11 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (sdFontFamilyName[0] != '\0') {
     doc["sdFontFamilyName"] = sdFontFamilyName;
   }
+  doc["myStyleValid"] = myStyleValid;
+  doc["myStylePoint"] = myStylePoint;
+  doc["myStyleSpacing"] = myStyleSpacing;
+  doc["myStyleMargin"] = myStyleMargin;
+  doc["myStyleFont"] = myStyleFont;
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, save manually
   if (userName[0] != '\0') {
     doc["userName"] = userName;
@@ -434,6 +439,12 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     needsResave = true;
   }
 
+  myStyleValid = doc["myStyleValid"] | 0;
+  myStylePoint = doc["myStylePoint"] | static_cast<int>(DEFAULT_FONT_POINT_SIZE);
+  myStyleSpacing = doc["myStyleSpacing"] | static_cast<int>(LINE_SPACING_120);
+  myStyleMargin = doc["myStyleMargin"] | static_cast<int>(SCREEN_MARGIN_MIN);
+  strncpy(myStyleFont, doc["myStyleFont"] | "", sizeof(myStyleFont) - 1);
+  myStyleFont[sizeof(myStyleFont) - 1] = '\0';
   // SD card font family name — not in SettingsList, load manually
   const char* sfn = doc["sdFontFamilyName"] | "";
   strncpy(sdFontFamilyName, sfn, sizeof(sdFontFamilyName) - 1);

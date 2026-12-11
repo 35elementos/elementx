@@ -62,3 +62,9 @@ Calculadora removida da Caixa de ferramentas (decisão do dono). A caixa tem 9 b
 
 ## Sem textos de dica nos painéis (B7)
 Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do leitor nem nas telas de Ajustes (ex.: "Pinça sobre o texto também ajusta o tamanho…" e as notas de rodapé das páginas de Ajustes). Descrições de linha dentro de menus continuam.
+
+## Folha de texto v2: presets, painel "Mais", teclas e fechar (B8)
+- Painel principal: presets de estilo (Padrão, Conforto, Compacto, Grande, Meu estilo), fontes (chips "Aa"), tamanho A− valor A+ e espaçamento. Margens, alinhamento, leitura biônica, virada automática, girar e Ajustes ficam no painel "Mais ›" (volta com "‹"). Sem rolagem, mesmo estilo B+C.
+- Preset aplica tamanho + espaçamento + margens; "Meu estilo" guarda também a fonte: toque longo salva o estado atual, toque aplica (persistido em CrossPointSettings.myStyle*). O preset ativo fica preto; se os valores não casam com nenhum, nenhum fica ativo.
+- Teclas de página enquanto a folha está aberta = A+ / A−. Segurar A+/A− (toque ou tecla) repete: 300 ms de atraso, depois ~150 ms por passo; uma única repaginação (debounce 600 ms) no fim.
+- Cada alteração repinta só a folha (FAST diferencial; o texto do livro só reflui uma vez, depois do debounce ou ao fechar). Fechar: toque no texto acima da folha ou arrastar a folha para baixo; não há botão de fechar.

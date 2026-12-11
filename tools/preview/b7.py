@@ -13,18 +13,21 @@ def run(label, args, name):
     subprocess.run([P, *map(str, args), "--sd", SD, "--time", "9:41", "-o", f], capture_output=True, text=True)
     shots.append((label, f))
 L = ["--orient", 1]
-run("texto retrato", ["reader", "--sheet", 2], "b7_p")
-run("texto paisagem 90", ["reader", "--sheet", 2, *L], "b7_l1")
-run("texto paisagem 270", ["reader", "--sheet", 2, "--orient", 3, "--font", 2, "--focus", 6], "b7_l3")
-run("texto 9 fontes", ["reader", "--sheet", 2, "--nfonts", 9, *L], "b7_l9")
-run("texto EN", ["reader", "--sheet", 2, "--lang", "en", *L], "b7_len")
+run("B8 retrato: principal", ["reader", "--sheet", 2, "--my"], "b8_p")
+run("B8 retrato: Mais", ["reader", "--sheet", 2, "--more", "--my"], "b8_pm")
+run("B8 paisagem: principal", ["reader", "--sheet", 2, "--my", *L], "b8_l")
+run("B8 paisagem: Mais", ["reader", "--sheet", 2, "--more", "--my", *L], "b8_lm")
+run("B8 sem preset ativo (270)", ["reader", "--sheet", 2, "--preset", -1, "--orient", 3], "b8_l3")
+run("B8 Meu estilo ativo", ["reader", "--sheet", 2, "--preset", 4, "--my"], "b8_p4")
+run("9 fontes paisagem", ["reader", "--sheet", 2, "--nfonts", 9, *L], "b7_l9")
+run("EN paisagem", ["reader", "--sheet", 2, "--lang", "en", *L], "b7_len")
 run("barra paisagem", ["reader-menu", *L], "b7_menu")
 run("dicionario", ["dict", *L], "b7_dict")
 run("selecao palavra", ["selcard", "--sel", 1, *L], "b7_sel1")
 run("selecao trecho", ["selcard", "--sel", 2, *L], "b7_sel2")
 run("brilho (pilula)", ["reader", "--indicator", *L], "b7_ind")
 W, H, G = 400, 240, 6
-cols = 3
+cols = 4
 rows = (len(shots) + cols - 1) // cols
 S = Image.new("L", (cols * (W + G), rows * (H + 16 + G)), 150)
 d = ImageDraw.Draw(S)

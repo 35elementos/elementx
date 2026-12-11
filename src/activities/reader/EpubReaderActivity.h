@@ -201,6 +201,10 @@ class EpubReaderActivity final : public ReaderActivity {
   // Fonte sheet: a change updates SETTINGS and the sheet at once; the chapter re-paginates once, kTextApplyDebounceMs
   // after the last change, and page + sheet are drawn together in a single FAST refresh.
   static constexpr unsigned long kTextApplyDebounceMs = 600;
+  // Fonte sheet: held A-/A+ (touch or page keys) auto-repeat state.
+  bool sizeRepeatArmed = false, sizeRepeatFired = false;
+  unsigned long sizeRepeatAt = 0, keyRepeatAt = 0;
+  void saveMyStyle();
   bool textApplyPending = false;
   bool sheetBusy = false;
   unsigned long textApplyAt = 0;

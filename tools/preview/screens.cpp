@@ -362,6 +362,7 @@ static void renderReader(GfxRenderer& renderer) {
   d.fonts.resize(std::max(1, std::min<int>(g_host.rdFonts, (int)d.fonts.size())));
   d.fontIdx = std::min<int>(g_host.rdFont, (int)d.fonts.size() - 1);
   d.sizePct = 100; d.spacing = 1; d.align = 1; d.margin = 1; d.bionic = false; d.autoIdx = 0;
+  d.preset = g_host.rdPreset; d.myValid = g_host.rdMy != 0; d.autoIdx = 2; d.bionic = g_host.rdMore && g_host.rdMy;
   d.bookTitle = "Dom Casmurro";
   d.chapCount = 14; d.chapCur = g_host.rdChap; d.bookPct = 64;
   static const char* const titles[] = {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", "Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", "Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", "Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", "Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", "Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", "Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", "Cap\xC3\xADtulo VIII \xE2\x80\x94 \xC3\x89 tempo", "Cap\xC3\xADtulo IX \xE2\x80\x94 A \xC3\xB3pera", "Cap\xC3\xADtulo X \xE2\x80\x94 Aceito a teoria", "Cap\xC3\xADtulo XI \xE2\x80\x94 Uma id\xC3\xA9ia sa\xC3\xAD" "da", "Cap\xC3\xADtulo XII \xE2\x80\x94 Uma vara de marmelo", "Cap\xC3\xADtulo XIII \xE2\x80\x94 Capitu", "Cap\xC3\xADtulo XIV \xE2\x80\x94 O primeiro filho"};
@@ -374,6 +375,7 @@ static void renderReader(GfxRenderer& renderer) {
   rs::Sheets sh;
   sh.kind = (rs::Kind)g_host.rdSheet;
   sh.scroll = g_host.rdScroll;
+  sh.textPage = g_host.rdMore;
   sh.focus = g_host.rdFocus;
   if (d.fonts.size() > rs::Sheets::kChipsOneRow) sh.chipScroll = (d.fontIdx / rs::Sheets::kChipsPerPage) * rs::Sheets::kChipsPerPage;
   sh.chapPage = g_host.rdChap / rs::Sheets::kChapsPerPage;

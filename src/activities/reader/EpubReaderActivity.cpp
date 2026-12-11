@@ -46,6 +46,7 @@
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "ReaderSheets.h"
+#include "ReaderStylePresets.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "activities/util/FrontlightPanelActivity.h"
@@ -2798,6 +2799,21 @@ void EpubReaderActivity::fillSheetData() {
                 : (SETTINGS.paragraphAlignment == CrossPointSettings::CENTER_ALIGN ? 2 : 1);
   d.margin = rs::marginIndex(SETTINGS.screenMargin);
   d.bionic = SETTINGS.bionicReadingEnabled != 0 || SETTINGS.focusReadingEnabled != 0;
+  // Active style preset: built-ins match on size + spacing + margins, "Meu estilo" also on the font family.
+  d.myValid = SETTINGS.myStyleValid != 0;
+  d.preset = -1;
+  {
+    const int spIdx = rs::spacingIndex(SETTINGS.lineSpacing), mgIdx = rs::marginIdx(SETTINGS.screenMargin);
+    for (int i = 0; i < rs::kStylePresetCount && d.preset < 0; i++) {
+      const rs::StylePreset& pr = rs::kStylePresets[i];
+      const int want = snapToNearestPointSize(points, static_cast<uint8_t>(CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pr.pct / 100));
+      if (want == pt && rs::spacingIndex(pr.spacing) == spIdx && rs::marginIdx(pr.margin) == mgIdx) d.preset = i;
+    }
+    if (d.preset < 0 && d.myValid && strcmp(SETTINGS.myStyleFont, SETTINGS.sdFontFamilyName) == 0 &&
+        snapToNearestPointSize(points, SETTINGS.myStylePoint) == pt &&
+        rs::spacingIndex(SETTINGS.myStyleSpacing) == spIdx && rs::marginIdx(SETTINGS.myStyleMargin) == mgIdx)
+      d.preset = rs::kMyStyle;
+  }
   d.autoIdx = 0;
   if (automaticPageTurnActive) {
     for (size_t i = 1; i < std::size(kAutoSeconds); i++)
@@ -2843,6 +2859,7 @@ void EpubReaderActivity::openOverlay(Overlay target) {
   sheets.focus = mappedInput.hasTouch() ? -1 : 0;
   sheets.goPct = -1;
   sheets.resultPage = 0;
+  sheets.textPage = 0;
   switch (target) {
     case Overlay::Menu: sheets.kind = rs::Kind::Menu; break;
     case Overlay::Text: sheets.kind = rs::Kind::Text; break;
@@ -2962,7 +2979,7 @@ void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint)
     sheetBusy = false;
   }
   if (rotatePending) {
-    // The rotated frame is 800x480: the 416 px sheet would cover ~87% of it, so close it and show the page. Rotation
+    // The rotated frame is 800x480: the sheet changes layout, so close it and show the page. Rotation
     // changes every pixel, so one HALF refresh (pagesUntilFullRefresh = 1) cleans the panel once instead of FAST ghosting.
     rotatePending = false;
     SETTINGS.saveToFile();
@@ -3102,6 +3119,17 @@ void EpubReaderActivity::openSearchKeyboard() {
   });
 }
 
+// Long-press on "Meu estilo": remember the current font + size + spacing + margins.
+void EpubReaderActivity::saveMyStyle() {
+  SETTINGS.myStyleValid = 1;
+  SETTINGS.myStylePoint = SETTINGS.fontPointSize;
+  SETTINGS.myStyleSpacing = SETTINGS.lineSpacing;
+  SETTINGS.myStyleMargin = SETTINGS.screenMargin;
+  strncpy(SETTINGS.myStyleFont, SETTINGS.sdFontFamilyName, sizeof(SETTINGS.myStyleFont) - 1);
+  SETTINGS.myStyleFont[sizeof(SETTINGS.myStyleFont) - 1] = '\0';
+  SETTINGS.saveToFile();
+}
+
 void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
   using rs::Act;
   const auto setAuto = [this](int idx) {
@@ -3229,6 +3257,35 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       scheduleTextApply();
       return;
     }
+    case Act::TextPage:
+      sheets.textPage = hit.v != 0 ? 1 : 0;
+      sheets.focus = mappedInput.hasTouch() ? -1 : 0;
+      repaintOverlay();
+      return;
+    case Act::Style: {
+      if (hit.v == rs::kMyStyle) {
+        if (!SETTINGS.myStyleValid) return;  // nothing saved yet: long-press saves the current style
+        if (SETTINGS.myStyleFont[0] == '\0') {
+          SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
+          SETTINGS.sdFontFamilyName[0] = '\0';
+        } else {
+          strncpy(SETTINGS.sdFontFamilyName, SETTINGS.myStyleFont, sizeof(SETTINGS.sdFontFamilyName) - 1);
+          SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
+        }
+        setPointSize(pointsNow(), SETTINGS.myStylePoint);
+        SETTINGS.lineSpacing = SETTINGS.myStyleSpacing;
+        SETTINGS.screenMargin = SETTINGS.myStyleMargin;
+      } else if (hit.v >= 0 && hit.v < rs::kStylePresetCount) {
+        const rs::StylePreset& pr = rs::kStylePresets[hit.v];
+        setPointSize(pointsNow(), CrossPointSettings::DEFAULT_FONT_POINT_SIZE * pr.pct / 100);
+        SETTINGS.lineSpacing = pr.spacing;
+        SETTINGS.screenMargin = pr.margin;
+      } else {
+        return;
+      }
+      scheduleTextApply();
+      return;
+    }
     case Act::More:
       commitPendingText(false);
       overlay = Overlay::None;
@@ -3350,6 +3407,20 @@ void EpubReaderActivity::handleOverlayInput() {
 
   // Touch: a finger-down drag is tracked; the release decides slider / scroll, a plain tap dispatches the hit.
   int hx = 0, hy = 0;
+  // "Meu estilo": long-press saves the current font + size + spacing + margins.
+  if (sheets.kind == rs::Kind::Text) {
+    int lx = 0, ly = 0;
+    if (mappedInput.wasScreenLongPress(lx, ly)) {
+      const rs::Hit lh = sheets.hit(lx, ly);
+      if (lh.act == Act::Style && lh.v == rs::kMyStyle) {
+        haptic_feedback::touchAction();
+        saveMyStyle();
+        sheetDragging = false;
+        repaintOverlay();
+        return;
+      }
+    }
+  }
   const bool touching = mappedInput.isScreenTouchHeld(hx, hy);
   // Fonte sheet: the taps stopped for kTextApplyDebounceMs -> re-paginate once and redraw page + sheet together.
   if (textApplyPending && !touching && millis() >= textApplyAt) {
@@ -3365,11 +3436,28 @@ void EpubReaderActivity::handleOverlayInput() {
     }
     dragLastX = hx;
     dragLastY = hy;
+    // Holding A- / A+ auto-repeats: ~300 ms first, then every ~150 ms; the chapter reflows once after the release.
+    if (sheets.kind == rs::Kind::Text && (dragHit.act == Act::SizeMinus || dragHit.act == Act::SizePlus) &&
+        sheets.hit(hx, hy).act == dragHit.act) {
+      const unsigned long now = millis();
+      if (!sizeRepeatArmed) {
+        sizeRepeatArmed = true;
+        sizeRepeatAt = now + 300;
+      } else if (now >= sizeRepeatAt) {
+        sizeRepeatFired = true;
+        sizeRepeatAt = now + 150;
+        applySheetAction(dragHit, 0);
+      }
+    }
     return;
   }
   bool consumed = false;
+  const bool repeatFired = sizeRepeatFired;
+  sizeRepeatArmed = false;
+  sizeRepeatFired = false;
   if (sheetDragging) {
     sheetDragging = false;
+    if (repeatFired) return;  // the release of a held A-/A+ is not a tap
     const int dy = dragStartY - dragLastY;
     const bool slider = dragHit.act == Act::SizeSlider || dragHit.act == Act::Brightness ||
                         dragHit.act == Act::Warmth || dragHit.act == Act::GoSlider;
@@ -3385,9 +3473,8 @@ void EpubReaderActivity::handleOverlayInput() {
       if (sheets.turnListPage(dir, chapterCountForSheet(), static_cast<int>(searchRows.size()))) repaintOverlay();
       return;
     }
-    if (std::abs(dy) >= 24 && std::abs(dy) > std::abs(dx) && sheets.kind == rs::Kind::Text) {
-      sheets.scroll = std::clamp(sheets.scroll + dy, 0, sheets.maxScroll());
-      repaintOverlay();
+    if (dy <= -40 && -dy > 2 * std::abs(dx) && sheets.kind == rs::Kind::Text) {
+      closeOverlayToPage();  // swipe the sheet down
       return;
     }
     consumed = false;
@@ -3404,8 +3491,32 @@ void EpubReaderActivity::handleOverlayInput() {
     return;
   }
 
-  // Physical keys.
+  // Physical keys. Fonte sheet: the page keys are A+ / A- (hold = auto-repeat, one reflow after the release).
+  bool pageKeyUsed = false;
+  if (sheets.kind == rs::Kind::Text) {
+    const bool fwd = mappedInput.isPressed(B::PageForward), back = mappedInput.isPressed(B::PageBack);
+    if (mappedInput.wasReleased(B::PageForward) || mappedInput.wasReleased(B::PageBack)) pageKeyUsed = true;
+    if (fwd || back) {
+      pageKeyUsed = true;
+      rs::Hit h;
+      h.act = fwd ? Act::SizePlus : Act::SizeMinus;
+      const unsigned long now = millis();
+      if (mappedInput.wasPressed(B::PageForward) || mappedInput.wasPressed(B::PageBack)) {
+        keyRepeatAt = now + 300;
+        applySheetAction(h, 0);
+      } else if (now >= keyRepeatAt) {
+        keyRepeatAt = now + 150;
+        applySheetAction(h, 0);
+      }
+    }
+  }
   if (mappedInput.wasReleased(B::Back)) {
+    if (sheets.kind == rs::Kind::Text && sheets.textPage == 1) {
+      sheets.textPage = 0;
+      sheets.focus = 0;
+      repaintOverlay();
+      return;
+    }
     if (sheets.kind != rs::Kind::Menu && sheets.kind != rs::Kind::None && sheets.kind != rs::Kind::Search) {
       openOverlay(Overlay::Menu);
     } else {
@@ -3413,8 +3524,8 @@ void EpubReaderActivity::handleOverlayInput() {
     }
     return;
   }
-  const bool left = mappedInput.wasReleased(B::Left), right = mappedInput.wasReleased(B::Right);
-  const bool up = mappedInput.wasReleased(B::Up), down = mappedInput.wasReleased(B::Down);
+  const bool left = !pageKeyUsed && mappedInput.wasReleased(B::Left), right = !pageKeyUsed && mappedInput.wasReleased(B::Right);
+  const bool up = !pageKeyUsed && mappedInput.wasReleased(B::Up), down = !pageKeyUsed && mappedInput.wasReleased(B::Down);
   const bool confirm = mappedInput.wasReleased(B::Confirm);
   switch (sheets.kind) {
     case rs::Kind::Menu: {

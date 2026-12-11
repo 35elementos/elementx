@@ -472,6 +472,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerMenuStyle = READER_MENU_TOOLBAR;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
+  // Fonte sheet "Meu estilo" (long-press saves the current font + size + spacing + margins).
+  uint8_t myStyleValid = 0, myStylePoint = DEFAULT_FONT_POINT_SIZE, myStyleSpacing = LINE_SPACING_120,
+          myStyleMargin = SCREEN_MARGIN_MIN;
+  char myStyleFont[32] = "";  // empty = built-in family
   // Dictionary folder name under /dictionaries (empty = no dictionary)
   char dictionaryName[32] = "";
   // Name shown in the Desktop greeting ("Bom dia, <name>"); empty = greeting without a name.

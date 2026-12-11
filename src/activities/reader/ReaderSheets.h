@@ -52,6 +52,8 @@ enum class Act : uint8_t {
   More,          // Fonte sheet: "Mais opcoes" -> Ajustes > Leitura
   ChipPage,      // Fonte sheet: font chip row paging, v = -1 / +1
   ListPage,      // Capitulos / Buscar: whole-page paging, v = -1 / +1
+  Style,         // Fonte sheet: style preset, v = 0..3 built-in, 4 = Meu estilo (long-press saves)
+  TextPage,      // Fonte sheet: v = 1 open the "Mais" panel, 0 back to the main panel
   Panel          // tap on the sheet body that does nothing
 };
 
@@ -81,6 +83,8 @@ struct Data {
   int sizeDeci = 140;  // point size x10
   int spacing = 1, align = 1, margin = 1, autoIdx = 0, rot = 0;
   bool bionic = false, rotAuto = false;
+  int preset = -1;       // Fonte sheet: active style preset (0..3, 4 = Meu estilo) or -1 when none matches
+  bool myValid = false;  // a "Meu estilo" has been saved
   bool busy = false;  // Fonte sheet: re-paginating after a change (shows a small "..." hint)
   // Luz
   bool lightOn = true, dark = false;
@@ -101,6 +105,7 @@ class Sheets {
   int scroll = 0;     // Fonte sheet content scroll (px)
   int focus = -1;     // menu tile focus for physical keys (-1 = none)
   int goPct = -1;     // "Ir para" slider while editing (-1 = current)
+  int textPage = 0;   // Fonte sheet: 0 main panel, 1 "Mais" panel (margins, alignment, bionic, auto turn, rotate)
   int chipScroll = 0; // first visible font chip (only used when the families do not fit one row)
   int resultPage = 0;  // Buscar: current page of results (kResultsPerPage each)
 

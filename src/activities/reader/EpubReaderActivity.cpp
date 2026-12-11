@@ -2608,14 +2608,17 @@ void EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
     return false;
   };
 
+  // Highlight style: a solid 2 px black underline under each highlighted segment. A dither fill over 1-bit text
+  // is noisy and can nick glyph pixels (this pass runs after the text), the underline keeps text crisp black.
   const auto fillHighlight = [&](const int x, const int y, const int width, const int height) {
+    const int uy = y + height - 2;
     if (BoardConfig::isEegoA4() && renderer.getRenderMode() != GfxRenderer::BW) {
       // Gray planes start at zero and use set bits for ink, opposite to B/W.
-      for (int py = y + (y & 1); py < y + height; py += 2) {
-        for (int px = x + (x & 1); px < x + width; px += 2) renderer.drawPixel(px, py, false);
+      for (int py = uy; py < uy + 2; ++py) {
+        for (int px = x; px < x + width; ++px) renderer.drawPixel(px, py, false);
       }
     } else {
-      renderer.fillRectDither(x, y, width, height, Color::LightGray);
+      renderer.fillRect(x, uy, width, 2, true);
     }
   };
 

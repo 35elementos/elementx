@@ -238,7 +238,7 @@ static void drawFakePage(GfxRenderer& r) {
         const bool h = consumed + i < hl.size() && (hl[consumed + i] || selw[consumed + i]);
         if (h) {
           const bool next = i + 1 < lw.size() && consumed + i + 1 < hl.size() && (hl[consumed + i + 1] || selw[consumed + i + 1]);
-          r.fillRectDither(x, y, ww + (next ? space : 0), 28, Color::LightGray);
+          r.fillRect(x, y + 26, ww + (next ? space : 0), 2, true);
         }
         if (consumed + i < selw.size() && selw[consumed + i]) {
           if (g_selTop == 0) { g_selTop = y; g_selX0 = x; g_selY0 = y; }

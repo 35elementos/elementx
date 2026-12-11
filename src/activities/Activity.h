@@ -32,6 +32,9 @@ class Activity {
   virtual void onExit();
   // Last chance to queue activity-owned state before sleep events are drained.
   virtual void prepareForSleep() {}
+  // Called right before a system overlay (the pull-down quick bar) is drawn over this screen: the screen must leave
+  // its own content in the framebuffer, since the overlay paints on top of it.
+  virtual void prepareForOverlay() {}
   virtual void loop() {}
 
   virtual void render(RenderLock&&) {}

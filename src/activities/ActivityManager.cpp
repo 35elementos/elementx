@@ -164,6 +164,7 @@ void ActivityManager::loop() {
     if (!locked && mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
         (statusBarTap || (mappedInput.wasLightPanelGesture() && !readerTouchOff))) {
       haptic_feedback::touchAction();
+      currentActivity->prepareForOverlay();
       pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
       return;
     }

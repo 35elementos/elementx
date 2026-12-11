@@ -288,6 +288,7 @@ class EpubReaderActivity final : public ReaderActivity {
       : ReaderActivity("EpubReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh) {}
   ~EpubReaderActivity() override;
 
+  void prepareForOverlay() override;
   void loop() override;
   void render(RenderLock&& lock) override;
 

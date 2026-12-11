@@ -452,6 +452,13 @@ bool EpubReaderActivity::anyButtonPressed() const {
   return false;
 }
 
+// The quick bar is about to be painted over the page. A background build step lends the framebuffer and hands it
+// back white; the page redraw it queued would otherwise be taken over by the bar, which would then be painted over
+// a blank buffer while the glass still shows the page (the bar looked see-through). Put the page back first.
+void EpubReaderActivity::prepareForOverlay() {
+  if (section && pageBufferStale && appliedOrientation == SETTINGS.orientation) requestUpdateAndWait();
+}
+
 void EpubReaderActivity::backgroundBuildTick() {
   RenderLock lock(RenderLock::Mode::Try);
   // Not under an open toolbar or panel: those repaint straight onto the page in the framebuffer.

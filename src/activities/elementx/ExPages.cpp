@@ -773,7 +773,6 @@ void buildLeitTools(ex::Page& p, const Env& e) {
                            dict,
                            swU8("Salvar palavras", "Cada consulta entra no vocabul\xC3\xA1rio", &CrossPointSettings::vocabularyHistoryEnabled),
                            nav("Destaques e vocabul\xC3\xA1rio", "Trechos marcados e palavras salvas", [&e] { e.push(P_HIGHLIGHTS); }, Ic::Bookmark),
-                           swU8("Marcador estilo Kindle", "Toque no canto superior cria a fitinha", &CrossPointSettings::cornerBookmarkEnabled),
                            soonSw("Estat\xC3\xADsticas de leitura", "Tempo e ritmo neste aparelho", true)}));
 }
 

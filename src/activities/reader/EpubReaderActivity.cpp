@@ -45,6 +45,7 @@
 #include "ReaderActivity.h"
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
+#include "ReaderCornerHit.h"
 #include "ReaderSheets.h"
 #include "ReaderStylePresets.h"
 #include "activities/ActivityManager.h"
@@ -1107,7 +1108,7 @@ void EpubReaderActivity::loop() {
     int cx = 0, cy = 0;
     if (mappedInput.wasScreenTapped(cx, cy)) {
       const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
-      if (SETTINGS.cornerBookmarkEnabled && cx >= w - 70 && cx < w - 23 && cy >= 36 && cy < 92) {
+      if (rs::cornerBookmarkHit(w, h, cx, cy)) {
         haptic_feedback::touchAction();
         addBookmark();
         return;

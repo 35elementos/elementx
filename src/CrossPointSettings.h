@@ -485,8 +485,6 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // shown last in the active list.
   uint8_t wallpaperMode = 0;
   uint8_t wallpaperRotate = 1;
-  // Kindle-style bookmark: tap on the top-right corner of the page toggles the ribbon (ElementX default on).
-  uint8_t cornerBookmarkEnabled = 1;
   uint8_t wallpaperLast = 255;
   uint8_t elementxWallpaperMigrated = 0;
   // Master switch for all SD-card plugin discovery/execution. New installs keep

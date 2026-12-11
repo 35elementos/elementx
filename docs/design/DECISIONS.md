@@ -68,3 +68,6 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
 - Preset aplica tamanho + espaçamento + margens; "Meu estilo" guarda também a fonte: toque longo salva o estado atual, toque aplica (persistido em CrossPointSettings.myStyle*). O preset ativo fica preto; se os valores não casam com nenhum, nenhum fica ativo.
 - Teclas de página enquanto a folha está aberta = A+ / A−. Segurar A+/A− (toque ou tecla) repete: 300 ms de atraso, depois ~150 ms por passo; uma única repaginação (debounce 600 ms) no fim.
 - Cada alteração repinta só a folha (FAST diferencial; o texto do livro só reflui uma vez, depois do debounce ou ao fechar). Fechar: toque no texto acima da folha ou arrastar a folha para baixo; não há botão de fechar.
+
+## B9: folha de texto, barra rápida, dicionário, marcador (decisões do dono)
+- **Marcador de canto estilo Kindle sempre ativo**, sem opção em Ajustes: toque no canto superior direito alterna o marcador da página (zona lógica de 96x120 px, vale em retrato e nas duas paisagens). A opção `cornerBookmarkEnabled` foi removida (valores antigos no arquivo de ajustes são ignorados).

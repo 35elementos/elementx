@@ -26,5 +26,8 @@ struct HostState {
   // Tools/Ajustes shell: --page N (expages::PageId), --pscroll N, --pfocus N, --popup T (open the select of target T), --step N (setup)
   int shPage = 0, shScroll = 0, shFocus = -1, shPopup = -1, shStep = 0, shTab = 0, wpMode = 0, wpIndex = 0;
   bool wpRemove = false;
+  // Vocabulary list: --vpage N --vsel N --vcount N; dictionary card: --dpage N --dlong --dword N
+  int vPage = 0, vSel = -1, vCount = 8, dPage = 0, dWord = 0;
+  bool dLong = false;
 };
 extern HostState g_host;

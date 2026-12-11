@@ -124,6 +124,12 @@ int main(int argc, char** argv) {
     else if (a == "--wpmode") g_host.wpMode = atoi(nextArg(i, argc, argv));
     else if (a == "--wpindex") g_host.wpIndex = atoi(nextArg(i, argc, argv));
     else if (a == "--wpremove") g_host.wpRemove = true;
+    else if (a == "--vpage") g_host.vPage = atoi(nextArg(i, argc, argv));
+    else if (a == "--vsel") g_host.vSel = atoi(nextArg(i, argc, argv));
+    else if (a == "--vcount") g_host.vCount = atoi(nextArg(i, argc, argv));
+    else if (a == "--dpage") g_host.dPage = atoi(nextArg(i, argc, argv));
+    else if (a == "--dword") g_host.dWord = atoi(nextArg(i, argc, argv));
+    else if (a == "--dlong") g_host.dLong = true;
     else if (a == "--bookmark") g_host.rdBookmark = true;
     else if (a == "--dark") g_host.rdDark = true;
     else if (a[0] != '-') screen = a;

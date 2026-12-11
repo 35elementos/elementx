@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 
 #include "util/Dictionary.h"
@@ -367,4 +368,51 @@ bool VocabularyStore::append(const VocabularyContext& context, const std::string
   if (!closed) LOG_ERR("VOCAB", "Failed to flush vocabulary record");
   if (!written) LOG_ERR("VOCAB", "Could not append vocabulary record");
   return written && closed;
+}
+
+bool VocabularyStore::removeAt(const uint32_t offset) {
+  HalFile in = Storage.open(FILE_PATH, O_RDONLY);
+  if (!in) return false;
+  const std::string tmpPath = std::string(FILE_PATH) + ".tmp";
+  if (Storage.exists(tmpPath.c_str())) Storage.remove(tmpPath.c_str());
+  HalFile out = Storage.open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+  if (!out) return false;
+  char buf[512];
+  uint32_t base = 0;
+  bool skipping = false, removed = false, ok = true;
+  while (ok) {
+    const int n = in.read(buf, sizeof(buf));
+    if (n <= 0) break;
+    int i = 0;
+    while (i < n && ok) {
+      if (skipping) {
+        const void* nl = std::memchr(buf + i, '\n', n - i);
+        if (!nl) break;  // the record continues in the next chunk
+        i = static_cast<int>(static_cast<const char*>(nl) - buf) + 1;
+        skipping = false;
+        removed = true;
+        continue;
+      }
+      if (!removed && offset >= base + i && offset < base + n) {
+        const int end = static_cast<int>(offset - base);
+        if (end > i) ok = out.write(buf + i, end - i) == static_cast<size_t>(end - i);
+        i = end;
+        skipping = true;
+        continue;
+      }
+      ok = out.write(buf + i, n - i) == static_cast<size_t>(n - i);
+      i = n;
+    }
+    base += n;
+  }
+  if (skipping) removed = true;  // the last record had no trailing newline
+  in.close();
+  ok = ok && out.close() && removed;
+  if (ok) {
+    Storage.remove(FILE_PATH);
+    ok = Storage.rename(tmpPath.c_str(), FILE_PATH);
+  } else {
+    Storage.remove(tmpPath.c_str());
+  }
+  return ok;
 }

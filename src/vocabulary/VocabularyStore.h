@@ -22,4 +22,8 @@ class VocabularyStore {
   // A failed export must never prevent a successful dictionary lookup.
   static bool append(const VocabularyContext& context, const std::string& word, const std::string& headword,
                      const std::string& definition, bool htmlDefinition);
+
+  // Delete the record that starts at `offset` (byte offset of its line, as the list reports it).
+  // Rewrites the file through a temp file; false leaves the history untouched.
+  static bool removeAt(uint32_t offset);
 };

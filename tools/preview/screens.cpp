@@ -30,6 +30,8 @@
 #define private public
 #define protected public
 #include "activities/library/LibraryGridActivity.h"
+#include "activities/reader/VocabularyListActivity.h"
+#include "activities/reader/DictionaryDefinitionActivity.h"
 #undef private
 #undef protected
 
@@ -118,6 +120,51 @@ static void renderLibrary(GfxRenderer& renderer) {
   act.filter = g_host.libFilter; act.sort = g_host.libSort;
   act.searchOpen = g_host.libSearchOpen; act.query = g_host.libQuery;
   act.anchor = g_host.libAnchor;
+  act.render(RenderLock(RenderLock::Mode::Try));
+}
+
+
+// VocabularyListActivity::render() over fake saved words (loadEntries() needs /Vocabulary.txt).
+static void renderVocab(GfxRenderer& renderer) {
+  MappedInputManager input(gpio, renderer);
+  VocabularyListActivity act(renderer, input);
+  struct W { const char* word; const char* def; const char* book; const char* chap; int page; };
+  static const W words[] = {
+      {"ressaca", "substantivo feminino \xC2\xB7 Movimento forte das ondas do mar ao quebrarem na praia; agita\xC3\xA7\xC3\xA3o violenta.", "Dom Casmurro", "Cap\xC3\xADtulo XXXII", 98},
+      {"casmurro", "adjetivo \xC2\xB7 Que \xC3\xA9 teimoso, fechado em si; carrancudo e calado.", "Dom Casmurro", "Cap\xC3\xADtulo I", 12},
+      {"imagina\xC3\xA7\xC3\xA3o", "substantivo feminino \xC2\xB7 Faculdade de criar imagens mentais; fantasia.", "Dom Casmurro", "Cap\xC3\xADtulo II", 15},
+      {"ironia", "substantivo feminino \xC2\xB7 Figura em que se diz o contr\xC3\xA1rio do que se pensa, com tom de zombaria.", "Mem\xC3\xB3rias P\xC3\xB3stumas de Br\xC3\xA1s Cubas", "Cap\xC3\xADtulo VII", 40},
+      {"lacuna", "substantivo feminino \xC2\xB7 Espa\xC3\xA7o vazio; falha ou omiss\xC3\xA3o num texto.", "O Alienista", "", 7},
+      {"apelido", "substantivo masculino \xC2\xB7 Nome que se d\xC3\xA1 a algu\xC3\xA9m al\xC3\xA9m do nome pr\xC3\xB3prio.", "Dom Casmurro", "Cap\xC3\xADtulo I", 11},
+      {"mirar", "verbo transitivo \xC2\xB7 Olhar fixamente; apontar para.", "Iracema", "Cap\xC3\xADtulo III", 21},
+      {"trem", "substantivo masculino \xC2\xB7 Comboio ferrovi\xC3\xA1rio; conjunto de vag\xC3\xB5es puxados por uma locomotiva.", "Dom Casmurro", "Cap\xC3\xADtulo I", 10},
+  };
+  const int n = std::min<int>(g_host.vCount, 8);
+  for (int i = 0; i < n; ++i) {
+    VocabularyListActivity::Entry e;
+    e.word = e.headword = words[i].word; e.snippet = words[i].def; e.title = words[i].book; e.chapter = words[i].chap;
+    e.page = words[i].page; e.fileOffset = i * 400;
+    act.entries.push_back(std::move(e));
+  }
+  act.pg = g_host.vPage;
+  act.sel = g_host.vSel >= 0 ? g_host.vSel : act.pg * VocabularyListActivity::kRowsPerPage;
+  act.focusShown = g_host.vSel >= 0;
+  act.render(RenderLock(RenderLock::Mode::Try));
+}
+
+// DictionaryDefinitionActivity popup card on a blank page; tools/preview/b4.py composites it over the fake page.
+static void renderDict(GfxRenderer& renderer) {
+  MappedInputManager input(gpio, renderer);
+  const bool lng = g_host.dLong;
+  std::string def = "substantivo feminino\nMovimento forte das ondas do mar ao quebrarem na praia.";
+  if (lng) def += "\nAgita\xC3\xA7\xC3\xA3o violenta das \xC3\xA1guas, com ondas que avan\xC3\xA7" "am sobre a costa.\nFigurado: perturba\xC3\xA7\xC3\xA3o, turbul\xC3\xAA" "ncia dos sentimentos ou das circunst\xC3\xA2ncias.\nMar\xC3\xA9 alta que invade a orla; ressaca do mar.\nMal-estar f\xC3\xADsico depois de beber \xC3\xA1lcool em excesso; efeito do dia seguinte, com dor de cabe\xC3\xA7" "a e enjoo.\nEstado de abatimento e cansa\xC3\xA7o que se segue a uma emo\xC3\xA7\xC3\xA3o ou esfor\xC3\xA7o intenso.\nExpress\xC3\xA3o: olhos de ressaca \xE2\x80\x94 olhos que arrastam, que puxam para dentro como a mar\xC3\xA9 (Machado de Assis, Dom Casmurro).";
+  else def = "substantivo feminino\nMovimento forte das ondas do mar ao quebrarem na praia; agita\xC3\xA7\xC3\xA3o violenta das \xC3\xA1guas.";
+  DictionaryDefinitionActivity act(renderer, input, "ressaca", def, false);
+  act.enablePopup(std::make_unique<Page>(), 32, 62, SETTINGS.getReaderFontId());
+  act.prepareDefinition(act.content);
+  act.content.currentPage = std::min(g_host.dPage, act.content.totalPages - 1);
+  const Rect c = act.cardRect();
+  fprintf(stderr, "CARDBOX %d %d %d %d pages=%d\n", c.x, c.y, c.width, c.height, act.content.totalPages);
   act.render(RenderLock(RenderLock::Mode::Try));
 }
 
@@ -243,6 +290,8 @@ static const std::vector<PreviewScreen> kScreens = {
     {"shell", renderShell},
     {"reader-menu", renderReaderMenu},
     {"reader", renderReader},
+    {"vocab", renderVocab},
+    {"dict", renderDict},
 };
 const std::vector<PreviewScreen>& previewScreens() { return kScreens; }
 const PreviewScreen* findScreen(const std::string& name) {
@@ -250,3 +299,8 @@ const PreviewScreen* findScreen(const std::string& name) {
     if (name == s.name) return &s;
   return nullptr;
 }
+
+// Host-preview stubs for code the dictionary card links but never uses with plain definitions.
+#include "util/HtmlToPlainText.h"
+std::string htmlToPlainText(const std::string& html, char) { return html; }
+void Page::render(GfxRenderer&, int, int, int) const {}

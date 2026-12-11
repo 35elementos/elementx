@@ -15,6 +15,7 @@
 #include "SettingsList.h"
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExWallpaper.h"
+#include "util/DictionaryRegistry.h"
 
 namespace expages {
 namespace {
@@ -261,7 +262,7 @@ void buildTools(ex::Page& p, const Env& e) {
   tile(Ic::Folder, "Arquivos", "Cart\xC3\xA3o microSD", [&e] { e.launch(A_FILES); });
   tile(Ic::Transfer, "Transfer\xC3\xAAncia", "Nuvem e modo USB", [&e] { e.push(P_TRANSFER); });
   tile(Ic::Chart, "Estat\xC3\xADsticas", "Tempo de leitura", [&e] { e.push(P_SOON_STATS); });
-  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "Trechos e palavras", [&e] { e.push(P_SOON_HIGHLIGHTS); });
+  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "Trechos e palavras", [&e] { e.push(P_HIGHLIGHTS); });
   tile(Ic::BookText, "Cat\xC3\xA1logos OPDS", "Baixar livros", [&e] { e.launch(A_OPDS); });
   tile(Ic::Book, "Calibre", "Enviar e receber", [&e] { e.launch(A_CALIBRE); });
   tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "Tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
@@ -292,6 +293,18 @@ void buildTransfer(ex::Page& p, const Env& e) {
     p.blocks.push_back(buttons({btn("Ativar modo USB", true, [&e] { e.launch(A_USB); }, !e.hasUsb)}));
     p.blocks.push_back(note("No modo USB o X4 Pro aparece como um pendrive: arraste livros, fontes e imagens para as pastas Pushed do cart\xC3\xA3o."));
   }
+}
+
+// Destaques e vocabulário: hub for the highlight list and the saved-words list (both are full activities).
+void buildHighlightsHub(ex::Page& p, const Env& e) {
+  p.title = "Destaques e vocabul\xC3\xA1rio";
+  p.blocks.push_back(card({nav("Destaques", "Trechos marcados na leitura, por livro", [&e] { e.launch(A_HIGHLIGHTS); }, Ic::Highlighter),
+                           nav("Vocabul\xC3\xA1rio", "Palavras salvas pelo dicion\xC3\xA1rio, com a defini\xC3\xA7\xC3\xA3o", [&e] { e.launch(A_VOCABULARY); }, Ic::BookText)}));
+  Row dict = mk(Row::Info, "Dicion\xC3\xA1rio", "Segurar uma palavra na leitura abre o verbete");
+  dict.icon = Ic::Book;
+  dict.value = [] { return std::string(SETTINGS.dictionaryName[0] ? SETTINGS.dictionaryName : "Nenhum"); };
+  p.blocks.push_back(card({dict}));
+  p.blocks.push_back(note("Cada palavra consultada fica salva no vocabul\xC3\xA1rio. Segure uma palavra no vocabul\xC3\xA1rio para excluir ou exportar (Markdown, Anki)."));
 }
 
 void buildSoon(ex::Page& p, const char* title, Ic icon, const char* what) {
@@ -739,8 +752,29 @@ void buildLeitLayout(ex::Page& p, const Env&) {
 
 // Bionic reading and Focus reading are the same effect (bold word starts); the Fonte sheet's bionic switch clears
 // focusReadingEnabled. Focus reading therefore stays out of the UI and this switch drives bionicReadingEnabled.
-void buildLeitTools(ex::Page& p, const Env&) {
+void buildLeitTools(ex::Page& p, const Env& e) {
   p.title = "Ferramentas de leitura";
+  // Dictionary: "Nenhum" + every StarDict folder found under /dictionaries (or /.dictionaries).
+  std::vector<DictionaryEntry> found;
+  DictionaryRegistry::discover(found);
+  std::vector<std::string> names;
+  names.push_back("Nenhum");
+  for (const auto& d : found) names.push_back(d.name);
+  auto dictIndex = [names] {
+    for (size_t i = 1; i < names.size(); ++i)
+      if (strncmp(names[i].c_str(), SETTINGS.dictionaryName, sizeof(SETTINGS.dictionaryName) - 1) == 0) return static_cast<int>(i);
+    return 0;
+  };
+  Row dict = sel("Dicion\xC3\xA1rio", found.empty() ? "Copie um dicion\xC3\xA1rio StarDict para /dictionaries (veja README-dicionario)" : "Segurar uma palavra abre o verbete",
+                 names, dictIndex, [names](int i) {
+                   if (i <= 0 || i >= static_cast<int>(names.size())) {
+                     SETTINGS.dictionaryName[0] = '\0';
+                   } else {
+                     strncpy(SETTINGS.dictionaryName, names[i].c_str(), sizeof(SETTINGS.dictionaryName) - 1);
+                     SETTINGS.dictionaryName[sizeof(SETTINGS.dictionaryName) - 1] = '\0';
+                   }
+                   save();
+                 });
   p.blocks.push_back(card({sw("Leitura bi\xC3\xB4nica", "Primeiras letras em negrito guiam o olhar",
                               [] { return SETTINGS.bionicReadingEnabled != 0 || SETTINGS.focusReadingEnabled != 0; },
                               [](bool v) {
@@ -748,8 +782,9 @@ void buildLeitTools(ex::Page& p, const Env&) {
                                 SETTINGS.focusReadingEnabled = 0;
                                 save();
                               }),
-                           soonSw("Dicion\xC3\xA1rio", "Segurar uma palavra abre o verbete", true),
-                           soonSw("Destacar trechos", "Marcar trechos e palavras", true),
+                           dict,
+                           swU8("Salvar palavras", "Cada consulta entra no vocabul\xC3\xA1rio", &CrossPointSettings::vocabularyHistoryEnabled),
+                           nav("Destaques e vocabul\xC3\xA1rio", "Trechos marcados e palavras salvas", [&e] { e.push(P_HIGHLIGHTS); }, Ic::Bookmark),
                            soonSw("Marcador estilo Kindle", "Toque no canto superior cria a fitinha", true),
                            soonSw("Estat\xC3\xADsticas de leitura", "Tempo e ritmo neste aparelho", true)}));
 }
@@ -816,7 +851,7 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_TOOLS: buildTools(p, e); break;
     case P_TRANSFER: buildTransfer(p, e); break;
     case P_SOON_STATS: buildSoon(p, "Estat\xC3\xADsticas de leitura", ex::Ic::Chart, "As estat\xC3\xADsticas de leitura chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
-    case P_SOON_HIGHLIGHTS: buildSoon(p, "Destaques e vocabul\xC3\xA1rio", ex::Ic::Bookmark, "Os destaques e o vocabul\xC3\xA1rio chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
+    case P_HIGHLIGHTS: buildHighlightsHub(p, e); break;
     case P_SOON_TEST1: buildSoon(p, "Vers\xC3\xA3o de teste 1", ex::Ic::Check, "A pr\xC3\xA9via clic\xC3\xA1vel da vers\xC3\xA3o de teste chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_WALLPAPERS: buildWallpapers(p, e); break;
     case P_WP_LOCK: buildWpLock(p, e); break;

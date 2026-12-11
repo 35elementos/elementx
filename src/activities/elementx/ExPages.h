@@ -13,7 +13,7 @@ enum PageId : int {
   P_TOOLS = 0,
   P_TRANSFER,
   P_SOON_STATS,
-  P_SOON_HIGHLIGHTS,
+  P_HIGHLIGHTS,
   P_SOON_TEST1,
   P_WALLPAPERS,
   P_WP_LOCK,
@@ -83,6 +83,8 @@ enum Act : int {
   A_WALLPAPER_PICK,
   A_WALLPAPER_PREVIEW,
   A_LOCK_NOW,
+  A_HIGHLIGHTS,
+  A_VOCABULARY,
 };
 
 struct Env {

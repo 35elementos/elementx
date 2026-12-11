@@ -20,6 +20,8 @@
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
 #include "activities/home/FileBrowserActivity.h"
+#include "activities/reader/HighlightsListActivity.h"
+#include "activities/reader/VocabularyListActivity.h"
 #include "activities/settings/AboutActivity.h"
 #include "activities/settings/BleSettingsActivity.h"
 #include "activities/settings/ClockSettingsActivity.h"
@@ -339,6 +341,12 @@ void ExShellActivity::launch(int act) {
       });
       break;
     case A_LOCK_NOW: g_elementxSleepRequested = true; break;
+    case A_HIGHLIGHTS:
+      startActivityForResult(std::make_unique<HighlightsListActivity>(renderer, mappedInput), refresh);
+      break;
+    case A_VOCABULARY:
+      startActivityForResult(std::make_unique<VocabularyListActivity>(renderer, mappedInput), refresh);
+      break;
     case A_USB: activityManager.goToUsbDrive(); break;
     case A_OPDS: activityManager.goToBrowser(); break;
     case A_EDIT_NAME: {

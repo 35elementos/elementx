@@ -12,21 +12,23 @@
 #include <freertos/task.h>
 
 #include <algorithm>
+#include <cctype>
 #include <functional>
 
 #include "DictionaryDefinitionActivity.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/elementx/ExUi.h"
+#include "components/elementx/ExFonts.h"
 #include "fontIds.h"
 #include "util/TaskWatchdog.h"
 #include "vocabulary/VocabularyStore.h"
 
-namespace fui = freeink::ui;
-
 namespace {
 
 constexpr int ENTER_ACTIONS_MODE_MS = 700;
+constexpr size_t kSnippetBytes = 160;
 constexpr const char* kMarkdownPath = "/Vocabulary.md";
 constexpr const char* kAnkiPath = "/Vocabulary-anki.txt";
 
@@ -158,16 +160,35 @@ bool recordDefinition(const std::string& line, std::string& definition) {
   return jsonStringField(line, "definition", definition, 2048, pos);
 }
 
-}  // namespace
-
-VocabularyListActivity::VocabularyListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("VocabularyList", renderer, mappedInput, /*wantsTouchLongPress=*/true) {}
-
-void VocabularyListActivity::onEnter() {
-  UiListActivity::onEnter();
-  loadFailed = !loadEntries();
-  rebuildRowItems();
+// One-line preview of a stored definition: skips the pronunciation line ("PT: /.../") and blank lines, joins the
+// next lines (usually "substantivo masculino" + the first sense) with " · " and caps the length.
+std::string definitionSnippet(const std::string& definition) {
+  std::string out;
+  size_t pos = 0;
+  int taken = 0;
+  while (pos < definition.size() && taken < 3 && out.size() < kSnippetBytes) {
+    size_t end = definition.find('\n', pos);
+    if (end == std::string::npos) end = definition.size();
+    std::string line = definition.substr(pos, end - pos);
+    pos = end + 1;
+    line.erase(std::remove(line.begin(), line.end(), '\x01'), line.end());
+    const size_t first = line.find_first_not_of(" \t\r");
+    if (first == std::string::npos) continue;
+    line = line.substr(first);
+    // "PT: /ipa/" style pronunciation line
+    if (line.size() > 4 && std::isalpha(static_cast<unsigned char>(line[0])) && line.find(": /") != std::string::npos &&
+        line.find(": /") <= 3) {
+      continue;
+    }
+    if (!out.empty()) out += " \xC2\xB7 ";
+    out += line;
+    ++taken;
+  }
+  if (out.size() > kSnippetBytes) out.assign(out.data(), utf8SafeTruncateBuffer(out.data(), kSnippetBytes));
+  return out;
 }
+
+}  // namespace
 
 bool VocabularyListActivity::streamVocabularyRecords(
     const std::function<bool(const std::string& line, uint32_t offset)>& visitor) {
@@ -246,6 +267,7 @@ bool VocabularyListActivity::loadEntries() {
     // Skip the definition field before searching for the fields after it:
     // definition text may literally contain `"title":"` and friends.
     jsonStringField(line, "definition", skippedDefinition, 2048, pos, &pos);
+    entry.snippet = definitionSnippet(skippedDefinition);
     jsonStringField(line, "title", entry.title, 160, pos, &pos);
     jsonStringField(line, "chapter", entry.chapter, 128, pos, &pos);
     uint32_t page = 0;
@@ -264,37 +286,6 @@ bool VocabularyListActivity::loadEntries() {
   std::reverse(entries.begin(), entries.end());
   LOG_DBG("VOCAB", "Loaded %d vocabulary entries", static_cast<int>(entries.size()));
   return ok;
-}
-
-void VocabularyListActivity::rebuildRowItems() {
-  entrySubtitles.clear();
-  rowItems.clear();
-  entrySubtitles.reserve(entries.size());
-  rowItems.reserve(entries.size());
-  for (const auto& entry : entries) {
-    std::string subtitle;
-    if (entry.headword != entry.word) subtitle += entry.headword + " · ";
-    if (!entry.title.empty()) {
-      subtitle += entry.title;
-      if (!entry.chapter.empty()) subtitle += " — " + entry.chapter;
-      if (entry.page > 0) subtitle += " · " + std::string(tr(STR_PAGE_ABBR)) + " " + std::to_string(entry.page);
-    } else if (!entry.chapter.empty()) {
-      subtitle += entry.chapter;
-    }
-    // Cap the composed subtitle: it duplicates the stored fields, and the
-    // cap keeps the list's worst-case heap bounded (see loadEntries).
-    if (subtitle.size() > 192) {
-      subtitle.assign(subtitle.data(), utf8SafeTruncateBuffer(subtitle.data(), 192));
-    }
-    entrySubtitles.push_back(std::move(subtitle));
-
-    fui::ListItem item;
-    item.label = entry.word.c_str();
-    item.subtitle = entrySubtitles.back().c_str();
-    item.icon = listIconFor(UIIcon::Book, 32);  // subtitle rows carry the larger icon
-    item.actionValue = static_cast<int16_t>(rowItems.size());
-    rowItems.push_back(item);
-  }
 }
 
 bool VocabularyListActivity::readDefinitionAt(const uint32_t offset, std::string& out) const {
@@ -327,83 +318,6 @@ bool VocabularyListActivity::readDefinitionAt(const uint32_t offset, std::string
     return true;
   }
   return false;
-}
-
-void VocabularyListActivity::openDefinition(const int index) {
-  if (index < 0 || index >= listCount()) return;
-  std::string definition;
-  if (!readDefinitionAt(entries[index].fileOffset, definition)) {
-    LOG_ERR("VOCAB", "Cannot re-read definition for entry %d", index);
-    const char* options[] = {tr(STR_OK_BUTTON)};
-    confirmPopup.showMessage("", tr(STR_VOCABULARY_LOAD_FAILED), options, 1, 0, [this](int) { requestUpdate(); });
-    requestUpdate();
-    return;
-  }
-  app.clearTapFlash();
-  auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, entries[index].headword,
-                                                                  std::move(definition), /*htmlDefinition=*/false);
-  if (!activity) {
-    LOG_ERR("VOCAB", "OOM: definition activity");
-    return;
-  }
-  startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
-}
-
-void VocabularyListActivity::activateIndex(const int index) {
-  if (confirmPopup.isActive()) return;
-  if (index < 0 || index >= listCount()) return;
-  app.clearTapFlash();
-  nav.selected = index;
-  openDefinition(index);
-}
-
-void VocabularyListActivity::onRowLongPress(const int index) {
-  if (confirmPopup.isActive()) return;
-  if (index < 0 || index >= listCount()) return;
-  app.clearTapFlash();
-  nav.selected = index;
-  showRowActions(index);
-}
-
-bool VocabularyListActivity::handleCustomInput() {
-  if (confirmPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
-  return false;
-}
-
-bool VocabularyListActivity::handleButtons() {
-  if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, ENTER_ACTIONS_MODE_MS)) {
-    showRowActions(nav.selected);
-    return true;
-  }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    ActivityResult result;
-    result.isCancelled = true;
-    setResult(std::move(result));
-    finish();
-    return true;
-  }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    openDefinition(nav.selected);
-    return true;
-  }
-  return false;
-}
-
-void VocabularyListActivity::showRowActions(const int index) {
-  if (entries.empty() || confirmPopup.isActive()) return;
-  if (index < 0 || index >= listCount()) return;
-  const StrId options[] = {StrId::STR_OPEN, StrId::STR_EXPORT_MARKDOWN, StrId::STR_EXPORT_ANKI};
-  confirmPopup.show(StrId::STR_VOCABULARY, options, 3, 0, [this](const int idx) {
-    if (idx == 0) {
-      openDefinition(nav.selected);
-    } else if (idx == 1) {
-      exportMarkdown();
-    } else if (idx == 2) {
-      exportAnki();
-    }
-    requestUpdate();
-  });
-  requestUpdate();
 }
 
 void VocabularyListActivity::showExportResult(const StrId message) {
@@ -535,71 +449,241 @@ void VocabularyListActivity::exportAnki() {
                                   : StrId::STR_VOCABULARY_EXPORT_FAILED);
 }
 
-void VocabularyListActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  // Content: the safe area minus the title band render() paints.
-  screen.setContentMarginFromScreen(fui::Insets{
-      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
-      static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
-  if (entries.empty()) {
-    // A failed load is not an empty history: say so instead of showing the
-    // empty state. (tr() takes a literal key; a runtime StrId goes through
-    // I18N.get().)
-    screen.centeredText(I18N.get(loadFailed ? StrId::STR_VOCABULARY_LOAD_FAILED : StrId::STR_NO_VOCABULARY),
-                        screen.theme().bodyText);
+VocabularyListActivity::VocabularyListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+    : Activity("VocabularyList", renderer, mappedInput) {}
+
+void VocabularyListActivity::onEnter() {
+  Activity::onEnter();
+  loadFailed = !loadEntries();
+  pg = 0;
+  sel = 0;
+  requestUpdate();
+}
+
+// --- actions -----------------------------------------------------------------------------------
+
+void VocabularyListActivity::openDefinition(const int index) {
+  if (index < 0 || index >= count()) return;
+  std::string definition;
+  if (!readDefinitionAt(entries[index].fileOffset, definition)) {
+    LOG_ERR("VOCAB", "Cannot re-read definition for entry %d", index);
+    showExportResult(StrId::STR_VOCABULARY_LOAD_FAILED);
     return;
   }
-
-  // This hint names a physical button, so omit it on touch boards.
-  if (!mappedInput.hasTouch()) {
-    const int helpLineHeight = renderer.getLineHeight(SMALL_FONT_ID);
-    const fui::Rect band = screen.takeBottom(static_cast<int16_t>(helpLineHeight + metrics.verticalSpacing));
-    GUI.drawHelpText(renderer, Rect{band.x, band.y + metrics.verticalSpacing, band.width, helpLineHeight},
-                     tr(STR_HOLD_OPEN_FOR_ACTIONS));
+  auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, entries[index].headword,
+                                                                  std::move(definition), /*htmlDefinition=*/false);
+  if (!activity) {
+    LOG_ERR("VOCAB", "OOM: definition activity");
+    return;
   }
+  startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+}
 
-  fui::ListProps props;
-  props.items = rowItems.data();
-  props.count = static_cast<uint16_t>(rowItems.size());
-  props.action = ACTION_ROW;
-  // Tap opens; long-press shows word actions (physical buttons stay in loop()).
-  props.inputMask = fui::InputTouch | fui::InputLongPress;
-  syncListViewport(screen, props);
-  screen.list(props);
+void VocabularyListActivity::showRowActions(const int index) {
+  if (entries.empty() || confirmPopup.isActive()) return;
+  if (index < 0 || index >= count()) return;
+  select(index);
+  const StrId options[] = {StrId::STR_OPEN, StrId::STR_DELETE, StrId::STR_EXPORT_MARKDOWN, StrId::STR_EXPORT_ANKI};
+  confirmPopup.show(StrId::STR_VOCABULARY, options, 4, 0, [this](const int idx) {
+    if (idx == 0) {
+      openDefinition(sel);
+    } else if (idx == 1) {
+      deleteEntry(sel);
+    } else if (idx == 2) {
+      exportMarkdown();
+    } else if (idx == 3) {
+      exportAnki();
+    }
+    requestUpdate();
+  });
+  requestUpdate();
+}
+
+void VocabularyListActivity::deleteEntry(const int index) {
+  if (index < 0 || index >= count()) return;
+  if (!VocabularyStore::removeAt(entries[index].fileOffset)) {
+    LOG_ERR("VOCAB", "Could not delete entry %d", index);
+    showExportResult(StrId::STR_VOCABULARY_LOAD_FAILED);
+    return;
+  }
+  // Offsets after the removed record shifted: reload the whole list and keep the position.
+  const int keep = index;
+  loadFailed = !loadEntries();
+  sel = std::clamp(keep, 0, std::max(0, count() - 1));
+  pg = sel / kRowsPerPage;
+  requestUpdate();
+}
+
+// --- paging / selection --------------------------------------------------------------------------
+
+void VocabularyListActivity::select(const int index) {
+  sel = std::clamp(index, 0, std::max(0, count() - 1));
+  pg = sel / kRowsPerPage;
+}
+
+void VocabularyListActivity::turnPage(const int dir) {
+  const int target = std::clamp(pg + dir, 0, pageCount() - 1);
+  if (target == pg) return;
+  pg = target;
+  sel = pg * kRowsPerPage;
+  requestUpdate();
+}
+
+ex::Box VocabularyListActivity::rowBox(const int slot) const { return ex::Box{22, 118 + slot * 114, 436, 106}; }
+
+void VocabularyListActivity::handleTap(const int x, const int y) {
+  if (x < 84 && y < 112) {  // back circle
+    finish();
+    return;
+  }
+  if (prevBox.w > 0 && prevBox.contains(x, y)) return turnPage(-1);
+  if (nextBox.w > 0 && nextBox.contains(x, y)) return turnPage(1);
+  for (int slot = 0; slot < kRowsPerPage; ++slot) {
+    const int index = pg * kRowsPerPage + slot;
+    if (index < count() && rowBox(slot).contains(x, y)) {
+      select(index);
+      openDefinition(index);
+      return;
+    }
+  }
+}
+
+void VocabularyListActivity::loop() {
+  if (confirmPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  using B = MappedInputManager::Button;
+  if (mappedInput.wasLongPressed(B::Confirm, ENTER_ACTIONS_MODE_MS)) {
+    lockConfirm = true;
+    showRowActions(sel);
+    return;
+  }
+  if (mappedInput.wasReleased(B::Back)) {
+    ActivityResult result;
+    result.isCancelled = true;
+    setResult(std::move(result));
+    finish();
+    return;
+  }
+  if (mappedInput.wasReleased(B::Confirm)) {
+    if (lockConfirm) {
+      lockConfirm = false;
+    } else if (!entries.empty()) {
+      openDefinition(sel);
+    }
+    return;
+  }
+  int tx = 0, ty = 0;
+  if (mappedInput.wasScreenLongPress(tx, ty)) {
+    for (int slot = 0; slot < kRowsPerPage; ++slot) {
+      const int index = pg * kRowsPerPage + slot;
+      if (index < count() && rowBox(slot).contains(tx, ty)) {
+        showRowActions(index);
+        return;
+      }
+    }
+    return;
+  }
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    handleTap(tx, ty);
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left) return turnPage(1);
+  if (swipe == MappedInputManager::SwipeDir::Down || swipe == MappedInputManager::SwipeDir::Right) return turnPage(-1);
+  if (mappedInput.wasReleased(B::PageForward) || mappedInput.wasReleased(B::Right)) return turnPage(1);
+  if (mappedInput.wasReleased(B::PageBack) || mappedInput.wasReleased(B::Left)) return turnPage(-1);
+  const bool down = mappedInput.wasReleased(B::Down), up = mappedInput.wasReleased(B::Up);
+  if ((down || up) && !entries.empty()) {
+    focusShown = true;
+    select(sel + (down ? 1 : -1));
+    requestUpdate();
+  }
+}
+
+// --- drawing -------------------------------------------------------------------------------------
+
+// Two-line word wrap (second line ellipsised); returns the number of lines used.
+static int wrapTwoLines(const GfxRenderer& r, const std::string& text, int width, std::string out[2]) {
+  if (r.getTextWidth(ex::F_14_MD, text.c_str()) <= width) {
+    out[0] = text;
+    return 1;
+  }
+  size_t cut = 0, pos = 0;
+  while ((pos = text.find(' ', pos)) != std::string::npos) {
+    if (r.getTextWidth(ex::F_14_MD, text.substr(0, pos).c_str()) > width) break;
+    cut = pos;
+    ++pos;
+  }
+  if (cut == 0) {
+    out[0] = ex::fit(r, ex::F_14_MD, text.c_str(), width);
+    return 1;
+  }
+  out[0] = text.substr(0, cut);
+  out[1] = ex::fit(r, ex::F_14_MD, text.substr(cut + 1).c_str(), width);
+  return 2;
+}
+
+void VocabularyListActivity::drawRow(const Entry& entry, const ex::Box box, const bool focus) const {
+  ex::card(renderer, box, 18, focus);
+  const int x = box.x + 16, w = box.w - 32;
+  // Word (headword when the looked-up form was a stem) with the page on the right.
+  char pageText[16] = {};
+  if (entry.page > 0) snprintf(pageText, sizeof(pageText), "p. %u", static_cast<unsigned>(entry.page));
+  const int pageW = pageText[0] ? renderer.getTextWidth(ex::F_11_B, pageText) : 0;
+  const std::string word = ex::fit(renderer, ex::F_20_SB, entry.word.c_str(), w - pageW - (pageW ? 12 : 0));
+  ex::textCY(renderer, ex::F_20_SB, x, box.y + 25, word.c_str());
+  if (pageW) ex::textCY(renderer, ex::F_11_B, box.x + box.w - 16, box.y + 25, pageText, ex::Align::Right);
+  // Short definition: up to two lines.
+  std::string lines[2];
+  const int n = wrapTwoLines(renderer, entry.snippet.empty() ? std::string("\xE2\x80\x94") : entry.snippet, w, lines);
+  ex::textCY(renderer, ex::F_14_MD, x, box.y + 53, lines[0].c_str());
+  if (n > 1) ex::textCY(renderer, ex::F_14_MD, x, box.y + 71, lines[1].c_str());
+  // Book (and chapter).
+  std::string book = entry.title;
+  if (!entry.chapter.empty()) book += book.empty() ? entry.chapter : " \xC2\xB7 " + entry.chapter;
+  if (book.empty()) book = tr(STR_VOCABULARY);
+  ex::textCY(renderer, ex::F_12_MD, x, box.y + 91, ex::fit(renderer, ex::F_12_MD, book.c_str(), w).c_str());
+}
+
+void VocabularyListActivity::drawPager() {
+  prevBox = nextBox = ex::Box{0, 0, 0, 0};
+  const int pages = pageCount();
+  if (pages <= 1) return;
+  const int cy = 712;
+  char t[16];
+  snprintf(t, sizeof(t), "%d/%d", pg + 1, pages);
+  ex::textCY(renderer, ex::F_14_SB, 240, cy, t, ex::Align::Center);
+  if (pg > 0) {
+    ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, 240 - 56, cy);
+    prevBox = ex::Box{240 - 100, cy - 24, 80, 48};
+  }
+  if (pg < pages - 1) {
+    ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, 240 + 56, cy);
+    nextBox = ex::Box{240 + 20, cy - 24, 80, 48};
+  }
 }
 
 void VocabularyListActivity::render(RenderLock&&) {
   renderer.clearScreen();
+  ex::statusBar(renderer);
+  // Header: back circle + title (same as every ElementX sub-page).
+  ex::iconCircle(renderer, 41, 77, ex::S(40), ex::Ic::ChevronLeft, 20, false, false);
+  ex::textCY(renderer, ex::F_24_SB, 72, 77, tr(STR_VOCABULARY));
 
-  const auto pageWidth = renderer.getScreenWidth();
-  const auto orientation = renderer.getOrientation();
-  // Landscape orientation: reserve a horizontal gutter for button hints.
-  const bool isLandscapeCw = orientation == GfxRenderer::Orientation::LandscapeClockwise;
-  const bool isLandscapeCcw = orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
-  // Inverted portrait: reserve vertical space for hints at the top.
-  const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? 40 : 0;
-  // Landscape CW places hints on the left edge; CCW keeps them on the right.
-  const int contentX = isLandscapeCw ? hintGutterWidth : 0;
-  const int contentWidth = pageWidth - hintGutterWidth;
-  const int contentY = isPortraitInverted ? 50 : 0;
-
-  // Manual centering to honor content gutters.
-  const int titleX =
-      contentX + (contentWidth - renderer.getTextWidth(UI_12_FONT_ID, tr(STR_VOCABULARY), EpdFontFamily::BOLD)) / 2;
-  renderer.drawText(UI_12_FONT_ID, titleX, 15 + contentY, tr(STR_VOCABULARY), true, EpdFontFamily::BOLD);
-
-  renderUi();
-
+  if (entries.empty()) {
+    const ex::Box box{22, 140, 436, 150};
+    ex::card(renderer, box, 22);
+    ex::iconCircle(renderer, 240, 190, ex::S(52), ex::Ic::BookText, 24, false);
+    ex::textCY(renderer, ex::F_14_SB, 240, 236, I18N.get(loadFailed ? StrId::STR_VOCABULARY_LOAD_FAILED : StrId::STR_NO_VOCABULARY),
+               ex::Align::Center);
+  } else {
+    for (int slot = 0; slot < kRowsPerPage; ++slot) {
+      const int index = pg * kRowsPerPage + slot;
+      if (index >= count()) break;
+      drawRow(entries[index], rowBox(slot), focusShown && index == sel);
+    }
+  }
+  drawPager();
   if (confirmPopup.processRender(renderer, mappedInput)) return;
-
-  const auto confirmLabel = entries.size() > 0 ? tr(STR_SELECT) : "";
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-
-  renderer.displayBuffer();
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

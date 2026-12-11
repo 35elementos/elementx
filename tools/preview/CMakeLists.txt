@@ -80,6 +80,7 @@ set(SRCS
   ${ROOT}/src/components/elementx/ExPage.cpp
   ${ROOT}/src/components/elementx/ExWallpaper.cpp
   ${ROOT}/src/activities/elementx/ExPages.cpp
+  ${ROOT}/src/util/DictionaryRegistry.cpp
   ${ROOT}/src/components/UiAppHost.cpp
   ${ROOT}/src/components/themes/BaseTheme.cpp
   ${ROOT}/src/components/themes/lyra/LyraTheme.cpp
@@ -99,6 +100,8 @@ function(extract_activity SRC CLS KEEP)
     DEPENDS ${ROOT}/${SRC} ${CMAKE_CURRENT_SOURCE_DIR}/extract_methods.py)
   set(XSRCS ${XSRCS} ${outf} PARENT_SCOPE)
 endfunction()
+extract_activity(src/activities/reader/VocabularyListActivity.cpp VocabularyListActivity render,drawRow,drawPager,rowBox,select)
+extract_activity(src/activities/reader/DictionaryDefinitionActivity.cpp DictionaryDefinitionActivity enablePopup,renderPopup,render,drawBody,bodyArea,cardRect,cardFooterButtonRect,prepareDefinition,wrapText,reserveLines,measureSpan)
 extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActivity render,drawCard,buildAnchors,drawPager)
 
 add_executable(preview ${XSRCS} ${SRCS})

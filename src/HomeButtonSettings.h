@@ -7,7 +7,7 @@
 namespace home_button {
 inline constexpr StrId ACTION_LABELS[] = {StrId::STR_HOME_SHORTCUT,
                                           StrId::STR_IGNORE,
-                                          StrId::STR_PAGE_TURN,
+                                          StrId::STR_NEXT_PAGE,
                                           StrId::STR_FORCE_REFRESH,
                                           StrId::STR_FOOTNOTES,
                                           StrId::STR_CONFIRM,
@@ -16,7 +16,14 @@ inline constexpr StrId ACTION_LABELS[] = {StrId::STR_HOME_SHORTCUT,
                                           StrId::STR_DICTIONARY,
                                           StrId::STR_READER_MENU,
                                           StrId::STR_TOGGLE_FRONTLIGHT,
-                                          StrId::STR_SAVE_CLIPPING};
+                                          StrId::STR_SAVE_CLIPPING,
+                                          StrId::STR_PREV_PAGE,
+                                          StrId::STR_FONT_SIZE_UP,
+                                          StrId::STR_FONT_SIZE_DOWN,
+                                          StrId::STR_TOGGLE_DARK,
+                                          StrId::STR_GO_BACK,
+                                          StrId::STR_SKIP_CHAPTER,
+                                          StrId::STR_TOGGLE_TOUCH};
 static_assert(sizeof(ACTION_LABELS) / sizeof(ACTION_LABELS[0]) == static_cast<unsigned>(HomeButtonAction::Count));
 inline constexpr StrId GESTURE_LABELS[] = {StrId::STR_HOME_BUTTON_TAP, StrId::STR_HOME_BUTTON_DOUBLE_TAP,
                                            StrId::STR_HOME_BUTTON_LONG_PRESS};

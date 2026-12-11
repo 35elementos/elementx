@@ -32,8 +32,9 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
 // ElementX: the four fixed orientations shown in the Aa Layout tab, in ORIENTATION enum order.
 constexpr StrId ORIENTATION_ROW_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
                                          StrId::STR_LANDSCAPE_CCW};
-constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_HYPHENATION_NO_PREVIEW,
-                                        StrId::STR_EMBEDDED_STYLE_NO_PREVIEW, StrId::STR_TEXT_AA_NO_PREVIEW};
+constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_BIONIC_READING,
+                                        StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
+                                        StrId::STR_TEXT_AA_NO_PREVIEW};
 
 bool isPt() {
   const auto lang = I18n::getInstance().getLanguage();
@@ -69,6 +70,11 @@ constexpr StrId CHARACTER_SPACING_IDS[] = {StrId::STR_SPACING_MINUS_2, StrId::ST
                                            StrId::STR_SPACING_PLUS_2};
 constexpr StrId ALIGNMENT_IDS[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                                    StrId::STR_BOOK_S_STYLE};
+// Same four orientations as the reader menu and the flat Reading settings
+// row, all bound to SETTINGS.orientation, so every surface stays in sync.
+constexpr StrId ORIENTATION_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
+                                     StrId::STR_LANDSCAPE_CCW};
+static_assert(std::size(ORIENTATION_IDS) == CrossPointSettings::ORIENTATION_COUNT, "orientation options");
 constexpr int MARGIN_MIN = CrossPointSettings::SCREEN_MARGIN_MIN;
 constexpr int MARGIN_MAX = CrossPointSettings::SCREEN_MARGIN_MAX;
 constexpr int MARGIN_STEP = CrossPointSettings::SCREEN_MARGIN_STEP;
@@ -122,6 +128,8 @@ void TextSettingsActivity::onEnter() {
 // call only when tab_ or its backing data (fonts_/sizes_) changes, never from
 // buildScreen(), which just refreshes rowValues_/rowItems_[].value in place.
 void TextSettingsActivity::rebuildRowItems() {
+  static_assert(std::size(LAYOUT_ROW_NAME_IDS) + 1 == static_cast<size_t>(LayoutRow::Count),  // +1: ElementX Presets row
+                "LayoutRow enum and LAYOUT_ROW_NAME_IDS must stay in sync");
   const int count = listCount();
   rowValues_.assign(count, std::string());
   rowItems_.clear();
@@ -166,9 +174,12 @@ void TextSettingsActivity::rebuildSizeList() {
   currentSizeIndex_ = 0;
   for (const uint8_t pt : points) {
     // "pt" is deliberately not translated: it is the typographic unit symbol,
-    // written the same way in every language CrossPoint ships.
-    char label[12];
-    snprintf(label, sizeof(label), "%u pt", pt);
+    // written the same way in every language CrossPoint ships. The percentage
+    // is the ElementX prototype's 70%-220% reading size, anchored at the
+    // 14 pt default, so "16 pt (114%)" reads the same in every language too.
+    char label[16];
+    snprintf(label, sizeof(label), "%u pt (%d%%)", pt,
+             readerFontSizePercent(pt, CrossPointSettings::DEFAULT_FONT_POINT_SIZE));
     if (pt == selectedPt) currentSizeIndex_ = static_cast<int>(sizes_.size());
     sizes_.push_back({label, pt});
   }
@@ -553,6 +564,11 @@ void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::FocusReading:
       SETTINGS.focusReadingEnabled = !SETTINGS.focusReadingEnabled;
+      if (SETTINGS.focusReadingEnabled) SETTINGS.bionicReadingEnabled = 0;
+      break;
+    case StyleRow::BionicReading:
+      SETTINGS.bionicReadingEnabled = !SETTINGS.bionicReadingEnabled;
+      if (SETTINGS.bionicReadingEnabled) SETTINGS.focusReadingEnabled = 0;
       break;
     case StyleRow::Hyphenation:
       SETTINGS.hyphenationEnabled = !SETTINGS.hyphenationEnabled;
@@ -575,6 +591,8 @@ bool TextSettingsActivity::styleRowChecked(int row) const {
   switch (static_cast<StyleRow>(row)) {
     case StyleRow::FocusReading:
       return SETTINGS.focusReadingEnabled;
+    case StyleRow::BionicReading:
+      return SETTINGS.bionicReadingEnabled;
     case StyleRow::Hyphenation:
       return SETTINGS.hyphenationEnabled;
     case StyleRow::EmbeddedStyle:

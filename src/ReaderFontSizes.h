@@ -44,8 +44,22 @@ inline int builtinReaderFontVariant(const int fontId, const float scale) {
   return 0;
 }
 
-// Vector (.ttf/.otf) fonts offer every whole point size from 8 through 22.
-inline constexpr uint8_t VECTOR_READER_POINT_SIZES[] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+// Vector (.ttf/.otf) fonts offer every whole point size from 8 through 31.
+// ElementX range: the prototype's 70%-220% reading size maps to 10-31 pt
+// against the 14 pt default (CrossPointSettings::DEFAULT_FONT_POINT_SIZE);
+// 8-9 pt stay available below the band so existing small-size readers lose
+// nothing. The top end (31 pt, 221%) is where a 14 pt body doubles plus a
+// step; larger sizes would leave too few lines on the 800x480 panel.
+inline constexpr uint8_t VECTOR_READER_POINT_SIZES[] = {8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                                                        20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+
+// Reading size as a percentage of a base point size. ElementX pickers show
+// the prototype's percentage next to the point size ("16 pt (114%)").
+// Rounded to nearest; basePt is the caller's 100% anchor (the 14 pt default).
+inline int readerFontSizePercent(const uint8_t pt, const uint8_t basePt) {
+  if (basePt == 0) return 100;
+  return (static_cast<int>(pt) * 100 + basePt / 2) / basePt;
+}
 
 // Point sizes selectable for the active reader font, ascending: the vector set
 // or installed .cpfont sizes for a known SD family, otherwise the built-in set.

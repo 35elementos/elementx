@@ -59,10 +59,12 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "components/icons/bookmark.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
+#include "vocabulary/VocabularyStore.h"
 
 namespace {
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
@@ -331,6 +333,10 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 }
 
 void EpubReaderActivity::openReaderMenu() {
+  // ElementX: the card never rides along into the menu. No repaint here:
+  // the toolbar path re-renders below and the classic path starts a child
+  // activity whose own render wipes the screen.
+  hideLightLevelIndicator(/*repaint=*/false);
   pendingManualTurn = 0;
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
@@ -354,23 +360,38 @@ void EpubReaderActivity::openReaderMenuList() {
   // pagination buffers; chapterPosition() covers that with the cached position.
   const ChapterPosition position = chapterPosition();
   const int bookProgressPercent = bookPercentFor(position);
+  // The menu edits a copy of the auto page-turn rate: seed it with the live
+  // one (off when automatic turning is not currently running) so the row
+  // shows the active rate instead of always opening on Off.
+  const uint8_t currentTurnOption = automaticPageTurnActive ? static_cast<uint8_t>(autoTurnOption) : 0;
 
-  startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
-                             renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
-                             bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
-                         [this](const ActivityResult& result) {
-                           const auto& menu = std::get<MenuResult>(result.data);
+  startActivityForResult(
+      std::make_unique<EpubReaderMenuActivity>(renderer, mappedInput, epub->getTitle(), position.displayPage(),
+                                               position.totalPages, bookProgressPercent, SETTINGS.orientation,
+                                               currentTurnOption, !currentPageFootnotes.empty(),
+                                               !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+      [this, currentTurnOption](const ActivityResult& result) {
+        const auto& menu = std::get<MenuResult>(result.data);
 
-                           if (SETTINGS.orientation != menu.orientation) {
-                             applyOrientation(menu.orientation);
-                           }
+        if (SETTINGS.orientation != menu.orientation) {
+          applyOrientation(menu.orientation);
+        }
 
-                           toggleAutoPageTurn(menu.pageTurnOption);
-                           if (!result.isCancelled) {
-                             onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
-                           }
-                         });
+        // Apply the rate only when it changed: re-opening
+        // the menu for anything else used to report Off and
+        // silently stop automatic turning on close. When it
+        // did not change, the menu still ate wall-clock
+        // time, so restart the interval instead of turning
+        // the page the instant the menu closes.
+        if (menu.pageTurnOption != currentTurnOption) {
+          toggleAutoPageTurn(menu.pageTurnOption);
+        } else if (automaticPageTurnActive) {
+          lastPageTurnTime = millis();
+        }
+        if (!result.isCancelled) {
+          onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
+        }
+      });
 }
 
 // Runs on the render task, under its lock, right before every chapter build. The page turner's
@@ -452,6 +473,10 @@ void EpubReaderActivity::backgroundBuildTick() {
 
 void EpubReaderActivity::openDictionaryWordSelect() {
   if (SETTINGS.dictionaryName[0] == '\0') {
+    // ElementX: the card never rides along under the dictionary message.
+    // No repaint here: the requestUpdate below re-renders the page, and
+    // the render hook skips the card once it is hidden.
+    hideLightLevelIndicator(/*repaint=*/false);
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();
     requestUpdate();
@@ -463,6 +488,11 @@ void EpubReaderActivity::openDictionaryWordSelect() {
 void EpubReaderActivity::startClipSelection(const int initialX, const int initialY,
                                             const ClipSelectionActivity::Mode mode) {
   if (!section || !epub || section->currentPage < 0 || section->currentPage >= section->pageCount) return;
+  // ElementX: the card never rides along into the selection activity, whose
+  // own render wipes the screen. Hidden only once the selection really
+  // launches: on the early return above nothing re-renders, so hiding first
+  // would leave the card pixels on the glass with the state saying hidden.
+  hideLightLevelIndicator(/*repaint=*/false);
 
   const int pageNumber = section->currentPage;
   const uint16_t pageCount = section->pageCount;
@@ -523,6 +553,10 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
                                                bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
+    // Returning from word/clip selection restarts the auto-turn interval:
+    // the loop was suspended while the child was up, and the selection may
+    // have moved the page.
+    lastPageTurnTime = millis();
     if (result.isCancelled) {
       requestUpdate();
       return;
@@ -550,15 +584,75 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       }
       int top, right, bottom, left;
       renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
-                                                                    rs::sideMarginPx(SETTINGS.screenMargin),
-                                                                    rs::kTextTop, clipping.text);
+      // Book context for the vocabulary history. Only built when recording
+      // is on: the series comes from the EPUB sync metadata, and loading it
+      // opens the EPUB ZIP and parses the OPF, which would stall every
+      // lookup otherwise.
+      VocabularyContext vocabulary;
+      if (SETTINGS.vocabularyHistoryEnabled) {
+        vocabulary.title = bookTitle;
+        vocabulary.author = author;
+        vocabulary.chapter = chapterTitle;
+        vocabulary.page = startPage + 1;
+        vocabulary.spine = spineIndex;
+        vocabulary.startOffset = clipping.startOffset;
+        if (epub) {
+          if (cachedSyncMetadataPath != epub->getPath()) {
+            cachedSyncMetadata.reset();
+            Epub::SyncMetadata metadata;
+            if (epub->loadSyncMetadata(metadata)) cachedSyncMetadata = std::move(metadata);
+            cachedSyncMetadataPath = epub->getPath();
+          }
+          if (cachedSyncMetadata) {
+            vocabulary.series = cachedSyncMetadata->series;
+            vocabulary.seriesIndex = cachedSyncMetadata->seriesIndex;
+          }
+        }
+      }
+      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(
+          renderer, mappedInput, std::move(page), rs::sideMarginPx(SETTINGS.screenMargin), rs::kTextTop,
+          clipping.text, std::move(vocabulary));
       if (!lookup) {
         LOG_ERR("CLIP", "OOM: dictionary lookup activity");
         requestUpdate();
         return;
       }
-      startActivityForResult(std::move(lookup), [this](const ActivityResult& result) {
+      startActivityForResult(std::move(lookup), [this, clipping, spineIndex, pageNumber, pageCount, layoutSignature,
+                                                 bookTitle, author, chapterTitle](const ActivityResult& result) {
+        // Returning from the dictionary restarts the auto-turn interval:
+        // the loop was suspended while the definition was on screen.
+        lastPageTurnTime = millis();
+        if (const auto* dictResult = std::get_if<DictionaryResult>(&result.data);
+            dictResult && dictResult->highlightRequested) {
+          // ElementX: the definition popup asked to highlight the passage
+          // this lookup came from. Same highlight as the Clip branch
+          // below; the selection is captured by value because this
+          // lambda outlives the ClipSelection result handler.
+          const uint16_t startPage = static_cast<uint16_t>(pageNumber + clipping.startPageOffset);
+          const uint16_t endPage = static_cast<uint16_t>(pageNumber + clipping.endPageOffset);
+          if (section && currentSpineIndex == spineIndex && endPage < section->pageCount) {
+            section->currentPage = endPage;
+            currentPageVisibleOffset = section->getVisibleTextOffsetForPage(endPage);
+          }
+          const uint16_t paragraphIndex =
+              section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;
+          const auto addResult =
+              CLIPPINGS.addClipping(spineIndex, startPage, endPage, pageCount, clipping.startWordIndex,
+                                    clipping.endWordIndex, clipping.wordCount, chapterTitle.c_str(), paragraphIndex,
+                                    clipping.text, layoutSignature, clipping.startOffset, clipping.endOffset);
+          bool exported = false;
+          if (addResult == ClippingStore::AddResult::Added) {
+            exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, startPage + 1, clipping.text);
+          }
+          clippingMessage = addResult == ClippingStore::AddResult::LimitReached ? StrId::STR_CLIPPING_LIMIT_REACHED
+                            : exported                                          ? StrId::STR_CLIPPING_SAVED
+                            : addResult == ClippingStore::AddResult::Added      ? StrId::STR_CLIPPING_EXPORT_FAILED
+                                                                                : StrId::STR_CLIPPING_FAILED;
+          showClippingMessage = true;
+          clippingMessageTime = millis();
+          requestUpdate();
+          return;
+        }
         if (!result.isCancelled && !mappedInput.hasTouch()) openDictionaryWordSelect();
       });
       return;
@@ -584,6 +678,12 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   if (!section || currentPageFootnotes.empty()) return;
+  // ElementX: the card never rides along into the footnote selector (or the
+  // navigation the single-footnote path takes). Hidden only once the
+  // selector really launches: on the early return above nothing re-renders,
+  // so hiding first would leave the card pixels on the glass with the state
+  // saying hidden.
+  hideLightLevelIndicator(/*repaint=*/false);
   if (currentPageFootnotes.size() == 1) {
     navigateToHref(currentPageFootnotes[0].href, true);
     return;
@@ -629,6 +729,9 @@ void EpubReaderActivity::openClippings() {
     return;
   }
   startActivityForResult(std::move(list), [this](const ActivityResult& result) {
+    // Returning from the clippings list restarts the auto-turn interval:
+    // the loop was suspended while the list was on screen.
+    lastPageTurnTime = millis();
     if (!result.isCancelled) {
       if (const auto* progress = std::get_if<ProgressChangeResult>(&result.data)) {
         applyProgressChange(*progress);
@@ -743,26 +846,41 @@ void EpubReaderActivity::loop() {
   const auto touch =
       ReaderUtils::detectTouchPageTurn(renderer, mappedInput, ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
 
-  if (showBookmarkMessage && (millis() - bookmarkMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+  if (showBookmarkMessage && (millis() - bookmarkMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
     showBookmarkMessage = false;
     requestUpdate();
   }
 
-  if (showDictionaryMessage && (millis() - dictionaryMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+  if (showTouchMessage && (millis() - touchMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
+    showTouchMessage = false;
+    requestUpdate();
+  }
+
+  if (showDictionaryMessage && (millis() - dictionaryMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
     showDictionaryMessage = false;
     requestUpdate();
   }
 
-  if (showFontDamagedMessage && (millis() - fontDamagedMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+  if (showFontDamagedMessage && (millis() - fontDamagedMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
     showFontDamagedMessage = false;
     requestUpdate();
   }
+
+  expireLightLevelIndicator();
 
   // The toolbar reader menu owns all input while shown, ahead of the automatic page turn
   // below: the More panel's rate popup switches automatic turning on and leaves the panel
   // open, so the timer must neither flip the page under it nor eat the panel's next
   // Confirm/Back release.
   if (overlay != Overlay::None) {
+    // ElementX: the mapped touch toggle still fires while the toolbar/More
+    // panel is up; other mapped actions are dropped while the panel is open
+    // (each merged action lives for a single frame, so it cannot wait for
+    // the panel to close). The merged action is a single frame, so check it
+    // here or the press is lost.
+    if (ReaderUtils::mergedButtonAction(mappedInput) == HomeButtonAction::ToggleTouch && handleButtonMapAction()) {
+      return;
+    }
     if (usesToolbarMenu()) {
       // Hold the interval at zero elapsed so closing the panel starts a fresh one.
       lastPageTurnTime = millis();
@@ -779,53 +897,93 @@ void EpubReaderActivity::loop() {
 
   int selectionX = 0;
   int selectionY = 0;
-  if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
+  if (!atEndOfBook && SETTINGS.isReaderTouchEnabled() && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
     pendingManualTurn = 0;
     startClipSelection(selectionX, selectionY);
     return;
   }
 
-  switch (mappedInput.homeButtonAction()) {
+  // ElementX: the edge light drag (brightness / warmth) is handled once, in
+  // handleReaderGestures(); muse's ReaderUtils::handleEdgeLightDrag path is
+  // compiled but not called here (B2 reconciles).
+  // ReaderMenu is intentionally absent: opening the reader menu pauses the
+  // turn instead of stopping it (the second switch below opens the menu on
+  // this same tick; the classic menu restarts the interval on close and the
+  // toolbar holds it while it is up). The other actions navigate away or
+  // change the content, so they still stop the turn outright.
+  // The merged action is a single frame: capture it once so the auto-turn
+  // block below can skip this tick for ReaderMenu -- otherwise the turn
+  // could consume the tick (page turn, render lock, no section) and the
+  // menu would never open.
+  const HomeButtonAction mergedAction = ReaderUtils::mergedButtonAction(mappedInput);
+  switch (mergedAction) {
     case HomeButtonAction::Bookmark:
     case HomeButtonAction::Sync:
     case HomeButtonAction::Dictionary:
     case HomeButtonAction::Footnotes:
     case HomeButtonAction::CreateClipping:
+    case HomeButtonAction::FontSizeUp:
+    case HomeButtonAction::FontSizeDown:
+    case HomeButtonAction::SkipChapter:
       automaticPageTurnActive = false;
       break;
     default:
       break;
   }
 
-  if (automaticPageTurnActive) {
-    // ElementX: opening the tap menu (Confirm / centre tap) only PAUSES the automatic turn (the overlay holds
-    // the timer and closing it re-arms a fresh interval); Back switches it off.
+  if (automaticPageTurnActive && mergedAction == HomeButtonAction::ToggleTouch) {
+    // Hold the interval like the ReaderMenu does, so a toggle fired just
+    // before the interval elapsed does not turn the page on the next tick.
+    lastPageTurnTime = millis();
+  }
+
+  if (automaticPageTurnActive && mergedAction != HomeButtonAction::ReaderMenu &&
+      mergedAction != HomeButtonAction::ToggleTouch) {
+    const bool touchOpensMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
     if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      // Back leaves the reader: a hard stop, not a pause.
       automaticPageTurnActive = false;
       requestUpdate();
       return;
     }
-
-    if (!section) {
-      requestUpdate();
-      return;
-    }
-
-    if (RenderLock::peek()) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || touchOpensMenu) {
+      // The reader menu opens below on this tick (Confirm release / centre
+      // tap): hold the interval so no page turns under the opening gesture
+      // and let the menu pause the turn -- the toolbar holds the interval
+      // while it is up, the classic menu restarts it when it closes. The
+      // menu-open code below vibrates for a touch menu gesture, so this
+      // branch must not vibrate as well.
       lastPageTurnTime = millis();
-      return;
-    }
+    } else {
+      if (!section) {
+        requestUpdate();
+        return;
+      }
 
-    if ((millis() - lastPageTurnTime) >= pageTurnDuration) {
-      const bool succeeded = pageTurn(true);
-      notePageTurn(true, succeeded);
-      requestUpdate();
-      return;
+      if (RenderLock::peek()) {
+        lastPageTurnTime = millis();
+        return;
+      }
+
+      const unsigned long elapsed = millis() - lastPageTurnTime;
+      if (elapsed >= pageTurnDuration) {
+        // The loop was suspended for more than a whole interval (a menu
+        // child, the dictionary, a section build): restart the interval
+        // instead of turning the page the instant the reader comes back.
+        if (elapsed >= 2 * pageTurnDuration) {
+          lastPageTurnTime = millis();
+        } else {
+          const bool succeeded = pageTurn(true);
+          notePageTurn(true, succeeded);
+          requestUpdate();
+          return;
+        }
+      }
     }
   }
 
-  if (showClippingMessage && (millis() - clippingMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+  if (showClippingMessage && (millis() - clippingMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
     showClippingMessage = false;
     requestUpdate();
   }
@@ -839,6 +997,13 @@ void EpubReaderActivity::loop() {
     return;
   }
   const bool endOfBookMenuOpen = endOfBookMenuActive();
+
+  // ElementX button map: font-size and chapter-skip actions from the home
+  // key, the L+R chord, or the side buttons. Handled before the confirm and
+  // menu switches so a hold never also turns a page.
+  if (handleButtonMapAction()) {
+    return;
+  }
 
   const unsigned long confirmHoldMs = confirmLongPressThreshold();
   // wasLongPressed() suppresses the release that follows it, so leave it unpolled while
@@ -884,7 +1049,7 @@ void EpubReaderActivity::loop() {
   }
 
   if (!endOfBookMenuOpen) {
-    switch (mappedInput.homeButtonAction()) {
+    switch (ReaderUtils::mergedButtonAction(mappedInput)) {
       case HomeButtonAction::Bookmark:
         if (!showBookmarkMessage) {
           addBookmark();
@@ -908,19 +1073,36 @@ void EpubReaderActivity::loop() {
         else
           openReaderMenu();
         return;
+      case HomeButtonAction::Back:
+        // A mapped Back action (home-key tap, chord, or side button) behaves
+        // like a short Back press: footnote first, then home / file browser.
+        // handleBackNavigation() below would do the same from the Button::Back
+        // wiring, but this switch runs first and must not fall through to it.
+        if (footnoteDepth > 0) {
+          restoreSavedPosition();
+        } else if (SETTINGS.backShortToFileBrowser) {
+          activityManager.goToFileBrowser(bookPath.c_str());
+        } else {
+          onGoHome();
+        }
+        return;
       default:
         break;
     }
   }
 
   // Link taps take priority over the reader-menu and page-turn zones.
-  if (!atEndOfBook && !currentPageLinks.empty() && SETTINGS.touchReaderControls && mappedInput.hasTouch()) {
+  if (!atEndOfBook && !currentPageLinks.empty() && SETTINGS.isReaderTouchEnabled() && mappedInput.hasTouch()) {
     int touchX = 0;
     int touchY = 0;
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
       const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
                                                       currentPageLinkMarginTop);
       if (link) {
+        // A tap in the centre menu zone is also the menu gesture: the turn
+        // used to stop on it (and the tap was swallowed), so keep the stop
+        // even though the tap now navigates.
+        if (ReaderUtils::isTouchMenuGesture(renderer, mappedInput)) automaticPageTurnActive = false;
         navigateToHref(link->href, true);
         haptic_feedback::touchAction();
         return;
@@ -977,7 +1159,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if ((!endOfBookMenuOpen && mappedInput.homeButtonAction() == HomeButtonAction::Footnotes) ||
+  if ((!endOfBookMenuOpen && ReaderUtils::mergedButtonAction(mappedInput) == HomeButtonAction::Footnotes) ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES &&
        mappedInput.wasReleased(MappedInputManager::Button::Power) &&
        !mappedInput.wasReleased(MappedInputManager::Button::Down))) {
@@ -1006,7 +1188,8 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
+  auto [prevTriggered, nextTriggered, fromTilt] =
+      ReaderUtils::detectPageTurn(mappedInput, !SETTINGS.sideButtonMapActive());
   prevTriggered = prevTriggered || touch.prev;
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) {
@@ -1026,7 +1209,10 @@ void EpubReaderActivity::loop() {
 
   const unsigned long heldMs = (touch.prev || touch.next) ? touch.heldMs : mappedInput.getHeldTime();
   const bool longPress = !fromTilt && heldMs >= ReaderUtils::SKIP_HOLD_MS;
-  if (longPress && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP) {
+  // With the ElementX map active the hold actions come from
+  // handleButtonMapAction() above; these legacy branches only run when the
+  // map is off (every map entry at Ignore).
+  if (longPress && !SETTINGS.sideButtonMapActive() && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP) {
     const bool succeeded = skipPages(nextTriggered ? 1 : -1);
     notePageTurn(false, succeeded);
     if (succeeded && (touch.prev || touch.next)) haptic_feedback::touchAction(true);
@@ -1034,7 +1220,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (longPress && SETTINGS.longPressButtonBehavior == SETTINGS.ORIENTATION_CHANGE) {
+  if (longPress && !SETTINGS.sideButtonMapActive() && SETTINGS.longPressButtonBehavior == SETTINGS.ORIENTATION_CHANGE) {
     const uint8_t newOrientation =
         nextTriggered ? (SETTINGS.orientation - 1 + SETTINGS.ORIENTATION_COUNT) % SETTINGS.ORIENTATION_COUNT
                       : (SETTINGS.orientation + 1) % SETTINGS.ORIENTATION_COUNT;
@@ -1098,6 +1284,8 @@ void EpubReaderActivity::jumpToPercent(int percent) {
     pendingPercentJump = true;
     section.reset();
   }
+  // Restart the auto-turn interval after the jump.
+  lastPageTurnTime = millis();
   requestUpdate();
 }
 
@@ -1116,6 +1304,8 @@ void EpubReaderActivity::applyProgressChange(const ProgressChangeResult& sync) {
       nextPageNumber = std::max(0, sync.page);
       section.reset();
     }
+    // Restart the auto-turn interval after the jump.
+    lastPageTurnTime = millis();
     requestUpdate();
     return;
   }
@@ -1148,6 +1338,8 @@ void EpubReaderActivity::applyProgressChange(const ProgressChangeResult& sync) {
   } else if (!section) {
     nextPageNumber = targetPage;
   }
+  // Restart the auto-turn interval after the jump.
+  lastPageTurnTime = millis();
   requestUpdate();
 }
 
@@ -1205,6 +1397,8 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
             pendingAnchor = chapterResult.anchor;
             nextPageNumber = 0;
             section.reset();
+            // Restart the auto-turn interval after the jump.
+            lastPageTurnTime = millis();
             requestUpdate();
           });
       break;
@@ -1430,6 +1624,10 @@ void EpubReaderActivity::applyOrientation(const uint8_t orientation) {
 }
 
 void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption) {
+  // Single writer of the stored rate: the classic menu and the More panel
+  // both read it back, so the two menu styles can no longer disagree. Clamped
+  // to a valid index -- the menu indexes its rate labels with this value.
+  autoTurnOption = selectedPageTurnOption < std::size(PAGE_TURN_RATES) ? selectedPageTurnOption : 0;
   if (selectedPageTurnOption == 0 || selectedPageTurnOption >= std::size(PAGE_TURN_RATES)) {
     automaticPageTurnActive = false;
     return;
@@ -1497,6 +1695,10 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 
 bool EpubReaderActivity::skipPages(int amount) {
   if (!section) return false;
+  // A chapter skip restarts the auto-turn interval: the loop caller already
+  // stops the turn, but a remote skip does not, so the jump must not be
+  // followed by an immediate turn on return.
+  lastPageTurnTime = millis();
   bleturner::acknowledgeLinkNote();
   if (amount > 0) {
     RenderLock lock;
@@ -1595,13 +1797,20 @@ void EpubReaderActivity::render(RenderLock&& lock) {
 
 bool EpubReaderActivity::remoteShortcut(const bool readerMenu) {
   if (!section) return false;
-  automaticPageTurnActive = false;
   if (!readerMenu) {
+    // Clip selection is a manual action: stop the turn outright.
+    automaticPageTurnActive = false;
     startClipSelection();
-  } else if (usesToolbarMenu()) {
-    openOverlay(Overlay::Menu);
   } else {
-    openReaderMenu();
+    // Opening the menu only pauses the turn (see loop()): it stays active
+    // through the menu and resumes with a fresh interval on close. Hold the
+    // interval now so no page turns under the opening menu.
+    lastPageTurnTime = millis();
+    if (usesToolbarMenu()) {
+      openOverlay(Overlay::Menu);
+    } else {
+      openReaderMenu();
+    }
   }
   return true;
 }
@@ -1648,6 +1857,10 @@ void EpubReaderActivity::renderBook() {
   };
 
   const auto showBuildError = [this](const char* message = nullptr) {
+    // ElementX: the error screen replaces the page, so the card is gone
+    // from the glass — drop the state with it instead of letting a later
+    // render repaint it.
+    lightIndicator.visible = false;
     renderer.clearScreen();
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -1895,6 +2108,7 @@ void EpubReaderActivity::renderBook() {
     renderer.displayBuffer();
     pageBufferStale = false;
     automaticPageTurnActive = false;
+    lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
     showPendingSyncSaveError();
     return;
   }
@@ -1905,6 +2119,7 @@ void EpubReaderActivity::renderBook() {
     renderStatusBar();
     renderer.displayBuffer();
     automaticPageTurnActive = false;
+    lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
     showPendingSyncSaveError();
     return;
   }
@@ -1926,6 +2141,7 @@ void EpubReaderActivity::renderBook() {
         renderer.clearScreen();
         renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
         renderer.displayBuffer();
+        lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
         showPendingSyncSaveError();
         return;
       }
@@ -1974,6 +2190,13 @@ void EpubReaderActivity::renderBook() {
     GUI.drawPopup(renderer, bookmarkRemoved ? tr(STR_BOOKMARK_REMOVED) : tr(STR_BOOKMARK_ADDED));
   }
 
+  if (showTouchMessage) {
+    // tr() only takes a bare key, so resolve the key first like the
+    // clipping message does with I18N.get().
+    const StrId message = touchMessageShowsEnabled ? StrId::STR_TOUCH_ENABLED : StrId::STR_TOUCH_DISABLED;
+    GUI.drawPopup(renderer, I18N.get(message));
+  }
+
   if (showDictionaryMessage) {
     GUI.drawPopup(renderer, tr(STR_DICT_NO_DICT_SET));
   }
@@ -1990,6 +2213,11 @@ void EpubReaderActivity::renderBook() {
   if (showClippingMessage) {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
+
+  // ElementX: repaint the light-level card over the fresh page when a drag
+  // is live or lingering; the next page render drops it once the card hides.
+  // Runs under the render task's lock, so this is the locked variant.
+  if (lightIndicator.visible) paintLightLevelIndicatorLocked();
 
   pageBufferStale = false;  // the page is back in the framebuffer
 
@@ -2130,6 +2358,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
     // A4 replaces the whole frame with its gray planes, including the status bar.
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
+    // The corner bookmark ribbon is pure black: it must also reach the gray
+    // planes, or the absolute-grayscale image path (which replaces the full
+    // page with its planes) would drop it on image pages.
+    drawCornerBookmark(orientedMarginTop, orientedMarginRight);
   };
 
   if (pageHasImagesNeedingDecode) {
@@ -2142,6 +2374,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
+  drawCornerBookmark(orientedMarginTop, orientedMarginRight);
   const auto tBwRender = millis();
 
   // A sheet is open over this page (Fonte re-pagination, bookmark toggle ...): renderBook() paints the chrome onto
@@ -2621,6 +2854,17 @@ void EpubReaderActivity::fillSheetData() {
 }
 
 void EpubReaderActivity::openOverlay(Overlay target) {
+  // ElementX: the card never rides along under the menu chrome. Hide it and
+  // mark the framebuffer stale so this open takes the requestUpdate path and
+  // the page re-renders without the card instead of painting the chrome over
+  // pixels that still show it. (pageBufferStale is reused here for its
+  // documented invariant — never paint chrome straight onto a framebuffer
+  // that does not hold the clean page — not only for background-build
+  // framebuffer loans.)
+  if (lightIndicator.visible) {
+    hideLightLevelIndicator(/*repaint=*/false);
+    pageBufferStale = true;
+  }
   mappedInput.resetHomeButtonInput();
   // Leaving the Fonte sheet with a change still waiting for its debounce: apply it now (the page is re-built below).
   if (textApplyPending && target != Overlay::Text) commitPendingText(true);
@@ -2779,6 +3023,21 @@ void EpubReaderActivity::stepFontSize(const int steps) {
   haptic_feedback::touchAction();
   applyReaderTextSettings();
   requestUpdate();
+}
+
+// ElementX button map: one font-size step per mapped hold event (muse feature).
+bool EpubReaderActivity::stepReaderFontSize(const int delta) {
+  const auto points = readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName);
+  if (points.empty()) return false;
+  const int cur = snapToNearestPointSize(points, SETTINGS.fontPointSize);
+  int idx = 0;
+  for (size_t i = 0; i < points.size(); i++)
+    if (points[i] == cur) idx = static_cast<int>(i);
+  const int next = std::clamp(idx + delta, 0, static_cast<int>(points.size()) - 1);
+  if (points[next] == SETTINGS.fontPointSize) return false;  // already at the limit
+  SETTINGS.fontPointSize = points[next];
+  applyTextSettingLive();
+  return true;
 }
 
 // Value pill for the edge drags, painted over the page like the sheets are: one async FAST refresh, no page redraw.
@@ -3391,6 +3650,8 @@ void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool s
     nextPageNumber = 0;
     section.reset();
   }
+  // Restart the auto-turn interval after the jump.
+  lastPageTurnTime = millis();
   requestUpdate();
   LOG_DBG("ERS", "Navigated to spine %d for href: %s", targetSpineIndex, hrefStr.c_str());
 }
@@ -3454,6 +3715,8 @@ void EpubReaderActivity::restoreSavedPosition() {
     nextPageNumber = pos.pageNumber;
     section.reset();
   }
+  // Restart the auto-turn interval after the jump.
+  lastPageTurnTime = millis();
   requestUpdate();
 }
 
@@ -3534,6 +3797,44 @@ void EpubReaderActivity::updateBookmarkFlag() {
   currentPageBookmarked = std::any_of(cachedBookmarks.begin(), cachedBookmarks.end(), [&](const BookmarkEntry& b) {
     return bookmarkMatchesProgress(b, currentSpineIndex, section->currentPage, pageCount, pageRange);
   });
+}
+
+bool EpubReaderActivity::isCornerBookmarkTap() const {
+  if (!SETTINGS.isReaderTouchEnabled() || !mappedInput.hasTouch() || !section || !epub) return false;
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.wasScreenTapped(x, y)) return false;
+  // Logical (orientation-aware) coordinates, like the page-turn zones in
+  // ReaderUtils::detectTouchPageTurn: top-right in every orientation.
+  // 64 px is about one fingertip on the 800x480 panel and 1.7% of a
+  // portrait page, so the carve-out of the "next page" tap zone stays small.
+  const int width = renderer.getScreenWidth();
+  return x >= width - kCornerBookmarkZonePx && y < kCornerBookmarkZonePx;
+}
+
+void EpubReaderActivity::drawCornerBookmark(const int orientedMarginTop, const int orientedMarginRight) const {
+  if (!currentPageBookmarked) return;
+  // The corner bitmap and its draw dimensions must agree: a future edit to
+  // one side that forgets the other would read past the array.
+  static_assert(sizeof(BookmarkCornerIcon) == kCornerBookmarkIconHeight * ((kCornerBookmarkIconWidth + 7) / 8),
+                "BookmarkCornerIcon size must match its draw dimensions");
+  // Wider ribbon than the status-bar icon (BookmarkCornerIcon, 22x16), hung
+  // from the visible top edge at the right. The oriented margins already
+  // include the user screen margin, so subtract it to land on the viewable
+  // edge; the top viewableInset px sit behind the bezel, and the icon starts
+  // just below them. It paints a 22x16 box at the right edge (less where the
+  // screen margin applies), and only on bookmarked pages. Clear cells paint
+  // white, like the old icon.
+  const int x = renderer.getScreenWidth() - (orientedMarginRight - SETTINGS.screenMargin) - kCornerBookmarkIconWidth;
+  const int y = orientedMarginTop - SETTINGS.screenMargin;
+  constexpr int bytesPerRow = (kCornerBookmarkIconWidth + 7) / 8;
+  for (int row = 0; row < kCornerBookmarkIconHeight; ++row) {
+    for (int col = 0; col < kCornerBookmarkIconWidth; ++col) {
+      const uint8_t byte = BookmarkCornerIcon[row * bytesPerRow + col / 8];
+      const uint8_t mask = 1U << (7 - (col % 8));
+      renderer.drawPixel(x + col, y + row, (byte & mask) != 0);
+    }
+  }
 }
 
 ScreenshotInfo EpubReaderActivity::getScreenshotInfo() const {

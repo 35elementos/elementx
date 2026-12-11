@@ -80,6 +80,11 @@ bool g_elementxSleepRequested = false;
 namespace {
 constexpr unsigned long X4PRO_POWER_DOUBLE_CLICK_MS = 500;
 constexpr unsigned long X4PRO_POWER_CLICK_MAX_HOLD_MS = 300;
+// ElementX light-shortcut hub: two shortcuts fired close together (e.g. the
+// L+R chord landing on the same frame as a held Home key) must flip the
+// frontlight once, not twice. toggleFrontlight() drops a repeat toggle
+// inside this window; the first toggle is never delayed.
+constexpr unsigned long FRONTLIGHT_TOGGLE_COALESCE_MS = 300;
 }  // namespace
 
 // A wake hold must never become an in-app power-button action.  Boot may continue
@@ -115,15 +120,19 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 
 #endif  // OMIT_FONTS
 
-EpdFont smallFont(&ubuntu_8_regular);
+// ElementX: the built-in UI faces are Montserrat (OFL), generated from
+// static Regular/Bold instances of the Montserrat variable font — see
+// lib/EpdFont/scripts/convert-builtin-fonts.sh. The fallback stack
+// (NotoSans/Hebrew/Arabic + Vietnamese cut) is unchanged from upstream.
+EpdFont smallFont(&montserrat_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
 
-EpdFont ui10RegularFont(&ubuntu_10_regular);
-EpdFont ui10BoldFont(&ubuntu_10_bold);
+EpdFont ui10RegularFont(&montserrat_10_regular);
+EpdFont ui10BoldFont(&montserrat_10_bold);
 EpdFontFamily ui10FontFamily(10, &ui10RegularFont, &ui10BoldFont);
 
-EpdFont ui12RegularFont(&ubuntu_12_regular);
-EpdFont ui12BoldFont(&ubuntu_12_bold);
+EpdFont ui12RegularFont(&montserrat_12_regular);
+EpdFont ui12BoldFont(&montserrat_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
@@ -216,11 +225,28 @@ void restartToHomeAfterStorageHandoff() {
 
 void toggleFrontlight() {
   if (!Frontlight.present()) return;
+  // Coalescence guard (see FRONTLIGHT_TOGGLE_COALESCE_MS): simultaneous
+  // shortcut triggers converge here, so a second call inside the window is
+  // a duplicate of the first toggle, not a deliberate toggle back.
+  static unsigned long lastToggleAt = 0;
+  const unsigned long now = millis();
+  if (lastToggleAt != 0 && now - lastToggleAt < FRONTLIGHT_TOGGLE_COALESCE_MS) return;
+  lastToggleAt = now;
   const bool lightOn = !Frontlight.isOn();
   Frontlight.setOn(lightOn);
   SETTINGS.frontlightOn = lightOn ? 1 : 0;
   SETTINGS.saveToFile();
   LOG_INF("LIGHT", "Frontlight toggled %s", lightOn ? "on" : "off");
+}
+
+// ElementX: night mode (inverted output polarity) as a mappable button
+// action, mirroring toggleFrontlight(). Same one-line toggle the reader
+// menu, the frontlight panel, and the slide switch already use.
+void toggleNightMode() {
+  SETTINGS.screenInverted = SETTINGS.screenInverted == 0 ? 1 : 0;
+  SETTINGS.saveToFile();
+  activityManager.requestUpdate();
+  LOG_INF("LIGHT", "Night mode toggled %s", SETTINGS.screenInverted ? "on" : "off");
 }
 
 // Applies the slide switch's position to the bound function at boot, on each
@@ -1085,10 +1111,27 @@ void loop() {
 #endif
 
   // Refresh screen when power button is short-pressed with FORCE_REFRESH setting.
-  if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
+  // ElementX: the home key, the L+R chord, and the side-button map can all
+  // carry these global actions; the reader leaves them alone and they land here.
+  // Light-shortcut hub (Ajustes -> Botões -> Atalhos da luz frontal): the
+  // L+R chord has its own switch, gated here. The Home hold is gated where
+  // its action is selected (MappedInputManager) and the Power double-click
+  // where it is detected (handleX4ProFrontlightDoubleClick); toggleFrontlight()
+  // coalesces simultaneous triggers so the light flips only once.
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight ||
+      mappedInputManager.sideButtonAction() == HomeButtonAction::ToggleFrontlight ||
+      (mappedInputManager.sideChordAction() == HomeButtonAction::ToggleFrontlight &&
+       SETTINGS.lightShortcutChordEnabled)) {
     toggleFrontlight();
   }
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleDark ||
+      mappedInputManager.sideChordAction() == HomeButtonAction::ToggleDark ||
+      mappedInputManager.sideButtonAction() == HomeButtonAction::ToggleDark) {
+    toggleNightMode();
+  }
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::Refresh ||
+      mappedInputManager.sideChordAction() == HomeButtonAction::Refresh ||
+      mappedInputManager.sideButtonAction() == HomeButtonAction::Refresh ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FORCE_REFRESH &&
        mappedInputManager.wasReleased(MappedInputManager::Button::Power))) {
     LOG_DBG("MAIN", "Manual screen refresh triggered");

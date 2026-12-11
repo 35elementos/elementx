@@ -60,10 +60,25 @@ void DictionaryWordSelectActivity::performLookup() {
   const bool found = ok && dict.lookup(lookupText.c_str(), definition, headword, &result);
 
   if (found) {
+    // Keep the reader page alive for the definition popup: the popup draws
+    // the card over this page. The page is released when the popup expands
+    // to full screen or closes (with the definition activity).
+    std::unique_ptr<Page> background;
     {
       RenderLock lock;
       popup = Popup::None;
-      page.reset();
+      background = std::move(page);
+    }
+    // Record the lookup in the vocabulary history. A failed export must never
+    // prevent the definition from opening, so it only logs.
+    // The record is written before the definition activity is created on
+    // purpose: moving the record after creation would need a copy of the
+    // definition string on every lookup. The only gap is an OOM while
+    // creating the activity, which then leaves a history entry for a lookup
+    // that did succeed but was never shown.
+    if (SETTINGS.vocabularyHistoryEnabled &&
+        !VocabularyStore::append(vocabulary, lookupText, headword, definition, dict.definitionsAreHtml())) {
+      LOG_ERR("VOCAB", "Could not save successful dictionary lookup");
     }
     auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(headword),
                                                                     std::move(definition), dict.definitionsAreHtml());
@@ -75,6 +90,13 @@ void DictionaryWordSelectActivity::performLookup() {
       requestUpdate();
       return;
     }
+    // Hand the book context to the definition activity so words followed
+    // inside the definition are recorded with the same context.
+    activity->setVocabularyContext(std::move(vocabulary));
+    // ElementX: show the definition as a popup card over the reader page
+    // instead of a separate full screen. The page moved out above is the
+    // card's background; it is released when the popup closes or expands.
+    activity->enablePopup(std::move(background), marginLeft, marginTop, fontId);
     startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
       setResult(ActivityResult{result});
       finish();

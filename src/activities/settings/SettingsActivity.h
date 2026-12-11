@@ -29,10 +29,17 @@ enum class SettingAction {
   Language,
   DownloadFonts,
   TextSettings,
+  Vocabulary,
+  HighlightsVocabulary,
   Plugins,
   KeyboardLayouts,
   HomeButton,
   About,
+  LightShortcuts,
+  SideButtons,
+  TouchReading,
+  EdgeGestures,
+  PowerButton,
 };
 
 struct SettingInfo {

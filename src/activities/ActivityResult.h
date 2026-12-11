@@ -76,13 +76,20 @@ struct FootnoteResult {
   std::string href;
 };
 
+// Outcome of a dictionary definition popup: the reader highlights the
+// passage the lookup came from when requested. Only the popup sets this;
+// the full-screen definition never produces it.
+struct DictionaryResult {
+  bool highlightRequested = false;
+};
+
 struct FilePathResult {
   std::string path;
 };
 
-using ResultVariant =
-    std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
-                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult>;
+using ResultVariant = std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult,
+                                   IntervalResult, PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult,
+                                   FootnoteResult, DictionaryResult, FilePathResult>;
 
 struct ActivityResult {
   bool isCancelled = false;

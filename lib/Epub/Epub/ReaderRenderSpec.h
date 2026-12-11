@@ -24,6 +24,10 @@ struct ReaderRenderSpec {
   bool embeddedStyle = true;
   uint8_t imageRendering = 0;
   bool focusReadingEnabled = false;
+  // ElementX Bionic Reading: same bold-prefix mechanism as Focus Reading,
+  // with its own split rule (see ParsedText::addWord). Mutually exclusive
+  // with Focus Reading; Bionic wins when both are set.
+  bool bionicReadingEnabled = false;
 };
 
 // Stable signature for clipping anchors. Page-local word ordinals are valid
@@ -49,5 +53,6 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.embeddedStyle);
   mix(spec.imageRendering);
   mix(spec.focusReadingEnabled);
+  mix(spec.bionicReadingEnabled);
   return signature == 0 ? 1 : signature;
 }

@@ -68,9 +68,10 @@ class ClipSelectionActivity final : public Activity {
   size_t pageCount() const { return borrowedPages.empty() ? pages.size() : borrowedPages.size(); }
   const Page& pageAt(size_t index) const { return *(borrowedPages.empty() ? pages[index] : borrowedPages[index]); }
   bool isLookup() const { return mode != Mode::Clip; }
-  int firstAction() const { return lookupAvailable ? 0 : 1; }
-  int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : 3 - firstAction(); }
-  int actionAt(int x, int y) const;
+  void showSelectionCard();
+  void confirmCopy();
+  bool buildRangeText(std::string& text);
+  void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
   int closestInRow(uint16_t row, int centerX) const;
   int wordAt(int x, int y) const;
   int dragWordAt(int x, int y) const;
@@ -80,12 +81,9 @@ class ClipSelectionActivity final : public Activity {
   void moveVertical(int direction);
   void selectIndex(int index);
   void moveToPage(int pageOffset);
-  void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
   void loopButtons();
   bool handleButtons(uint8_t buttons);
   Rect handleRect(int index, bool start) const;
-  Rect actionRect() const;
-  int selectionTop() const;
   int textOffset() const;
   int textXOffset() const;
   void cancel();

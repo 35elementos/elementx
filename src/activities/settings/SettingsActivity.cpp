@@ -25,16 +25,20 @@
 #include "KOReaderSettingsActivity.h"
 #include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
+#include "LightShortcutsActivity.h"
 #include "MappedInputManager.h"
 #include "OpdsServerListActivity.h"
 #include "OtaUpdateActivity.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
+#include "SettingsSubsetActivity.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/reader/HighlightsVocabularyActivity.h"
+#include "activities/reader/VocabularyListActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -48,9 +52,15 @@ namespace {
 // Shared-list filtering for this board; false drops the row from the device UI
 // (it stays in the shared list for the web settings API).
 SettingsSection sectionFor(const SettingInfo& setting);
+// True when a Controls row belongs to one of the ElementX Controls submenus
+// (defined below); those rows render in the submenu, not the flat list.
+bool isControlsSubmenuKey(const char* key);
 
 bool showOnDevice(const SettingInfo& setting) {
   if (sectionFor(setting) == SettingsSection::End || home_button::isSetting(setting.valuePtr)) return false;
+  // ElementX Controls submenus own these rows; the flat list shows the
+  // submenu entry instead (values unchanged, still in the shared list).
+  if (isControlsSubmenuKey(setting.key)) return false;
   // The sunlight fading fix is a grayscale-waveform compensation that does
   // not apply on the X4 Pro / X4 Classic (plain OTP waveform, same panels).
   if (setting.valuePtr == &CrossPointSettings::fadingFix && (BoardConfig::isX4Pro() || BoardConfig::isX4Classic())) {
@@ -83,6 +93,58 @@ SettingsSection sectionFor(const SettingInfo& setting) {
 
 // Device-only action rows added per section, beyond the shared list.
 constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
+
+// ElementX Controls submenus (no-scroll settings): each group lists the
+// SettingInfo keys it owns, in display order. Rows with these keys are
+// hidden from the flat Controls list (showOnDevice) and rendered by
+// SettingsSubsetActivity instead; values and persistence are untouched.
+struct ControlsSubset {
+  StrId title;
+  SettingAction action;
+  std::span<const char* const> keys;
+};
+constexpr const char* SIDE_BUTTON_KEYS[] = {"sideLeftTapAction",  "sideLeftDoubleTapAction",  "sideLeftHoldAction",
+                                            "sideRightTapAction", "sideRightDoubleTapAction", "sideRightHoldAction",
+                                            "sideChordAction"};
+// Board gating may erase keys (getSettingsList() drops rows that do not
+// apply to the board), and the submenu silently renders only the keys that
+// are present — e.g. "longPressMenuFunction" is erased on touch boards
+// (SettingsList.h), so this group shows 4 rows on the X4 Pro and fewer
+// elsewhere (2 on button boards with a Home key). That is by design: the
+// same subset works across boards, and no row is ever lost — an erased key
+// has no UI anywhere, a present key renders here.
+constexpr const char* TOUCH_READING_KEYS[] = {"touchReaderControls", "pageTurnGesture", "previousPageGesture",
+                                              "tapForReaderMenu", "longPressMenuFunction"};
+constexpr const char* EDGE_GESTURE_KEYS[] = {"edgeBrightnessEnabled", "edgeWarmthEnabled", "edgeGesturesSwapped"};
+constexpr const char* POWER_BUTTON_KEYS[] = {"doubleClickPwrLight", "shortPwrBtn"};
+constexpr ControlsSubset CONTROLS_SUBSETS[] = {
+    {StrId::STR_SIDE_BUTTONS, SettingAction::SideButtons, SIDE_BUTTON_KEYS},
+    {StrId::STR_TOUCH_READING, SettingAction::TouchReading, TOUCH_READING_KEYS},
+    {StrId::STR_EDGE_GESTURES, SettingAction::EdgeGestures, EDGE_GESTURE_KEYS},
+    {StrId::STR_POWER_BUTTON, SettingAction::PowerButton, POWER_BUTTON_KEYS},
+};
+bool isControlsSubmenuKey(const char* key) {
+  if (key == nullptr) return false;
+  for (const auto& subset : CONTROLS_SUBSETS) {
+    for (const char* k : subset.keys) {
+      if (std::strcmp(key, k) == 0) return true;
+    }
+  }
+  return false;
+}
+
+// True when at least one key of the subset is present in the shared list.
+// Board gating erases rows (e.g. edge gestures without frontlight, touch
+// rows without touch), so a subset with no rows must not get a row that
+// opens an empty screen.
+bool subsetHasRows(const ControlsSubset& subset, const std::vector<SettingInfo>& all) {
+  for (const char* key : subset.keys) {
+    for (const auto& setting : all) {
+      if (setting.key != nullptr && std::strcmp(setting.key, key) == 0) return true;
+    }
+  }
+  return false;
+}
 }  // namespace
 
 void SettingsActivity::rebuildSettings() {
@@ -112,8 +174,24 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
+  addAction(SettingsSection::Reader, StrId::STR_VOCABULARY, SettingAction::Vocabulary);
+  addAction(SettingsSection::Reader, StrId::STR_HIGHLIGHTS_AND_VOCABULARY, SettingAction::HighlightsVocabulary);
   if (BoardConfig::hasHomeKey()) {
     addAction(SettingsSection::Controls, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
+  }
+  // ElementX light-shortcut hub: one switch per frontlight shortcut. The
+  // Power double-click only exists on the X4 Pro, so the hub lives here.
+#if FREEINK_CAP_FRONTLIGHT
+  if (BoardConfig::isX4Pro()) {
+    addAction(SettingsSection::Controls, StrId::STR_LIGHT_SHORTCUTS, SettingAction::LightShortcuts);
+  }
+#endif
+  // ElementX Controls submenus: one row per group, in the order above; the
+  // grouped rows leave the flat list (showOnDevice) so Controls fits on
+  // one page without scrolling. A group with no rows on this board (board
+  // gating erased all its keys) gets no row — it would open an empty screen.
+  for (const auto& subset : CONTROLS_SUBSETS) {
+    if (subsetHasRows(subset, all)) addAction(SettingsSection::Controls, subset.title, subset.action);
   }
   if (!BoardConfig::hasTouch()) {
     addAction(SettingsSection::Controls, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
@@ -295,6 +373,48 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
         return;
       }
+      case SettingAction::LightShortcuts: {
+        auto activity = makeUniqueNoThrow<LightShortcutsActivity>(renderer, mappedInput);
+        if (!activity) {
+          LOG_ERR("SET", "OOM: Light shortcuts");
+          return;
+        }
+        startActivityForResult(std::move(activity), resultHandler);
+        break;
+      }
+      case SettingAction::SideButtons:
+      case SettingAction::TouchReading:
+      case SettingAction::EdgeGestures:
+      case SettingAction::PowerButton: {
+        // ElementX Controls submenu: the grouped rows render in a
+        // SettingsSubsetActivity and save there. On return, rebuild the
+        // flat list (not just repaint): rows whose visibility depends on
+        // a value changed inside the submenu — pwrBtnFootnoteBack on the
+        // short power button, sideButtonLayout on the button map — would
+        // otherwise stay stale until re-entering Settings. Dependent rows
+        // are appended after the action rows, so the submenu row index is
+        // stable; the clamp is only safety.
+        const ControlsSubset* subset = nullptr;
+        for (const auto& candidate : CONTROLS_SUBSETS) {
+          if (candidate.action == setting.action) {
+            subset = &candidate;
+            break;
+          }
+        }
+        if (subset == nullptr) return;
+        auto activity = makeUniqueNoThrow<SettingsSubsetActivity>(renderer, mappedInput, subset->title, subset->keys);
+        if (!activity) {
+          LOG_ERR("SET", "OOM: Controls submenu");
+          return;
+        }
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) {
+          const int selected = nav.selected.load();
+          rebuildSettings();
+          nav.selected = std::min(selected, static_cast<int>(settings.size()) - 1);
+          requestUpdate();
+        });
+        break;
+      }
       case SettingAction::RemapFrontButtons:
         startActivityForResult(std::make_unique<ButtonRemapActivity>(renderer, mappedInput), resultHandler);
         break;
@@ -375,6 +495,20 @@ void SettingsActivity::toggleSelectedSetting() {
                                  // TextSettingsActivity saves on each change; no save needed here.
                                  rebuildSettings();
                                });
+        break;
+      case SettingAction::Vocabulary:
+        if (auto activity = makeUniqueNoThrow<VocabularyListActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: VocabularyListActivity");
+        }
+        break;
+      case SettingAction::HighlightsVocabulary:
+        if (auto activity = makeUniqueNoThrow<HighlightsVocabularyActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: HighlightsVocabularyActivity");
+        }
         break;
       case SettingAction::Language:
         // Row labels are translated once in rebuildRowItems() and don't
@@ -473,6 +607,10 @@ void SettingsActivity::openSleepTimeoutPicker() {
 
 std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
   if (setting.action == SettingAction::HomeButton) return tr(STR_CONFIGURE);
+  if (setting.action == SettingAction::LightShortcuts) return tr(STR_CONFIGURE);
+  if (setting.action == SettingAction::SideButtons || setting.action == SettingAction::TouchReading ||
+      setting.action == SettingAction::EdgeGestures || setting.action == SettingAction::PowerButton)
+    return tr(STR_CONFIGURE);
   if (setting.action == SettingAction::Plugins) return SETTINGS.pluginsEnabled ? tr(STR_ENABLED) : tr(STR_DISABLED);
   if (setting.type == SettingType::ENUM && setting.valuePtr != nullptr) {
     // Guard like the valueGetter branch below: a corrupt/migrated settings

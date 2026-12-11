@@ -141,8 +141,12 @@ void ActivityManager::loop() {
       // The header back button shares this band; its taps stay Back.
       statusBarTap = mappedInput.wasScreenTapped(tx, ty) && ty < 44 && !HeaderBackTapTarget::contains(tx, ty);
     }
+    // ElementX: with reader touch off, the top-edge swipe must not open the
+    // light panel from a reader either (the reader ignores all touch).
+    const bool readerTouchOff =
+        currentActivity && currentActivity->isReaderActivity() && !SETTINGS.isReaderTouchEnabled();
     if (!locked && mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
-        (statusBarTap || mappedInput.wasLightPanelGesture())) {
+        (statusBarTap || (mappedInput.wasLightPanelGesture() && !readerTouchOff))) {
       haptic_feedback::touchAction();
       pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
       return;

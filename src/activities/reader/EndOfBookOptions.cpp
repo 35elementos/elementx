@@ -134,8 +134,10 @@ EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(const MappedInputMana
   // (press-triggered by default, release-triggered when a long-press behavior is
   // configured, same rule as ReaderUtils::detectPageTurn). This matters on entry: with
   // press-triggered turns, the press that turned the final page already fired in the
-  // reader, and its release must not double-fire into this menu.
-  const bool usePress = SETTINGS.longPressButtonBehavior == CrossPointSettings::OFF;
+  // reader, and its release must not double-fire into this menu. With the
+  // ElementX button map active the reader turns pages on release, so the menu
+  // navigates on release too.
+  const bool usePress = SETTINGS.longPressButtonBehavior == CrossPointSettings::OFF && !SETTINGS.sideButtonMapActive();
   const auto triggered = [&](const MappedInputManager::Button button) {
     return usePress ? input.wasPressed(button) : input.wasReleased(button);
   };
@@ -204,7 +206,7 @@ void EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& i
 
   // The list renders through the FreeInkApp so its rows register touch hit
   // rects; renderUi re-derives the device context, picking up any rotation
-  // since construction (reader menu rotate).
+  // since construction.
   renderUi();
 
   const auto labels = input.mapLabels(tr(STR_BACK), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));

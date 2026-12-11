@@ -273,7 +273,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t xtcStatusBarMode = XTC_STATUS_BAR_HIDE;
   // Clock display in status bar (any board whose RTC probe succeeds)
   uint8_t statusBarClock = STATUS_BAR_CLOCK_RIGHT;
-  // ElementX: one-time migration marker for the minimal reader footer default.
+  // ElementX: one-time migration marker for the minimal reader footer default
+  // (shared by both lines of development; persisted manually, see toJson).
   uint8_t elementxFooterMigrated = 0;
   // ElementX: one-time migration marker for the toolbar reader menu default.
   uint8_t elementxMenuMigrated = 0;
@@ -328,9 +329,81 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // X4 Pro: double-click power toggles the frontlight. Disabling frees the
   // power button for shortPwrBtn actions without the double-click wait.
   uint8_t doubleClickPwrLight = 1;
-  uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Home);
-  uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
-  uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::ReaderMenu);
+  // ElementX light-shortcut hub (Ajustes -> Botões -> Atalhos da luz
+  // frontal): one switch per frontlight shortcut, all on by default. The
+  // L+R chord switch gates the chord's ToggleFrontlight dispatch in
+  // main.cpp; the Home-hold switch gates the hold action in
+  // MappedInputManager (a hold bound to another action keeps it). The
+  // Power double-click reuses the doubleClickPwrLight switch above.
+  uint8_t lightShortcutChordEnabled = 1;
+  uint8_t lightShortcutHomeHoldEnabled = 1;
+  // ElementX default: the center (home) key goes Back on tap and toggles
+  // reader touch on double-tap — the touch on/off shortcut Wellington asked
+  // for — while long-press does nothing unless the user configures it. The
+  // frontlight keeps its own shortcuts (L+R chord, Power double-click, Home
+  // hold) in the light-shortcut hub; the stock double-tap-to-toggle-light
+  // binding is gone from the factory default.
+  uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Back);
+  uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleTouch);
+  uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+  // ElementX configurable side-button map: one action per physical side
+  // button (left = BTN_UP, right = BTN_DOWN on the X4 Pro) and gesture, plus
+  // the L+R chord. Values are HomeButtonAction indices (append-only enum).
+  // Factory defaults are Wellington's original-system layout: left tap turns
+  // to the next page, right tap to the previous page, holding a side button
+  // changes the font size, and both together toggle the frontlight.
+  uint8_t sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::NextPage);
+  uint8_t sideLeftDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+  uint8_t sideLeftHoldAction = static_cast<uint8_t>(HomeButtonAction::FontSizeUp);
+  uint8_t sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::PreviousPage);
+  uint8_t sideRightDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+  uint8_t sideRightHoldAction = static_cast<uint8_t>(HomeButtonAction::FontSizeDown);
+  uint8_t sideChordAction = static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
+  // One-time ElementX button-map migration flag (persisted manually, see toJson).
+  // 0 = the stock-file migration below has not run yet.
+  uint8_t elementxButtonMapMigrated = 0;
+  // One-time ElementX touch-gesture migration flag (persisted manually, see toJson).
+  // 0 = the stock-file migration below has not run yet.
+  uint8_t elementxTouchGestureMigrated = 0;
+  // One-time ElementX center double-tap migration flag (persisted manually,
+  // see toJson). 0 = the stock-file adoption in fromJson has not run yet.
+  uint8_t elementxHomeDoubleTapMigrated = 0;
+  // True when any per-button ElementX map entry is configured: the map owns
+  // the side buttons and the legacy layout/long-press paths stand down. With
+  // every entry at Ignore the map is off and stock behavior applies. The
+  // chord is deliberately excluded: it is a two-button gesture that does not
+  // need the tap/hold paths stood down, so a chord-only configuration keeps
+  // the legacy paging (the chord suppression in MappedInputManager still
+  // keeps a chord press from also turning a page).
+  // Known limitation: the legacy Side Button Layout row stays visible and
+  // still drives the map-off fallback and non-reader surfaces (e.g. the OPDS
+  // browser), but changing it after the one-shot migration does not re-sync
+  // the map's tap actions — the map owns reading direction while active.
+  bool sideButtonMapActive() const {
+    using Action = HomeButtonAction;
+    return sideLeftTapAction != static_cast<uint8_t>(Action::Ignore) ||
+           sideLeftDoubleTapAction != static_cast<uint8_t>(Action::Ignore) ||
+           sideLeftHoldAction != static_cast<uint8_t>(Action::Ignore) ||
+           sideRightTapAction != static_cast<uint8_t>(Action::Ignore) ||
+           sideRightDoubleTapAction != static_cast<uint8_t>(Action::Ignore) ||
+           sideRightHoldAction != static_cast<uint8_t>(Action::Ignore);
+  }
+  // True when any mapped gesture exists, chord included: the input machine
+  // must run even when the reader keeps the legacy paths (chord-only config).
+  bool sideButtonMapConfigured() const {
+    return sideButtonMapActive() || sideChordAction != static_cast<uint8_t>(HomeButtonAction::Ignore);
+  }
+  // ElementX: single predicate for the reader-touch master switch, so the
+  // gating sites do not each repeat the raw field (and the bool coercion of
+  // the uint8_t) in their own spelling.
+  bool isReaderTouchEnabled() const { return touchReaderControls == TOUCH_READER_ON; }
+  // ElementX: flip the reader-touch master switch (persisted). The single
+  // writer for the toggle action, shared by the reader, the toolbar overlay
+  // and the classic menu, so the three entry points cannot drift apart.
+  void toggleReaderTouch() {
+    touchReaderControls = touchReaderControls == TOUCH_READER_ON ? TOUCH_READER_OFF : TOUCH_READER_ON;
+    saveToFile();
+  }
   // EPUB reading orientation settings
   // 0 = portrait (default), 1 = landscape clockwise, 2 = inverted, 3 = landscape counter-clockwise
   uint8_t orientation = PORTRAIT;
@@ -388,6 +461,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t embeddedStyle = 1;
   // Focus Reading - emphasizes the first part of words with bold
   uint8_t focusReadingEnabled = 0;
+  // ElementX Bionic Reading - bolds the first letters of each word (own split
+  // rule, same mechanism as Focus Reading). Mutually exclusive with Focus
+  // Reading; Bionic wins when both are set (see readerRenderSpec()).
+  uint8_t bionicReadingEnabled = 0;
+  // Save successful dictionary lookups to the vocabulary history
+  // (/Vocabulary.txt on the SD card). ElementX default: on, so looked-up
+  // words are kept without an extra step; upstream CrossPoint defaults off.
+  uint8_t vocabularyHistoryEnabled = 1;
   uint8_t readerMenuStyle = READER_MENU_TOOLBAR;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
@@ -426,8 +507,18 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Master reader-touch toggle on boards with a touch controller.
   uint8_t touchReaderControls = TOUCH_READER_ON;
   // Which gestures turn the page in each direction (PAGE_TURN_GESTURE).
-  uint8_t pageTurnGesture = SWIPE_ONLY;
-  uint8_t previousPageGesture = SWIPE_ONLY;
+  // ElementX default: side taps turn pages (stock 2.0.0 was swipe-only).
+  uint8_t pageTurnGesture = TAP_AND_SWIPE;
+  uint8_t previousPageGesture = TAP_AND_SWIPE;
+  // ElementX edge light gestures: a vertical drag on a screen edge while
+  // reading adjusts the frontlight without leaving the book — right edge =
+  // brightness, left edge = colour temperature. edgeGesturesSwapped flips
+  // the sides (left-handed use); each edge can be switched off on its own.
+  // No migration: the stock firmware has no such keys, so fresh installs
+  // and stock files alike take these defaults.
+  uint8_t edgeBrightnessEnabled = 1;
+  uint8_t edgeWarmthEnabled = 1;
+  uint8_t edgeGesturesSwapped = 0;
   // Reader menu open gesture (SHOW_READER_MENU: off / center tap / bottom-edge
   // up-swipe). Only surfaced on home-key boards, where Home is the capacitive
   // key and the bottom edge is free; elsewhere it stays at the Tap default.

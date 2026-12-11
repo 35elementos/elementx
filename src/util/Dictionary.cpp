@@ -822,7 +822,7 @@ std::string Dictionary::cleanWord(const char* word) {
 
 void Dictionary::stemVariants(const std::string& word, std::vector<std::string>& out) {
   out.clear();
-  out.reserve(6);
+  out.reserve(10);
   const size_t n = word.size();
   const auto add = [&out](std::string v) {
     if (std::find(out.begin(), out.end(), v) == out.end()) out.push_back(std::move(v));
@@ -848,6 +848,66 @@ void Dictionary::stemVariants(const std::string& word, std::vector<std::string>&
     add(word.substr(0, n - 3) + "e");                                      // making -> make
     if (n >= 5 && word[n - 4] == word[n - 5]) add(word.substr(0, n - 4));  // running -> run
   }
+
+  // Portuguese: plurals whose singular changes the ending. A wrong guess is
+  // harmless — it only matches when the variant is a real headword.
+  if (endsWith("\xC3\xB5es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // corações -> coração
+  if (endsWith("\xC3\xA3es")) add(word.substr(0, n - 4) + "\xC3\xA3o");  // pães -> pão
+  if (endsWith("ais")) add(word.substr(0, n - 3) + "al");                // animais -> animal
+  if (endsWith("\xC3\xA9is")) add(word.substr(0, n - 4) + "el");         // papéis -> papel
+  if (endsWith("\xC3\xB3is")) add(word.substr(0, n - 4) + "ol");         // faróis -> farol
+  if (endsWith("is")) add(word.substr(0, n - 2) + "il");                 // barris -> barril
+  if (endsWith("ns")) add(word.substr(0, n - 2) + "m");                  // jovens -> jovem
+
+  // Portuguese: regular verb forms back to the infinitive (-ar/-er/-ir).
+  // Irregular verbs (disse, estava, foram) have no recoverable stem and rely
+  // on the dictionary's own .syn index when it lists them.
+  if (endsWith("ando")) add(word.substr(0, n - 4) + "ar");  // falando -> falar
+  if (endsWith("endo")) add(word.substr(0, n - 4) + "er");  // comendo -> comer
+  if (endsWith("indo")) add(word.substr(0, n - 4) + "ir");  // partindo -> partir
+  if (endsWith("ado")) add(word.substr(0, n - 3) + "ar");   // falado -> falar
+  if (endsWith("ada")) add(word.substr(0, n - 3) + "ar");   // falada -> falar
+  if (endsWith("ido")) {
+    add(word.substr(0, n - 3) + "er");  // comido -> comer
+    add(word.substr(0, n - 3) + "ir");  // partido -> partir
+  }
+  if (endsWith("ida")) {
+    add(word.substr(0, n - 3) + "er");  // comida -> comer
+    add(word.substr(0, n - 3) + "ir");  // partida -> partir
+  }
+  if (endsWith("amos")) add(word.substr(0, n - 4) + "ar");  // falamos -> falar
+  if (endsWith("emos")) add(word.substr(0, n - 4) + "er");  // comemos -> comer
+  if (endsWith("imos")) add(word.substr(0, n - 4) + "ir");  // partimos -> partir
+  if (endsWith("aram")) add(word.substr(0, n - 4) + "ar");  // falaram -> falar
+  if (endsWith("eram")) add(word.substr(0, n - 4) + "er");  // comeram -> comer
+  if (endsWith("iram")) add(word.substr(0, n - 4) + "ir");  // partiram -> partir
+  if (endsWith("avam")) add(word.substr(0, n - 4) + "ar");  // falavam -> falar
+  if (endsWith("aria")) add(word.substr(0, n - 4) + "ar");  // falaria -> falar
+  if (endsWith("eria")) add(word.substr(0, n - 4) + "er");  // comeria -> comer
+  if (endsWith("iria")) add(word.substr(0, n - 4) + "ir");  // partiria -> partir
+  if (endsWith("ava")) add(word.substr(0, n - 3) + "ar");   // falava -> falar
+  if (endsWith("aste")) add(word.substr(0, n - 4) + "ar");  // falaste -> falar
+  if (endsWith("este")) add(word.substr(0, n - 4) + "er");  // comeste -> comer
+  if (endsWith("iste")) add(word.substr(0, n - 4) + "ir");  // partiste -> partir
+  if (endsWith("ou")) add(word.substr(0, n - 2) + "ar");    // falou -> falar
+  if (endsWith("eu")) add(word.substr(0, n - 2) + "er");    // comeu -> comer
+  if (endsWith("iu")) add(word.substr(0, n - 2) + "ir");    // partiu -> partir
+  if (endsWith("ei")) add(word.substr(0, n - 2) + "ar");    // falei -> falar
+  if (endsWith("am")) {
+    add(word.substr(0, n - 2) + "ar");  // falam -> falar
+    add(word.substr(0, n - 2) + "er");
+    add(word.substr(0, n - 2) + "ir");
+  }
+  if (endsWith("em")) add(word.substr(0, n - 2) + "er");  // comem -> comer
+  if (endsWith("iam")) {
+    add(word.substr(0, n - 3) + "er");  // comiam -> comer
+    add(word.substr(0, n - 3) + "ir");  // partiam -> partir
+  }
+  if (endsWith("ia")) {
+    add(word.substr(0, n - 2) + "er");  // comia -> comer
+    add(word.substr(0, n - 2) + "ir");  // partia -> partir
+    add(word.substr(0, n - 2) + "ar");
+  }
 }
 
 bool Dictionary::lookup(const char* word, std::string& definitionOut, std::string& matchedHeadwordOut,
@@ -856,10 +916,14 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     if (outResult) *outResult = r;
   };
   setResult(LookupResult::NotFound);
-  // cleanWord plus three stem variants can retain five input-sized buffers,
-  // including growth of a concatenated variant. Keep the viewer intact on OOM.
+  // cleanWord plus the stem variants can retain nine input-sized buffers:
+  // at most six are retained at once (cleaned plus five Portuguese variants
+  // -- "comiam" yields five: two from -iam plus three from -am -- or
+  // cleaned plus three English ones), plus transient growth while a variant
+  // is built. Budgeted as nine to stay conservative. Keep the viewer intact
+  // on OOM.
   const size_t wordBytes = word ? strlen(word) + 1 : 1;
-  const size_t workingBytes = 5 * wordBytes + 6 * sizeof(std::string) + DEFINITION_HEAP_HEADROOM_BYTES;
+  const size_t workingBytes = 9 * wordBytes + 10 * sizeof(std::string) + DEFINITION_HEAP_HEADROOM_BYTES;
   const auto heap = HalMemory::getDefaultHeap();
   if (heap.freeBytes < workingBytes || heap.largestBlockBytes < 2 * wordBytes) {
     LOG_ERR("DICT", "Low heap for lookup (%u byte working set)", static_cast<unsigned>(workingBytes));

@@ -402,8 +402,7 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
         fui::bitmapFromIcon(icon_moon_32), fui::bitmapFromIcon(icon_refresh_cw_32),
         fui::bitmapFromIcon(icon_reader_text_24), fui::bitmapFromIcon(icon_pointer_32),
         fui::bitmapFromIcon(SETTINGS.ble.enabled ? icon_bluetooth_32 : icon_bluetooth_off_32)};
-    const bool enabled[kTileCount] = {SETTINGS.screenInverted != 0, false, false,
-                                      SETTINGS.touchReaderControls != CrossPointSettings::TOUCH_READER_OFF,
+    const bool enabled[kTileCount] = {SETTINGS.screenInverted != 0, false, false, SETTINGS.isReaderTouchEnabled(),
                                       SETTINGS.ble.enabled != 0};
     static constexpr fui::Rotation rotations[] = {fui::Rotation::None, fui::Rotation::CW90, fui::Rotation::R180,
                                                   fui::Rotation::CCW90};

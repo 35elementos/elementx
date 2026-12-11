@@ -112,6 +112,12 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (dictionaryName[0] != '\0') {
     doc["dictionaryName"] = dictionaryName;
   }
+  // ElementX button-map migration flag — not in SettingsList, save manually.
+  doc["elementxButtonMapMigrated"] = elementxButtonMapMigrated;
+  // ElementX touch-gesture migration flag — not in SettingsList, save manually.
+  doc["elementxTouchGestureMigrated"] = elementxTouchGestureMigrated;
+  // ElementX center double-tap migration flag — not in SettingsList, save manually.
+  doc["elementxHomeDoubleTapMigrated"] = elementxHomeDoubleTapMigrated;
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
   doc["longPressMenuFunction"] = longPressMenuFunction;
@@ -220,6 +226,66 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     needsResave = true;
   }
 
+  // ElementX button map: stock 2.0.0 files predate the map keys, so a file
+  // that still carries sideButtonLayout but no map key is a stock file. Adopt
+  // the user's existing choices once: the side layout picks the tap
+  // directions and the old long-press behavior picks the hold actions. Fresh
+  // installs never reach this (no file, so the struct defaults — Wellington's
+  // layout — stand), and a file that already has map keys keeps them. The
+  // marker is persisted manually (see toJson).
+  elementxButtonMapMigrated = doc["elementxButtonMapMigrated"] | (uint8_t)0;
+  if (!elementxButtonMapMigrated) {
+    if (doc["sideLeftTapAction"].isNull() && !doc["sideButtonLayout"].isNull()) {
+      bool sideButtonsDisabled = false;
+      switch (sideButtonLayout) {
+        case PREV_NEXT:
+          sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::PreviousPage);
+          sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::NextPage);
+          break;
+        case NEXT_PREV:
+          // Already the ElementX factory default; kept explicit for clarity.
+          sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::NextPage);
+          sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::PreviousPage);
+          break;
+        case NEXT_NEXT:
+          sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::NextPage);
+          sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::NextPage);
+          break;
+        case PREV_PREV:
+          sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::PreviousPage);
+          sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::PreviousPage);
+          break;
+        case SIDE_BUTTONS_DISABLED:
+        default:
+          // Stock disabled means fully inert: taps, holds, and the chord
+          // alike, so the hold mapping below must not re-arm them (e.g. to
+          // font size) and the chord must not stay on its struct default.
+          sideLeftTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideRightTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideLeftHoldAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideRightHoldAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideChordAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideButtonsDisabled = true;
+          break;
+      }
+      if (!sideButtonsDisabled) {
+        if (longPressButtonBehavior == CHAPTER_SKIP) {
+          sideLeftHoldAction = static_cast<uint8_t>(HomeButtonAction::SkipChapter);
+          sideRightHoldAction = static_cast<uint8_t>(HomeButtonAction::SkipChapter);
+        } else if (longPressButtonBehavior == ORIENTATION_CHANGE) {
+          // Rotation on button hold is not part of the ElementX map; the user
+          // still rotates from the text menu or Settings.
+          sideLeftHoldAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+          sideRightHoldAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+        }
+        // OFF keeps the struct defaults: hold changes the font size.
+      }
+      needsResave = true;
+    }
+    elementxButtonMapMigrated = 1;
+    needsResave = true;
+  }
+
   const auto indentSpaces = doc["paragraphIndentSpaces"];
   const bool hasSavedWidth = indentSpaces.is<int>();
   const int savedWidth = hasSavedWidth ? indentSpaces.as<int>() : 0;
@@ -239,6 +305,40 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       previousPageGesture = pageTurnGesture;
       needsResave = true;
     }
+  }
+
+  // ElementX touch gestures: stock 2.0.0 defaults both directions to
+  // SWIPE_ONLY, so side taps never turned pages. Adopt TAP_AND_SWIPE once,
+  // when the file still carries the untouched stock pair; any other saved
+  // value marks the gestures as user-chosen and is preserved. A file with
+  // only one gesture key cannot come from a stock or UI save (both keys are
+  // always written together), so a lone SWIPE_ONLY is stock residue too and
+  // adopts the new default, while any other lone value is preserved and the
+  // missing direction already picked up the new struct default. Files without
+  // the keys already picked up the new struct defaults in the generic loop
+  // above (or the legacy combined-mode split just before this), so they need
+  // no change. The marker is persisted manually (see toJson).
+  elementxTouchGestureMigrated = doc["elementxTouchGestureMigrated"] | (uint8_t)0;
+  if (!elementxTouchGestureMigrated) {
+    const bool hasNextGesture = !doc["pageTurnGesture"].isNull();
+    const bool hasPreviousGesture = !doc["previousPageGesture"].isNull();
+    if (hasNextGesture && hasPreviousGesture) {
+      if (pageTurnGesture == SWIPE_ONLY && previousPageGesture == SWIPE_ONLY) {
+        pageTurnGesture = TAP_AND_SWIPE;
+        previousPageGesture = TAP_AND_SWIPE;
+        needsResave = true;
+      }
+    } else if (hasNextGesture && pageTurnGesture == SWIPE_ONLY) {
+      // Lone stock residue: the missing direction already defaults to
+      // TAP_AND_SWIPE, so only this one needs adopting.
+      pageTurnGesture = TAP_AND_SWIPE;
+      needsResave = true;
+    } else if (hasPreviousGesture && previousPageGesture == SWIPE_ONLY) {
+      previousPageGesture = TAP_AND_SWIPE;
+      needsResave = true;
+    }
+    elementxTouchGestureMigrated = 1;
+    needsResave = true;
   }
 
   if (doc["sleepTimeoutMinutes"].isNull() && !doc["sleepTimeout"].isNull()) {
@@ -290,6 +390,47 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       s.homeButtonLongPressAction = static_cast<uint8_t>(LEGACY[s.longPressMenuFunction]);
       needsResave = true;
     }
+  }
+
+  // ElementX center double-tap: stock 2.0.0 bound it to ToggleFrontlight,
+  // so a stock file carries that binding even when the user never touched
+  // the Home-key settings. Adopt the ElementX default (ToggleTouch) once,
+  // with its own one-shot marker — NOT under elementxButtonMapMigrated,
+  // which the side-button migration already consumed on every ElementX
+  // install and which never touched the Home keys. The double-tap is the
+  // signal: it must still hold the stock ToggleFrontlight, while tap and
+  // hold only need to sit on a known default. Tap accepts stock Home and
+  // the ElementX Back; hold accepts every value the legacy hold migration
+  // above can produce from longPressMenuFunction (Sync, Ignore, Bookmark,
+  // Dictionary, ReaderMenu, CreateClipping), so a user who only set the
+  // old stock hold — or only changed tap or hold in the picker to a
+  // default — is still adopted. Any other hold value could only come from
+  // the Home picker and marks the Home key as user-configured, as does any
+  // double-tap value other than the stock ToggleFrontlight; both are
+  // preserved, including a deliberate double-tap-to-light. The remaining
+  // false positive is a user who deliberately rebuilt a default-looking
+  // combination with double-tap ToggleFrontlight; they can re-pick the
+  // light in Ajustes -> Botoes. This runs after the legacy hold migration
+  // above, so a hold derived from longPressMenuFunction is seen by the
+  // test. Files without Home keys already picked up the new struct
+  // default in the generic loop.
+  elementxHomeDoubleTapMigrated = doc["elementxHomeDoubleTapMigrated"] | (uint8_t)0;
+  if (!elementxHomeDoubleTapMigrated) {
+    const bool tapIsDefault = homeButtonTapAction == static_cast<uint8_t>(HomeButtonAction::Home) ||
+                              homeButtonTapAction == static_cast<uint8_t>(HomeButtonAction::Back);
+    const bool holdIsDefault = homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::Sync) ||
+                               homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::Ignore) ||
+                               homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::Bookmark) ||
+                               homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::Dictionary) ||
+                               homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::ReaderMenu) ||
+                               homeButtonLongPressAction == static_cast<uint8_t>(HomeButtonAction::CreateClipping);
+    if (tapIsDefault && holdIsDefault &&
+        homeButtonDoubleTapAction == static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight)) {
+      homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleTouch);
+      needsResave = true;
+    }
+    elementxHomeDoubleTapMigrated = 1;
+    needsResave = true;
   }
 
   // SD card font family name — not in SettingsList, load manually
@@ -412,7 +553,11 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   spec.embeddedStyle = embeddedStyle != 0;
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;
-  spec.focusReadingEnabled = focusReadingEnabled != 0;
+  // Bionic Reading wins over Focus Reading when both are on (both toggles can
+  // be on in settings.json via the flat Settings list); the engine therefore
+  // never applies both emphasis rules to the same word.
+  spec.bionicReadingEnabled = bionicReadingEnabled != 0;
+  spec.focusReadingEnabled = focusReadingEnabled != 0 && bionicReadingEnabled == 0;
   return spec;
 }
 

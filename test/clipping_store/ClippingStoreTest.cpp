@@ -12,6 +12,11 @@ std::string storePath() {
     if (path.ends_with(".bin")) return path;
   return "";
 }
+std::string fileText(const std::string& path) {
+  const auto found = fake::files.find(path);
+  if (found == fake::files.end()) return "";
+  return std::string(found->second->bytes.begin(), found->second->bytes.end());
+}
 }  // namespace
 
 TEST(ClippingStore, FailedLoadCannotPublishOrOverwriteValidPrefix) {
@@ -280,4 +285,125 @@ TEST(ClippingStore, MoveRefusesExistingDestinationHistoryAndDeleteCleansSidecars
   EXPECT_FALSE(Storage.exists((path + ".deleted").c_str()));
   EXPECT_FALSE(Storage.exists((path + ".bak").c_str()));
   EXPECT_FALSE(Storage.exists((path + ".tmp").c_str()));
+}
+
+TEST(ClippingStore, LoadForStorePathRoundTripsHeader) {
+  fake::reset();
+  ClippingStore store;
+  ASSERT_TRUE(store.loadForBook("/book.epub", "Book", "Author", "epub"));
+  ASSERT_EQ(add(store, "one"), Result::Added);
+  ASSERT_EQ(add(store, "two", "Other Chapter"), Result::Added);
+  store.unload();
+  const auto path = storePath();
+  ASSERT_FALSE(path.empty());
+  ASSERT_TRUE(store.loadForStorePath(path));
+  EXPECT_EQ(store.loadedBookTitle(), "Book");
+  EXPECT_EQ(store.loadedBookAuthor(), "Author");
+  EXPECT_EQ(store.loadedBookPath(), "/book.epub");
+  EXPECT_EQ(store.clippingCount(), 2u);
+  std::string text;
+  ASSERT_TRUE(store.readClippingText(1, text));
+  EXPECT_EQ(text, "two");
+  store.unload();
+  EXPECT_FALSE(store.isLoaded());
+}
+
+TEST(ClippingStore, ListStorePathsFindsOnlyStores) {
+  fake::reset();
+  ClippingStore store;
+  ASSERT_TRUE(store.loadForBook("/one.epub", "One", "", "epub"));
+  ASSERT_EQ(add(store), Result::Added);
+  store.unload();
+  ASSERT_TRUE(store.loadForBook("/two.epub", "Two", "", "epub"));
+  ASSERT_EQ(add(store), Result::Added);
+  store.unload();
+  // Sidecars are not stores.
+  fake::add("/.crosspoint/clippings/epub_123.bin.bak");
+  fake::add("/.crosspoint/clippings/epub_123.bin.tmp");
+  std::vector<std::string> paths;
+  ASSERT_TRUE(ClippingStore::listStorePaths(paths));
+  EXPECT_EQ(paths.size(), 2u);
+  for (const auto& path : paths) {
+    EXPECT_TRUE(path.starts_with("/.crosspoint/clippings/epub_"));
+    EXPECT_TRUE(path.ends_with(".bin"));
+  }
+}
+
+TEST(ClippingStore, ExportHighlightsMarkdownGroupsBooks) {
+  fake::reset();
+  ClippingStore store;
+  ASSERT_TRUE(store.loadForBook("/book.epub", "Book", "Author", "epub"));
+  ASSERT_EQ(add(store, "line one\nline two"), Result::Added);
+  ASSERT_EQ(add(store, "second", "Later"), Result::Added);
+  store.unload();
+  ASSERT_TRUE(store.loadForBook("/other.epub", "Other", "", "epub"));
+  ASSERT_EQ(add(store, "other text"), Result::Added);
+  store.unload();
+
+  ASSERT_TRUE(ClippingStore::exportHighlightsMarkdown("/Highlights.md"));
+  EXPECT_FALSE(Storage.exists("/Highlights.md.tmp"));
+  const std::string md = fileText("/Highlights.md");
+  EXPECT_TRUE(md.starts_with("# Highlights\n\n"));
+  EXPECT_TRUE(md.find("## Book (Author)\n\n") != std::string::npos);
+  EXPECT_TRUE(md.find("> line one\n> line two\n") != std::string::npos);
+  EXPECT_TRUE(md.find("*Chapter — p. 1") != std::string::npos);
+  EXPECT_TRUE(md.find("*Later — p. 1") != std::string::npos);
+  EXPECT_TRUE(md.find("## Other\n\n") != std::string::npos);
+  EXPECT_TRUE(md.find("> other text\n") != std::string::npos);
+  EXPECT_TRUE(md.find("\n---\n") != std::string::npos);
+  // The export leaves the singleton unloaded.
+  EXPECT_FALSE(ClippingStore::getInstance().isLoaded());
+}
+
+TEST(ClippingStore, ExportSingleBookWritesBookFile) {
+  fake::reset();
+  ClippingStore store;
+  ASSERT_TRUE(store.loadForBook("/book.epub", "Book", "Author", "epub"));
+  ASSERT_EQ(add(store, "one"), Result::Added);
+  store.unload();
+  ASSERT_TRUE(store.loadForBook("/other.epub", "Other", "", "epub"));
+  ASSERT_EQ(add(store, "two"), Result::Added);
+  store.unload();
+
+  std::vector<std::string> paths;
+  ASSERT_TRUE(ClippingStore::listStorePaths(paths));
+  ASSERT_EQ(paths.size(), 2u);
+  std::string bookStore;
+  for (const auto& path : paths) {
+    ClippingStore probe;
+    ASSERT_TRUE(probe.loadForStorePath(path));
+    if (probe.loadedBookTitle() == "Book") bookStore = path;
+    probe.unload();
+  }
+  ASSERT_FALSE(bookStore.empty());
+  ASSERT_TRUE(ClippingStore::exportHighlightsMarkdown("/Highlights-Book.md", &bookStore));
+  EXPECT_FALSE(Storage.exists("/Highlights.md"));
+  const std::string md = fileText("/Highlights-Book.md");
+  EXPECT_TRUE(md.starts_with("# Book (Author)\n\n"));
+  EXPECT_TRUE(md.find("> one\n") != std::string::npos);
+  EXPECT_TRUE(md.find("two") == std::string::npos);
+}
+
+TEST(ClippingStore, ExportWithNoHighlightsFailsWithoutFile) {
+  fake::reset();
+  EXPECT_FALSE(ClippingStore::exportHighlightsMarkdown("/Highlights.md"));
+  EXPECT_FALSE(Storage.exists("/Highlights.md"));
+  EXPECT_FALSE(Storage.exists("/Highlights.md.tmp"));
+}
+
+TEST(ClippingStore, FailedExportKeepsPreviousFile) {
+  fake::reset();
+  ClippingStore store;
+  ASSERT_TRUE(store.loadForBook("/book.epub", "Book", "Author", "epub"));
+  ASSERT_EQ(add(store, "one"), Result::Added);
+  store.unload();
+  ASSERT_TRUE(ClippingStore::exportHighlightsMarkdown("/Highlights.md"));
+  const std::string good = fileText("/Highlights.md");
+  ASSERT_FALSE(good.empty());
+  // Corrupt the store: the export must fail without touching the good file.
+  auto& bytes = fake::files.at(storePath())->bytes;
+  bytes.pop_back();
+  EXPECT_FALSE(ClippingStore::exportHighlightsMarkdown("/Highlights.md"));
+  EXPECT_EQ(fileText("/Highlights.md"), good);
+  EXPECT_FALSE(Storage.exists("/Highlights.md.tmp"));
 }

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include <sdkconfig.h>
@@ -54,7 +55,30 @@ class ClippingStore {
 
   bool loadForBook(const std::string& filePath, const std::string& title, const std::string& author,
                    const std::string& bookType);
+  // Load a store file directly by its path under /.crosspoint/clippings.
+  // Title, author and book path come from the file header. Used by the
+  // highlights browser and the Markdown export, which enumerate stores
+  // without knowing the book paths the hashes were built from. Only reads;
+  // the on-disk format is unchanged (versions 1-4, see readFromFile).
+  bool loadForStorePath(const std::string& storePath);
   void unload();
+
+  bool isLoaded() const { return loaded; }
+  const std::string& loadedBookTitle() const { return bookTitle; }
+  const std::string& loadedBookAuthor() const { return bookAuthor; }
+  const std::string& loadedBookPath() const { return bookFilePath; }
+
+  // Every epub store file under /.crosspoint/clippings, as full paths.
+  // Sidecars (.bak/.tmp/.deleted) are not stores and are skipped. An absent
+  // clippings directory means no highlights, not an error.
+  static bool listStorePaths(std::vector<std::string>& out);
+  // Export highlights as Markdown to `outPath` (temp file, renamed only on
+  // success, so a failed export never destroys the last good file). With
+  // `onlyStorePath` set, only that book is exported; otherwise all books.
+  // Leaves the store unloaded. Returns false when nothing was exported or a
+  // write failed. The export reads the stores; it never rewrites them, so
+  // highlights saved by older versions keep working untouched.
+  static bool exportHighlightsMarkdown(const char* outPath, const std::string* onlyStorePath = nullptr);
 
   AddResult addClipping(uint16_t spineIndex, uint16_t startPage, uint16_t endPage, uint16_t pageCount,
                         uint16_t startWordIndex, uint16_t endWordIndex, uint16_t wordCount, const char* chapterTitle,
@@ -101,6 +125,8 @@ class ClippingStore {
   bool reserveClippings(size_t count);
   bool readFromFile();
   bool writeToFile(const std::string* replacementText = nullptr, size_t replacementIndex = SIZE_MAX);
+  void resetForLoad();
+  bool finishLoad();
 };
 
 inline bool clippingStoredRangeMatchesLayout(const Clipping& clipping, const uint16_t currentPageCount,

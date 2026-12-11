@@ -26,6 +26,18 @@ Not supported: dictionaries with 64-bit index offsets (`idxoffsetbits=64` in the
 
 The Dictionary setting only appears when at least one usable dictionary folder exists. Folders containing more than one dictionary (multiple `.idx` stems) are skipped as ambiguous.
 
+### Portuguese dictionary
+
+Any StarDict dictionary works, including Portuguese ones. For a Portuguese–Portuguese dictionary, download the Portuguese Wiktionary StarDict from the [reader-dict](https://www.reader-dict.com) project (see [Where to find dictionaries](#where-to-find-dictionaries)), extract it to a folder such as `/dictionaries/portugues/` on the SD card, and select it in **Settings → Reader → Dictionary**. The lookup understands Portuguese word forms: plurals whose singular changes the ending (*corações* → *coração*, *papéis* → *papel*) and regular verb forms (*falando*, *falou*, *falamos* → *falar*) are retried automatically when the exact form is not an entry. Irregular verbs (*disse*, *estava*, *foram*) have no recoverable stem and rely on the dictionary's own synonym index when it lists them. Any part of speech shown is part of the dictionary entry's own definition text; ElementX does not add a separate part-of-speech label.
+
+## Vocabulary
+
+Every successful lookup is saved to the vocabulary history, `/Vocabulary.txt` at the root of the SD card (one JSON record per word, with the word, headword, definition, book, chapter and page), while **Settings → Reader → Save Vocabulary Lookups** is on. ElementX keeps it on by default; turn it off to stop recording. A failed save never blocks the definition from opening. Words followed inside a definition are recorded too, with the book context of the lookup that opened it. Looking up the same word again adds another history entry; the list shows the newest entries first.
+
+- **Review:** open **Settings → Reader → Vocabulary**. Words are listed newest first with the book and page they came from. Tap a word to reopen its stored definition.
+- **Export:** long-press any word and choose **Export as Markdown** (writes `/Vocabulary.md`, one section per word) or **Export for Anki (TSV)** (writes `/Vocabulary-anki.txt`, one `word<TAB>definition` row per card, ready to import into Anki as a text file).
+- The `/Vocabulary.txt` file itself can also be copied off the SD card; each line is a self-contained JSON object.
+
 ## Looking Up Words and Phrases
 
 Two ways to start a lookup while reading:
@@ -39,13 +51,14 @@ Two ways to start a lookup while reading:
 
 1. A selection cursor appears on a word. Use **Left/Right** to navigate between words in reading order, and the side **Up/Down** buttons to jump between lines or flip across nearby pages.
 2. Press **Confirm** (**Select**) to anchor the start of the selection.
-3. **Single word:** Press **Confirm** again immediately (**Look Up**) to look up the highlighted word.
-4. **Phrase / multiple words:** Use **Left/Right** or **Up/Down** to extend the highlighted selection across words, lines, or pages. Then press **Confirm** (**Look Up**).
-5. Press **Back** at any time to cancel and return to reading.
+3. Use **Left/Right** or **Up/Down** to extend the highlighted selection across words, lines, or pages.
+4. Press **Confirm** again to open the selection card, which shows a preview of the passage and its word count, then choose **Look Up** (dictionary), **Highlight passage**, **Copy**, or **Bookmark**. Press **Back** to close the card and keep adjusting the selection, or to cancel and return to reading.
 
 **On touchscreen devices:**
 
-- Tap or drag the selection handles across words to highlight a word or phrase, then tap **Look Up**.
+- Long-press a word, then drag across the text — or drag the selection handles — to choose the first and last word. When you lift your finger, a card opens with a preview of the passage and its word count: choose **Look Up**, **Highlight passage**, **Copy**, or **Bookmark**. To keep adjusting, close the card and drag the handles again. A single word also offers **Select passage from here**, which returns to the selection so you can stretch it by touch.
+
+**Copy** saves the passage to `/Clipboard.txt` on the SD card, replacing the previous copy; pull it off over USB.
 
 On the very first lookup with a dictionary (and again whenever the `.idx` or `.syn` source file changes), the reader shows *"Indexing dictionary…"* while it builds small sidecar files next to them — a `.qidx` for the word index, and a `.sidx` when a `.syn` synonym file is present. Each sidecar is rebuilt independently, only when its own source changes. This takes a few seconds for large dictionaries and makes all subsequent lookups fast. The sidecars can be deleted safely at any time — they will simply be rebuilt.
 
@@ -60,16 +73,19 @@ On the very first lookup with a dictionary (and again whenever the `.idx` or `.s
 
 When a word is found, the definition screen shows the matched headword at the top and the definition text below, with a page counter for long definitions. A word that maps to several definitions shows them one after another, each labelled with its headword. Definitions that exceed the remaining size limit are skipped, and later definitions are still considered. If no labelled definition fits, the first definition is shown alone without an extra label.
 
+When a lookup starts while reading, the definition opens as a card over the reading page instead of a full screen: the headword sits at the top (with a page counter for long definitions), the definition paginates inside the card, and the footer offers **Highlight passage**, **View all**, and **Close**. **Highlight passage** highlights the passage the lookup came from and returns to reading. **View all** opens the same definition as a full screen — the fallback for long definitions — keeping the page. Tapping outside the card closes it and returns to reading; pressing **Back** returns to the previous definition, or closes the card and returns to reading at the first one. A long press on a word inside the card looks that word up, keeping the card open, and the vocabulary is recorded the same way as for a full-screen lookup.
+
 HTML dictionaries (`sametypesequence=h`) and XDXF dictionaries (`sametypesequence=x`) use the EPUB text-layout engine for supported formatting such as headings, bold, italics, lists, and line breaks. Unrecognized tags keep their text without special formatting. Images and CSS styling are ignored. Definitions that are too large or cannot be parsed or laid out within the available memory fall back to plain text.
 
 A readable `.ifo` file with a missing or empty `sametypesequence` enables the type stored in each entry field. HTML (`h`) and XDXF (`x`) fields use the same formatting support. Text fields are shown as text; binary fields, such as images and sounds, are skipped. Missing, empty, or unreadable `.ifo` files retain plain-text handling.
 
 Inline entries with only empty or binary fields are skipped. If all matching entries are empty, the lookup reports no match.
 
-Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.g. `ˈ ː ɹ ɪ ʊ`…) as pronunciation guide, which built-in reader fonts do not include, so they are shown as `�`. To see them, install an [SD card font](./sd-card-fonts.md) that covers IPA and select it as the reading font.
+Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.g. `ˈ ː ɹ ɪ ʊ`…) as pronunciation guide, which built-in reader fonts do not include. The pronunciation line at the start of each entry is hidden when the reading font cannot render its symbols, so it never shows as `�`; IPA symbols elsewhere in a definition can still show as `�`. To see them, install an [SD card font](./sd-card-fonts.md) that covers IPA and select it as the reading font.
 
 - **Left/Right** or side **Up/Down** — previous / next page
 - **Confirm** — select words or a phrase inside the definition, then choose **Look Up**
+- **Confirm on the popup card** — highlight the passage the lookup came from and return to reading
 - **Long press on text** — select the touched word on touchscreen devices when touch reader controls are enabled
 - **Back during selection** — cancel selection
 - **Back while reading a definition** — return to the previous definition. At the first definition, touchscreen devices return to reading; buttons-only devices return to book word selection

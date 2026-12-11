@@ -41,8 +41,8 @@ bool isPt() {
 }
 // Style names, in CLOCK_STYLE order.
 const char* styleName(uint8_t s) {
-  static const char* const PT[] = {"Onda", "Órbita", "Contraste", "Diagonal", "Brilho", "Eclipse"};
-  static const char* const EN[] = {"Wave", "Orbit", "Contrast", "Diagonal", "Spark", "Eclipse"};
+  static const char* const PT[] = {"Onda", "Órbita", "Contraste", "Arco", "Brilho", "Eclipse"};
+  static const char* const EN[] = {"Wave", "Orbit", "Contrast", "Arch", "Spark", "Eclipse"};
   if (s >= CrossPointSettings::CLOCK_STYLE_COUNT) s = 0;
   return isPt() ? PT[s] : EN[s];
 }

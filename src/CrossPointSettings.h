@@ -285,13 +285,13 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t clockUtcOffsetQ = 48;
   // Clock display format: 0 = 24-hour, 1 = 12-hour
   uint8_t clockFormat = 0;
-  // ElementX Desktop clock style (owner's 2026-12 set, in order): Wave, Orbit, Contrast, Diagonal, Spark,
+  // ElementX Desktop clock style (owner's 2026-12 set, in order): Wave, Orbit, Contrast, Arch, Spark,
   // Eclipse. Out-of-range values saved by older builds fall back to Wave.
   enum CLOCK_STYLE {
     CLOCK_STYLE_WAVE = 0,
     CLOCK_STYLE_ORBIT,
     CLOCK_STYLE_CONTRAST,
-    CLOCK_STYLE_DIAGONAL,
+    CLOCK_STYLE_ARCH,
     CLOCK_STYLE_SPARK,
     CLOCK_STYLE_ECLIPSE,
     CLOCK_STYLE_COUNT

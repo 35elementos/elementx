@@ -11,9 +11,8 @@ enum FontId : int {
   F_20_SB,               // 20/600: sheet and sub-page titles
   F_28_SB,               // 28/600: page titles
   F_CLOCK_L,             // clock digits, 112 px light
-  F_CLOCK_S_L,           // clock digits, 80 px light (Eclipse)
+  F_CLOCK_S_L,           // clock digits, 80 px light (Eclipse, Arch)
   F_CLOCK_XB,            // clock digits, 112 px extra-bold (Contrast hours)
-  F_TYPO_L,              // clock digits, 148 px light (Diagonal minutes)
 };
 
 // Registers every ElementX font with the renderer (call next to the other insertFont calls).

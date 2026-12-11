@@ -28,4 +28,3 @@ gen exm_28_semi    28 $MS/Montserrat-SemiBold.ttf TEXT
 gen exm_clock_80_light   80  $MS/Montserrat-Light.ttf DIGITS
 gen exm_clock_112_light  112 $MS/Montserrat-Light.ttf DIGITS
 gen exm_clock_112_xbold  112 $MS/Montserrat-ExtraBold.ttf DIGITS
-gen exm_typo_148_light   148 $MS/Montserrat-Light.ttf DIGITS

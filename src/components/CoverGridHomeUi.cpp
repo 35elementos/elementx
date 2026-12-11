@@ -210,7 +210,7 @@ void ring(const GfxRenderer& r, int cx, int cy, float R, float th, bool black, c
   for (int dy = -e; dy <= e; dy++) {
     for (int dx = -e; dx <= e; dx++) {
       const float d = sqrtf(static_cast<float>(dx * dx + dy * dy));
-      if (d <= R && d > R - th && keep(dx, dy)) r.drawPixel(cx + dx, cy + dy, black);
+      if (d < R + 0.5f && d >= R - th + 0.5f && keep(dx, dy)) r.drawPixel(cx + dx, cy + dy, black);
     }
   }
 }
@@ -225,38 +225,6 @@ void sparkle(const GfxRenderer& r, int cx, int cy, int a) {
   }
 }
 
-// Line icon for the time of day: sunrise (morning), sun (afternoon), moon (evening and night).
-// (cx, horizon) is the centre of the horizon line.
-void dayIcon(const GfxRenderer& r, int cx, int horizon, int h24) {
-  const auto all = [](int, int) { return true; };
-  if (h24 >= 5 && h24 < 12) {
-    r.fillRect(cx - 24, horizon, 48, 2, true);
-    const int sy = horizon - 3;
-    ring(r, cx, sy, 11.0f, 2.0f, true, [](int, int dy) { return dy <= 0; });
-    for (int k = 0; k < 5; k++) {
-      const float a = kPi * (k + 1) / 6.0f;
-      r.drawLine(cx + static_cast<int>(16 * cosf(a)), sy - static_cast<int>(16 * sinf(a)),
-                 cx + static_cast<int>(22 * cosf(a)), sy - static_cast<int>(22 * sinf(a)), 2, true);
-    }
-  } else if (h24 >= 12 && h24 < 18) {
-    const int sy = horizon - 14;
-    ring(r, cx, sy, 8.0f, 2.0f, true, all);
-    for (int k = 0; k < 8; k++) {
-      const float a = kPi * k / 4.0f;
-      r.drawLine(cx + static_cast<int>(12 * cosf(a)), sy - static_cast<int>(12 * sinf(a)),
-                 cx + static_cast<int>(17 * cosf(a)), sy - static_cast<int>(17 * sinf(a)), 2, true);
-    }
-  } else {
-    const int sy = horizon - 13, ox = 6, oy = -4;
-    constexpr float R1 = 12.0f, R2 = 10.0f;
-    ring(r, cx, sy, R1, 2.0f, true, [&](int dx, int dy) {
-      return (dx - ox) * (dx - ox) + (dy - oy) * (dy - oy) > R2 * R2;
-    });
-    ring(r, cx + ox, sy + oy, R2, 2.0f, true, [&](int dx, int dy) {
-      return (dx + ox) * (dx + ox) + (dy + oy) * (dy + oy) < R1 * R1;
-    });
-  }
-}
 }  // namespace
 
 // Heights are measured from the top of the block (y) to the bottom of the greeting.
@@ -265,7 +233,7 @@ int CoverGridHomeUi::desktopHeaderHeight(GfxRenderer&) {
   switch (SETTINGS.clockStyle) {
     case CrossPointSettings::CLOCK_STYLE_ORBIT: return 362;
     case CrossPointSettings::CLOCK_STYLE_CONTRAST: return 168;
-    case CrossPointSettings::CLOCK_STYLE_DIAGONAL: return 314;
+    case CrossPointSettings::CLOCK_STYLE_ARCH: return 374;
     case CrossPointSettings::CLOCK_STYLE_SPARK: return 266;
     case CrossPointSettings::CLOCK_STYLE_ECLIPSE: return 392;
     default: return 350;
@@ -367,18 +335,22 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       greetLine(base - y + 30 + sh + 44);
       break;
     }
-    case CrossPointSettings::CLOCK_STYLE_DIAGONAL: {
-      // Hours up left, bigger minutes down right, split by a slash; a sun or moon marks the time of day.
+    case CrossPointSettings::CLOCK_STYLE_ARCH: {
+      // After the "Arch" wallpaper, pared down: a few fine concentric arches, the time in their opening and a
+      // small sun above.
       dateLines(y + 10);
-      const int hb = y + 142, mb = y + 266;
-      const int top = y + 64, bot = y + 270, xT = cx + 44, xB = cx - 114;
-      const auto slashX = [&](int yy) { return xT + (xB - xT) * (yy - top) / (bot - top); };
-      // Digits are tabular, so these clearances hold for every time.
-      drawDigitsAt(r, F_CLOCK_L, hh, slashX(hb) - 12 - digitsWidth(r, F_CLOCK_L, hh, 4), hb, 4);
-      drawDigitsAt(r, F_TYPO_L, mm, slashX(mb - 104) + 10, mb, 4);
-      r.drawLine(xT, top, xB, bot, 2, true);
-      dayIcon(r, cx - 150, mb - 6, h24);
-      greetLine(mb - y + 42);
+      constexpr int Ro = 162, lines = 3, pitch = 9, leg = 64;
+      const int sunY = y + 70;
+      disc(r, cx, sunY, 22, true);
+      const int acy = sunY + 11 + 16 + Ro;  // arch centre
+      for (int k = 0; k < lines; k++) {
+        const int rk = Ro - k * pitch;
+        ring(r, cx, acy, static_cast<float>(rk), 2.0f, true, [](int, int dy) { return dy <= 0; });
+        r.fillRect(cx - rk, acy, 2, leg, true);
+        r.fillRect(cx + rk - 1, acy, 2, leg, true);
+      }
+      drawDigits(r, F_CLOCK_S_L, hhmm, cx, acy + 18, 3);
+      greetLine(acy + leg - y + 36);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_SPARK: {

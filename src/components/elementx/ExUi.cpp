@@ -42,7 +42,6 @@ int fontPx(int fontId) {
     case F_CLOCK_L:
     case F_CLOCK_XB: return 112;
     case F_CLOCK_S_L: return 80;
-    case F_TYPO_L: return 148;
     default: return 14;
   }
 }

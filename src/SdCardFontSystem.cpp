@@ -93,18 +93,17 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
   };
   SETTINGS.sdFontResolverCtx = this;
 
-  // ElementX: first time Libron is installed, make it the reader font (once; the marker keeps later manual choices,
-  // including Noto Sans, untouched). A saved family whose folder was removed (e.g. Newsreader from an older pack) also
-  // falls back to Libron.
-  static constexpr const char* kDefaultFamily = "Libron";
-  static constexpr const char* kDefaultMarker = "/.crosspoint/newsreader-default";
+  // ElementX: the built-in Noto Sans (in flash) is the reading font by default: it lays pages out fastest. The card
+  // fonts are optional picks in the Fonte sheet. Once per device this resets the old automatic Newsreader/Libron
+  // default to the built-in font; later manual choices are kept. A saved family whose folder was removed also falls
+  // back to the built-in font.
+  static constexpr const char* kBuiltinMarker = "/.crosspoint/builtin-default";
   const bool savedMissing = SETTINGS.sdFontFamilyName[0] != '\0' && !registry_.findFamily(SETTINGS.sdFontFamilyName);
-  const bool firstRun = SETTINGS.sdFontFamilyName[0] == '\0' && !Storage.exists(kDefaultMarker);
-  if ((firstRun || savedMissing) && registry_.findFamily(kDefaultFamily)) {
-    strncpy(SETTINGS.sdFontFamilyName, kDefaultFamily, sizeof(SETTINGS.sdFontFamilyName) - 1);
-    SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
+  if (savedMissing || !Storage.exists(kBuiltinMarker)) {
+    SETTINGS.sdFontFamilyName[0] = '\0';
+    SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
     HalFile marker;
-    if (Storage.openFileForWrite("SDFS", kDefaultMarker, marker)) marker.close();
+    if (Storage.openFileForWrite("SDFS", kBuiltinMarker, marker)) marker.close();
     SETTINGS.saveToFile();
   }
 

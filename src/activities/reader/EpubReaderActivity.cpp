@@ -2812,13 +2812,12 @@ void EpubReaderActivity::fillSheetData() {
   auto& d = sdata;
   d.bookmarked = currentPageBookmarked;
   // Fonte
-  // The built-in Noto Sans chip only shows when the card has no reading fonts: with the SD pack the sheet lists
-  // just the pack's families (owner's choice, four fonts). Noto Sans stays the fallback when nothing is picked.
+  // First chip: the built-in Noto Sans (the default, fastest layout); then the card's optional families.
   d.fonts.clear();
   const auto& families = sdFontSystem.registry().getFamilies();
-  const int base = families.empty() ? 1 : 0;
-  if (base) d.fonts.push_back(I18N.get(StrId::STR_NOTO_SANS));
-  d.fontIdx = base ? 0 : -1;
+  constexpr int base = 1;
+  d.fonts.push_back(I18N.get(StrId::STR_NOTO_SANS));
+  d.fontIdx = 0;
   for (size_t i = 0; i < families.size(); i++) {
     d.fonts.push_back(families[i].name);
     if (SETTINGS.sdFontFamilyName[0] != '\0' && families[i].name == SETTINGS.sdFontFamilyName) {
@@ -3202,8 +3201,8 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
     case Act::Close: closeOverlayToPage(); return;
     case Act::Font: {
       const auto& families = sdFontSystem.registry().getFamilies();
-      const int base = families.empty() ? 1 : 0;  // same chip order as fillSheetData()
-      if (base && hit.v == 0) {
+      constexpr int base = 1;  // same chip order as fillSheetData(): built-in first
+      if (hit.v == 0) {
         SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
         SETTINGS.sdFontFamilyName[0] = '\0';
       } else if (hit.v - base >= 0 && hit.v - base < static_cast<int>(families.size())) {

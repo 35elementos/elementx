@@ -78,6 +78,43 @@ enum Dock : int { DOCK_HOME = 0, DOCK_LIBRARY, DOCK_READING, DOCK_TOOLS, DOCK_SE
 Box dockBox();
 Box dockButton(int index);  // touch/visual box of one round button
 void dock(const GfxRenderer& r, int active, int focus = -1);
+// Dock button under a touch point (index, or -1). The hit area is the whole 56 px column across the dock height.
+int dockIndexAt(int x, int y);
+// Pressed-state geometry for the dock button under (x, y).
+bool dockPress(int x, int y, Box& b, int& rad);
+
+// Instant tap feedback (B12-3), one implementation for every control: the control's box is inverted in the frame
+// buffer (black fill, white content, whatever was drawn there) and one FAST partial refresh shows it. The caller then
+// runs the action, whose normal repaint restores the screen. Skipped for sliders and reader page turns.
+void pressFlash(const GfxRenderer& r, Box b, int rad = 16);
+
+// Touch-down tracker: feed it the live finger position every loop. On the first contact it asks `resolve(x, y, box,
+// rad)` for the control under the finger and draws the pressed frame once per touch.
+class PressTracker {
+ public:
+  template <class F>
+  void update(const GfxRenderer& r, bool held, int x, int y, F resolve) {
+    if (!held || tried_) return;
+    tried_ = true;
+    Box b{0, 0, 0, 0};
+    int rad = 16;
+    if (resolve(x, y, b, rad) && b.w > 0) {
+      pressFlash(r, b, rad);
+      shown_ = true;
+    }
+  }
+  // Touch finished (tap, swipe or cancel). True when a pressed frame is still on the panel and the caller must repaint
+  // (a tap that runs an action repaints anyway; pass the result to requestUpdate() otherwise).
+  bool release() {
+    const bool s = shown_;
+    shown_ = tried_ = false;
+    return s;
+  }
+  bool shown() const { return shown_; }
+
+ private:
+  bool tried_ = false, shown_ = false;
+};
 
 // List row: icon circle + title + subtitle + chevron.
 void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus = false);

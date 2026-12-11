@@ -112,6 +112,9 @@ class Page {
   // Slider drag/hold: sets the value from touch x. Returns true when it changed.
   bool dragSlider(int target, int x);
   bool isSlider(int target) const;
+  // Pressed-state geometry for instant tap feedback: the drawn control under target (x = touch x, -1 for keys).
+  // False for sliders and targets without a visible control.
+  bool pressBox(int target, int x, Box& out, int& rad) const;
 
   // Select popup (modal).
   bool popupOpen() const { return popup_.open; }

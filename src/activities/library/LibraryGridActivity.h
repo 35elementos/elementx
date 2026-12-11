@@ -87,5 +87,7 @@ class LibraryGridActivity final : public Activity {
   std::vector<Cell> cache;
   std::vector<Hit> hits;
   int visibleFirstEntry = 0;
+  ex::PressTracker press_;  // instant pressed-state feedback
+  bool pressResolve(int x, int y, ex::Box& b, int& rad) const;
   ex::Box prevBox{0, 0, 0, 0}, nextBox{0, 0, 0, 0};  // x/y pager arrows (touch)
 };

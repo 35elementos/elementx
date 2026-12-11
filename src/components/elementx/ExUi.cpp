@@ -39,16 +39,15 @@ int fontPx(int fontId) {
     case F_17_SB: return 17;
     case F_20_SB: return 20;
     case F_28_SB: return 28;
-    case F_CLOCK_90_L: return 90;
-    case F_CARD_60_SB: return 60;
-    case F_CARDC_40_SB: return 40;
-    case F_ARC_45_L: return 45;
-    case F_MIN_148_XB: return 148;
-    case F_TYPO_82_B:
-    case F_TYPO_82_L: return 82;
+    case F_CLOCK_L: return 112;
+    case F_CARD_SB: return 88;
+    case F_CARDC_SB: return 56;
+    case F_ARC_L: return 64;
+    case F_MIN_148_XB:
+    case F_TYPO_L: return 148;
     case F_WORDS_43_L:
     case F_WORDS_43_B: return 43;
-    case F_RETRO_67_MONO: return 67;
+    case F_RETRO_MONO: return 80;
     default: return 14;
   }
 }
@@ -182,7 +181,7 @@ void statusBar(const GfxRenderer& r) {
   // cleared) while it is not linked yet, full when linked. Bluetooth likewise, with a dot when a remote is linked.
   statusBarOwner = statusBarContext;
   int ix = bx - S(8);
-  const int isz = 16;
+  const int isz = 20;
   const RadioIcon w = currentWifiIcon();
   if (w != RadioIcon::Hidden) {
     ix -= isz;
@@ -225,6 +224,24 @@ Box dockButton(int i) {
   return Box{x0 + i * step, d.y + (d.h - bd) / 2, bd, bd};
 }
 
+int dockIndexAt(int x, int y) {
+  const Box d = dockBox();
+  if (y < d.y - 4 || y >= d.y + d.h + 4) return -1;
+  for (int i = 0; i < DOCK_COUNT; i++) {
+    const Box b = dockButton(i);
+    if (x >= b.x - X(3) && x < b.x + X(55) - X(3)) return i;
+  }
+  return -1;
+}
+
+bool dockPress(int x, int y, Box& b, int& rad) {
+  const int i = dockIndexAt(x, y);
+  if (i < 0) return false;
+  b = dockButton(i);
+  rad = b.w / 2;
+  return true;
+}
+
 void dock(const GfxRenderer& r, int active, int focus) {
   static constexpr Ic kIc[DOCK_COUNT] = {Ic::House, Ic::Bookmark, Ic::BookOpen, Ic::Nut, Ic::Sliders};
   const Box d = dockBox();
@@ -238,13 +255,18 @@ void dock(const GfxRenderer& r, int active, int focus) {
   }
 }
 
+void pressFlash(const GfxRenderer& r, Box b, int rad) {
+  r.invertRoundedRect(b.x, b.y, b.w, b.h, rad);
+  r.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
 void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus) {
   card(r, b, 16, focus);
   const int d = S(38);
   const int cx = b.x + X(14) + d / 2, cy = b.y + b.h / 2;
   iconCircle(r, cx, cy, d, id, S(20), false);
   const int tx = cx + d / 2 + X(12);
-  const int chev = 18;
+  const int chev = 20;
   const int maxW = b.x + b.w - X(14) - chev - X(8) - tx;
   if (subtitle && *subtitle) {
     textCY(r, F_14_SB, tx, cy - S(8), fit(r, F_14_SB, title, maxW).c_str());

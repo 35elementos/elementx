@@ -189,6 +189,7 @@ void ExShellActivity::focusMove(int dir) {
 
 void ExShellActivity::handleTap(int x, int y) {
   using ex::Box;
+  press_.release();  // the action's own repaint replaces the pressed frame
   const Box d = ex::dockBox();
   if (y >= d.y - 4 && y < d.y + d.h + 4) {
     for (int i = 0; i < ex::DOCK_COUNT; i++) {
@@ -235,7 +236,15 @@ void ExShellActivity::loop() {
   }
   // Slider drag: while the finger is down on a slider, follow it.
   int hx = 0, hy = 0;
-  if (mappedInput.isScreenTouchHeld(hx, hy) && !page_.popupOpen()) {
+  const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+  if (!page_.popupOpen()) {
+    press_.update(renderer, held, hx, hy, [&](int x, int y, ex::Box& b, int& rad) {
+      if (ex::dockPress(x, y, b, rad)) return true;
+      const int t = page_.hit(x, y);
+      return t >= 0 && page_.pressBox(t, x, b, rad);
+    });
+  }
+  if (held && !page_.popupOpen()) {
     if (heldTarget_ == -2) heldTarget_ = page_.hit(hx, hy);
     if (heldTarget_ >= 0 && page_.isSlider(heldTarget_)) {
         if (page_.dragSlider(heldTarget_, hx)) requestUpdate();
@@ -243,6 +252,7 @@ void ExShellActivity::loop() {
     return;
   }
   heldTarget_ = -2;
+  if (press_.release()) requestUpdate();  // finger lifted without a tap (swipe/cancel): repaint the control
   // No scrolling anywhere: a swipe turns the whole page of a paged block (or popup), otherwise it does nothing.
   const auto swipe = mappedInput.wasSwipe();
   if (swipe != MappedInputManager::SwipeDir::None) {
@@ -284,6 +294,9 @@ void ExShellActivity::loop() {
       focusMove(1);
       return;
     }
+    ex::Box pb{0, 0, 0, 0};
+    int prad = 16;
+    if (page_.pressBox(focus_, -1, pb, prad)) ex::pressFlash(renderer, pb, prad);
     if (!page_.activate(focus_, -1)) {
       pop();
       return;

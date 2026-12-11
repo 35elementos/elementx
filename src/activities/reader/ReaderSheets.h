@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -63,6 +64,16 @@ struct Hit {
   int v = 0;
   int pad = 0;  // sliders: thumb radius (track runs box.x+pad .. box.x+box.w-pad)
 };
+
+// Pressed-state geometry (instant tap feedback) of a control: the drawn shape, not the whole hit area.
+inline ex::Box pressBoxOf(const Hit& h, int& rad) {
+  ex::Box b = h.box;
+  if (h.act == Act::Spacing || h.act == Act::Align || h.act == Act::Margin || h.act == Act::Auto) {
+    b = ex::Box{b.x + 2, b.y + 2, b.w - 4, b.h - 4};  // segment of a pill: inset like its active fill
+  }
+  rad = std::min(26, std::min(b.w, b.h) / 2);
+  return b;
+}
 
 struct ChapRow {
   std::string title;

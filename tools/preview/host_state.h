@@ -26,6 +26,7 @@ struct HostState {
   int orient = 0;  // --orient 0 portrait, 1 landscape CW (90), 2 inverted, 3 landscape CCW (270)
   bool rdBookmark = false, rdDark = false;
   // Tools/Ajustes shell: --page N (expages::PageId), --pscroll N, --pfocus N, --popup T (open the select of target T), --step N (setup)
+  int shPress = -1;  // --press T: draw target T of the shell page in its pressed (inverted) state
   int shPage = 0, shScroll = 0, shFocus = -1, shPopup = -1, shStep = 0, shTab = 0, wpMode = 0, wpIndex = 0;
   bool wpRemove = false;
   // Vocabulary list: --vpage N --vsel N --vcount N; dictionary card: --dpage N --dlong --dword N

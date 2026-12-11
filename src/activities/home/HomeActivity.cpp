@@ -335,8 +335,18 @@ void HomeActivity::loop() {
   if (coverGridUi) {
     // ElementX Desktop: card + dock. Focus 0 = card, 1..5 = dock buttons (Início, Biblioteca, Leitura,
     // Ferramentas, Ajustes). Touch taps hit the drawn boxes; keys move the focus ring.
+    int hx = 0, hy = 0;
+    const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+    press_.update(renderer, held, hx, hy, [](int x, int y, ex::Box& b, int& rad) {
+      if (ex::dockPress(x, y, b, rad)) return true;
+      b = CoverGridHomeUi::cardBox();
+      rad = 22;
+      return b.contains(x, y);
+    });
     const int hit = coverGridUi->selectedAction(mappedInput);
+    if (hit < 0 && !held && press_.release()) requestUpdate();
     if (hit >= 0) {
+      press_.release();
       if (hit == CoverGridHomeUi::HIT_CARD) {
         hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen();
       } else if (hit == CoverGridHomeUi::HIT_CLOCK_LONG) {
@@ -351,6 +361,11 @@ void HomeActivity::loop() {
       return;
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      if (gridFocus == 0) ex::pressFlash(renderer, CoverGridHomeUi::cardBox(), 22);
+      else if (gridFocus >= 1 && gridFocus <= ex::DOCK_COUNT) {
+        const ex::Box db = ex::dockButton(gridFocus - 1);
+        ex::pressFlash(renderer, db, db.w / 2);
+      }
       gridFocus == 0 ? (hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen())
                      : openDock(gridFocus - 1);
       return;

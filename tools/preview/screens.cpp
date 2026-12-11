@@ -118,10 +118,10 @@ static void renderLibrary(GfxRenderer& renderer) {
     act.rows.push_back({(uint16_t)i, n, false});
     i += n;
   }
-  act.buildAnchors();
   act.total = N;
   act.filter = g_host.libFilter; act.sort = g_host.libSort;
   act.searchOpen = g_host.libSearchOpen; act.query = g_host.libQuery;
+  act.buildAnchors();
   act.anchor = g_host.libAnchor;
   act.render(RenderLock(RenderLock::Mode::Try));
 }
@@ -434,6 +434,17 @@ static void renderShell(GfxRenderer& renderer) {
   if (!page.fits()) fprintf(stderr, "OVERFLOW page %d: content ends at %d (limit 700)\n", g_host.shPage, page.totalHeight() - page.bottomPad);
   if (g_host.shPopup >= 0) page.activate(g_host.shPopup, -1);
   page.render(renderer, expages::dockFor(g_host.shPage), g_host.shFocus);
+  if (g_host.shPress >= 0) {
+    ex::Box pb{0, 0, 0, 0};
+    int prad = 16;
+    if (g_host.shPress >= 100) {  // 100 + i: dock button i
+      pb = ex::dockButton(g_host.shPress - 100);
+      prad = pb.w / 2;
+      renderer.invertRoundedRect(pb.x, pb.y, pb.w, pb.h, prad);
+    } else if (page.pressBox(g_host.shPress, -1, pb, prad)) {
+      renderer.invertRoundedRect(pb.x, pb.y, pb.w, pb.h, prad);
+    }
+  }
 }
 
 // Lock/sleep wallpaper as drawn full screen (preview of the album image --wpindex of the active mode).

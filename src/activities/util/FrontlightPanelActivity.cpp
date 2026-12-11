@@ -186,6 +186,12 @@ void FrontlightPanelActivity::loop() {
       dragging = true;
       dragHit = bar.hit(tx, ty);
       lastLiveX = -1;
+      // Instant tap feedback on the round buttons and the lock pill (not on sliders or the panel body).
+      const auto a = dragHit.act;
+      if (a != qb::Act::None && a != qb::Act::Panel && a != qb::Act::Brightness && a != qb::Act::Warmth) {
+        ex::pressFlash(renderer, dragHit.box, dragHit.box.h / 2);
+        pressShown = true;
+      }
     }
     // Slider: the thumb follows the finger live; each repaint is one throttled FAST refresh.
     if ((dragHit.act == qb::Act::Brightness || dragHit.act == qb::Act::Warmth) && tx != lastLiveX &&
@@ -199,6 +205,11 @@ void FrontlightPanelActivity::loop() {
   }
   if (dragging) {
     dragging = false;
+    if (pressShown) {
+      pressShown = false;
+      int ux = 0, uy = 0;
+      if (!mappedInput.wasScreenTapped(ux, uy)) requestUpdate();  // finger slid off: repaint the button
+    }
     const bool wasSlider = dragHit.act == qb::Act::Brightness || dragHit.act == qb::Act::Warmth;
     if (wasSlider && lastLiveX >= 0) {
       requestUpdate();

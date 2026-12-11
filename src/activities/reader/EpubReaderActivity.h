@@ -91,6 +91,7 @@ class EpubReaderActivity final : public ReaderActivity {
   std::vector<rs::SearchRow> searchRows;
   bool searchDone = false;
   bool sheetDragging = false;
+  bool sheetPressShown = false;  // a pressed-control frame is on the panel
   int dragStartX = 0, dragStartY = 0, dragLastX = 0, dragLastY = 0;
   rs::Hit dragHit;
   // Modal option picker over the panel (same component the Settings screens

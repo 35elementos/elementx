@@ -3467,6 +3467,20 @@ void EpubReaderActivity::handleOverlayInput() {
       dragStartX = hx;
       dragStartY = hy;
       dragHit = sheets.hit(hx, hy);
+      // Instant tap feedback (central ExUi helper): pressed control inverted + one FAST refresh. Not on sliders,
+      // the repeating A-/A+ steppers, text input or the sheet body.
+      switch (dragHit.act) {
+        case rs::Act::None: case rs::Act::Panel: case rs::Act::SizeSlider: case rs::Act::Brightness:
+        case rs::Act::Warmth: case rs::Act::GoSlider: case rs::Act::SizeMinus: case rs::Act::SizePlus:
+        case rs::Act::SearchInput: break;
+        default:
+          {
+            int prad = 16;
+            const ex::Box pb = rs::pressBoxOf(dragHit, prad);
+            ex::pressFlash(renderer, pb, prad);
+          }
+          sheetPressShown = true;
+      }
     }
     dragLastX = hx;
     dragLastY = hy;
@@ -3501,6 +3515,11 @@ void EpubReaderActivity::handleOverlayInput() {
   sizeRepeatFired = false;
   if (sheetDragging) {
     sheetDragging = false;
+    if (sheetPressShown) {
+      sheetPressShown = false;
+      int ux = 0, uy = 0;
+      if (!mappedInput.wasScreenTapped(ux, uy)) repaintOverlay();  // finger slid off: restore the control
+    }
     if (repeatFired) return;  // the release of a held A-/A+ is not a tap
     const int dy = dragStartY - dragLastY;
     const bool slider = dragHit.act == Act::SizeSlider || dragHit.act == Act::Brightness ||
@@ -3619,6 +3638,14 @@ void EpubReaderActivity::handleOverlayInput() {
         sheets.focus = f;
         repaintOverlay();
       } else if (confirm && sheets.focus >= 0) {
+        {
+          const rs::Hit fh = sheets.focusHit(sheets.focus);
+          if (fh.box.w > 0 && fh.act != rs::Act::SizeSlider) {
+            int prad = 16;
+            const ex::Box pb = rs::pressBoxOf(fh, prad);
+            ex::pressFlash(renderer, pb, prad);
+          }
+        }
         applySheetAction(sheets.focusHit(sheets.focus), 0);
       }
       break;

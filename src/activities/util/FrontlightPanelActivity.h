@@ -24,6 +24,7 @@ class FrontlightPanelActivity final : public Activity {
 
   // Slider drag: which slider the finger is on (qb::Act::None = none) and the last live repaint.
   qb::Hit dragHit;
+  bool pressShown = false;  // pressed-state frame is on the panel
   bool dragging = false;
   unsigned long lastLiveMs = 0;
   int lastLiveX = -1;

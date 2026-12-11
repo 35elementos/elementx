@@ -1750,6 +1750,29 @@ void GfxRenderer::invertScreen() const {
   }
 }
 
+void GfxRenderer::invertRoundedRect(const int x, const int y, const int width, const int height,
+                                    const int cornerRadius) const {
+  const int rad = std::min(cornerRadius, std::min(width, height) / 2);
+  for (int row = 0; row < height; row++) {
+    int inset = 0;
+    const int d = row < rad ? rad - row : (row >= height - rad ? row - (height - rad) + 1 : 0);
+    if (d > 0) {
+      // Circle of radius rad: horizontal inset at vertical distance d from the centre line.
+      int dx = 0;
+      while (dx < rad && (rad - dx) * (rad - dx) + (d - 1) * (d - 1) > rad * rad) dx++;
+      inset = dx;
+    }
+    for (int col = inset; col < width - inset; col++) {
+      const int px = x + col, py = y + row;
+      if (px < clipLeft_ || py < clipTop_ || px >= clipRight_ || py >= clipBottom_) continue;
+      int phyX = 0, phyY = 0;
+      rotateCoordinates(orientation, px, py, &phyX, &phyY, panelWidth, panelHeight);
+      if (phyX < 0 || phyX >= panelWidth || phyY < 0 || phyY >= panelHeight) continue;
+      frameBuffer[static_cast<uint32_t>(phyY) * panelWidthBytes + (phyX / 8)] ^= static_cast<uint8_t>(1 << (7 - (phyX % 8)));
+    }
+  }
+}
+
 HalDisplay::RefreshMode GfxRenderer::applyPromotedRefresh(const HalDisplay::RefreshMode refreshMode) const {
   if (!promotedRefreshPending_) return refreshMode;
   promotedRefreshPending_ = false;

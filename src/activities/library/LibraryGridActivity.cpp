@@ -43,7 +43,11 @@ constexpr int THUMB_W = 186;  // thumbnail request width (cache stays compatible
 constexpr int THUMB_H = 310;  // thumbnail request height; 186 wide, cropped to the 3:4 slot (object-fit: cover)
 constexpr int CACHE_MAX = 12;
 constexpr int SCROLL_TOP = 60;  // content top on pages after the first (no header)
-constexpr int kPageBottom = 690;  // content never passes this line; the x/y pager sits below it
+// Content never passes this line; the 56 px pager row (644..700) sits between it and the 80 px dock (top 701).
+constexpr int kPageBottom = 640;
+constexpr int kPagerTop = 644, kPagerH = 56;
+// Filter / sort chips: 56 px pitch (touch target >= 52), 3 + 3 around the centre hairline.
+int ctrlCx(int i) { return i < 3 ? 92 + i * 56 : 276 + (i - 3) * 56; }
 
 bool isPt() {
   const auto l = I18n::getInstance().getLanguage();
@@ -153,7 +157,7 @@ std::string LibraryGridActivity::groupName(const std::string& path, bool pt) con
 // header/filter strip (and the search field when open), so it uses the worst-case capacity.
 void LibraryGridActivity::buildAnchors() {
   anchors.clear();
-  const int cap0 = kPageBottom - (157 + 52), capN = kPageBottom - SCROLL_TOP;
+  const int cap0 = kPageBottom - 157 - searchShift(), capN = kPageBottom - SCROLL_TOP;
   int used = 0, nrows = 0, cap = cap0;
   for (size_t r = 0; r < rows.size(); ++r) {
     const int need = rows[r].header ? HEADER_H + CARD_H : CARD_H + (nrows > 0 ? ROW_GAP : 0);
@@ -366,15 +370,15 @@ void LibraryGridActivity::render(RenderLock&&) {
     static constexpr ex::Ic kIc[6] = {ex::Ic::Grid, ex::Ic::BookOpen, ex::Ic::Folder, ex::Ic::Clock, ex::Ic::SortAZ, ex::Ic::User};
     for (int i = 0; i < 6; ++i) {
       const bool filt = i < 3;
-      const int cx = filt ? 139 + (i * 71) / 2 : 270 + ((i - 3) * 71) / 2 + (i > 3 ? 1 : 0);
+      const int cx = ctrlCx(i);
       const bool active = filt ? i == filter : i - 3 == sort;
       if (ctrlFocus == i + 1 && focusShown) {
-        renderer.fillRoundedRect(cx - 18, cy - 18, 36, 36, 18, Color::Black);
-        renderer.fillRoundedRect(cx - 16, cy - 16, 32, 32, 16, Color::White);
+        renderer.fillRoundedRect(cx - 22, cy - 22, 44, 44, 22, Color::Black);
+        renderer.fillRoundedRect(cx - 20, cy - 20, 40, 40, 20, Color::White);
       }
       if (i == 4) ex::textCY(renderer, ex::F_14_SB, cx, cy, "AZ", ex::Align::Center);  // prototype: letters only
-      else ex::iconCenter(renderer, kIc[i], 18, cx, cy);
-      if (active) ex::disc(renderer, cx, cy + 15, 4, true);
+      else ex::iconCenter(renderer, kIc[i], ex::kIconS, cx, cy);
+      if (active) ex::disc(renderer, cx, cy + 20, 4, true);
     }
     renderer.fillRect(240, cy - 13, 1, 26, true);
     y = 157 + searchShift();
@@ -471,17 +475,17 @@ void LibraryGridActivity::drawPager() {
   const int pages = static_cast<int>(anchors.size());
   prevBox = nextBox = Box{0, 0, 0, 0};
   if (pages <= 1) return;
-  const int cy = 700;
+  const int cy = kPagerTop + kPagerH / 2;
   char t[16];
   snprintf(t, sizeof(t), "%d/%d", std::min(anchor, pages - 1) + 1, pages);
-  ex::textCY(renderer, ex::F_14_SB, 240, cy, t, ex::Align::Center);
+  ex::textCY(renderer, ex::F_17_SB, 240, cy, t, ex::Align::Center);
   if (anchor > 0) {
-    ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, 240 - 56, cy);
-    prevBox = Box{240 - 90, cy - 20, 70, 40};
+    ex::iconCenter(renderer, ex::Ic::ChevronLeft, ex::kIconM, 240 - 64, cy);
+    prevBox = Box{240 - 104, kPagerTop, 80, kPagerH};
   }
   if (anchor < pages - 1) {
-    ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, 240 + 56, cy);
-    nextBox = Box{240 + 20, cy - 20, 70, 40};
+    ex::iconCenter(renderer, ex::Ic::ChevronRight, ex::kIconM, 240 + 64, cy);
+    nextBox = Box{240 + 24, kPagerTop, 80, kPagerH};
   }
 }
 
@@ -563,6 +567,8 @@ void LibraryGridActivity::openCoverPicker(const Cell& c) {
 void LibraryGridActivity::activateCtrl(int id) {
   if (id == 0) {
     searchOpen = !searchOpen;
+    buildAnchors();
+    anchor = std::min(anchor, std::max(0, static_cast<int>(anchors.size()) - 1));
     if (searchOpen) openSearch();
     requestUpdate();
   } else if (id <= 3) {
@@ -573,12 +579,11 @@ void LibraryGridActivity::activateCtrl(int id) {
 }
 
 int LibraryGridActivity::ctrlAt(int x, int y) const {
-  if ((x - 437) * (x - 437) + (y - 81) * (y - 81) <= 26 * 26) return 0;
+  if (x >= 409 && y >= 53 && y < 109) return 0;  // search button: 56 px square target
   const int cy = controlsCY();
-  if (std::abs(y - cy) > 20) return -1;
+  if (std::abs(y - cy) > 28) return -1;
   for (int i = 0; i < 6; ++i) {
-    const int cx = i < 3 ? 139 + (i * 71) / 2 : 270 + ((i - 3) * 71) / 2 + (i > 3 ? 1 : 0);
-    if (std::abs(x - cx) <= 18) return i + 1;
+    if (std::abs(x - ctrlCx(i)) <= 28) return i + 1;
   }
   return -1;
 }
@@ -599,7 +604,23 @@ void LibraryGridActivity::dockAction(int index_) {
   }
 }
 
+bool LibraryGridActivity::pressResolve(int x, int y, Box& b, int& rad) const {
+  if (ex::dockPress(x, y, b, rad)) return true;
+  if (prevBox.w > 0 && prevBox.contains(x, y)) { b = prevBox; rad = prevBox.h / 2; return true; }
+  if (nextBox.w > 0 && nextBox.contains(x, y)) { b = nextBox; rad = nextBox.h / 2; return true; }
+  if (anchor == 0 || anchors.empty()) {
+    const int c = ctrlAt(x, y);
+    if (c == 0) { b = Box{409, 53, 56, 56}; rad = 28; return true; }
+    if (c > 0) { b = Box{ctrlCx(c - 1) - 28, controlsCY() - 26, 56, 52}; rad = 26; return true; }
+    if (searchOpen && Box{22, 114, 436, 38}.contains(x, y)) { b = Box{22, 114, 436, 38}; rad = 19; return true; }
+  }
+  for (const auto& h : hits)
+    if (h.btn.w > 0 && h.btn.contains(x, y)) { b = h.btn; rad = 14; return true; }
+  return false;
+}
+
 void LibraryGridActivity::handleTap(int x, int y) {
+  press_.release();  // the action's repaint replaces the pressed frame
   const Box d = ex::dockBox();
   if (y >= d.y - 4 && y < d.y + d.h + 4) {
     for (int i = 0; i < ex::DOCK_COUNT; i++) {
@@ -676,6 +697,11 @@ void LibraryGridActivity::loop() {
     if (lockConfirm) {
       lockConfirm = false;
     } else if (ctrlFocus >= 0) {
+      Box pb{0, 0, 0, 0};
+      int prad = 26;
+      if (ctrlFocus == 0) pb = Box{409, 53, 56, 56}, prad = 28;
+      else pb = Box{ctrlCx(ctrlFocus - 1) - 28, controlsCY() - 26, 56, 52};
+      ex::pressFlash(renderer, pb, prad);
       activateCtrl(ctrlFocus);
     } else if (const Cell* c = cellFor(sel)) {
       const std::string path = c->path;
@@ -685,7 +711,11 @@ void LibraryGridActivity::loop() {
     return;
   }
   int tx = 0, ty = 0;
+  int hx = 0, hy = 0;
+  const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+  press_.update(renderer, held, hx, hy, [&](int x, int y, Box& b, int& rad) { return pressResolve(x, y, b, rad); });
   if (mappedInput.wasScreenLongPress(tx, ty)) {
+    press_.release();
     handleLong(tx, ty);
     return;
   }
@@ -693,6 +723,7 @@ void LibraryGridActivity::loop() {
     handleTap(tx, ty);
     return;
   }
+  if (!held && press_.release()) requestUpdate();
   if (mappedInput.wasReleased(B::PageForward)) {
     scrollTo(anchor + 1);
     return;

@@ -119,6 +119,7 @@ int main(int argc, char** argv) {
     else if (a == "--indicator") g_host.rdInd = 1;
     else if (a == "--chap") g_host.rdChap = atoi(nextArg(i, argc, argv));
     else if (a == "--rdquery") g_host.rdQuery = atoi(nextArg(i, argc, argv));
+    else if (a == "--press") g_host.shPress = atoi(nextArg(i, argc, argv));
     else if (a == "--page") g_host.shPage = atoi(nextArg(i, argc, argv));
     else if (a == "--pscroll") g_host.shScroll = atoi(nextArg(i, argc, argv));
     else if (a == "--pfocus") g_host.shFocus = atoi(nextArg(i, argc, argv));

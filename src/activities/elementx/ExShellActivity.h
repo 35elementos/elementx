@@ -36,4 +36,5 @@ class ExShellActivity final : public Activity {
   expages::Env env_;
   int focus_ = -1;
   int heldTarget_ = -2;
+  ex::PressTracker press_;  // instant pressed-state feedback on touch-down
 };

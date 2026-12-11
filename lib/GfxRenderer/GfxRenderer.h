@@ -263,6 +263,8 @@ class GfxRenderer {
   // EXPERIMENTAL: Windowed update - display only a rectangular region
   // void displayWindow(int x, int y, int width, int height) const;
   void invertScreen() const;
+  // Flips every pixel inside a rounded rectangle (black <-> white), honouring the clip rect. Used for the pressed state.
+  void invertRoundedRect(int x, int y, int width, int height, int cornerRadius) const;
   void clearScreen(uint8_t color = 0xFF) const;
   void getOrientedViewableTRBL(int* outTop, int* outRight, int* outBottom, int* outLeft) const;
 

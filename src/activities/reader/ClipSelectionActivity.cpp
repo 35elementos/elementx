@@ -575,7 +575,7 @@ void ClipSelectionActivity::drawCard() const {
   renderer.fillRoundedRect(card.x + 1, card.y + 1, card.width - 2, card.height - 2, CARD_RADIUS - 1, Color::White);
   const int headerCy = card.y + layout.pad + layout.headerH / 2;
   ex::textCY(renderer, ex::F_14_SB, card.x + layout.pad, headerCy, cardTitle.c_str());
-  ex::iconCircle(renderer, card.x + card.width - layout.pad - 15, headerCy, 30, ex::Ic::Close, 14, false);
+  ex::iconCircle(renderer, card.x + card.width - layout.pad - 15, headerCy, 30, ex::Ic::Close, 20, false);
   int y = card.y + layout.pad + layout.headerH + 6 + layout.lineH / 2;
   for (const auto& line : cardLines) {
     ex::textCY(renderer, ex::F_14_SB, card.x + layout.pad, y, line.c_str());

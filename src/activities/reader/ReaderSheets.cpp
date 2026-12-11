@@ -120,8 +120,8 @@ int marginIndex(uint8_t s) { return s <= 10 ? 0 : (s <= 20 ? 1 : 2); }
 void Sheets::header(const GfxRenderer& r, const char* title, const char* sub, int top) {
   ex::textCY(r, ex::F_14_SB, kPadX, top + 29, title, Align::Left);
   if (sub) ex::textCY(r, ex::F_14_SB, kPadX, top + 50, sub, Align::Left);
-  ex::iconCircle(r, 435, top + 29, 36, Ic::Close, 16, false);
-  add(Box{413, top + 7, 44, 44}, Act::Close);
+  ex::iconCircle(r, 435, top + 29, 36, Ic::Close, 20, false);
+  add(Box{409, top + 3, 52, 52}, Act::Close);
 }
 
 void Sheets::draw(const GfxRenderer& r, const Data& d) {
@@ -164,7 +164,7 @@ void Sheets::drawMenu(const GfxRenderer& r, const Data& d) {
     if (t.ic == Ic::Count) {
       ex::textCY(r, ex::F_20_SB, cx, t.b.y + 19, "Aa", Align::Center, !t.active);
     } else {
-      ex::iconCenter(r, t.ic, 22, cx, t.b.y + 20, !t.active);
+      ex::iconCenter(r, t.ic, 24, cx, t.b.y + 20, !t.active);
     }
     ex::textCY(r, ex::F_14_SB, cx, t.b.y + 41, t.label, Align::Center, !t.active);
     add(t.b, t.act);
@@ -181,11 +181,11 @@ void Sheets::drawLight(const GfxRenderer& r, const Data& d) {
                                                  "You can also drag along the page edges."), top);
   ex::textCY(r, ex::F_14_SB, kPadX, top + 93, T("Luz ligada", "Light on"), Align::Left);
   drawSwitch(r, 418, top + 93, d.lightOn);
-  add(Box{380, top + 73, 76, 40}, Act::LightOn);
+  add(Box{356, top + 65, 100, 52}, Act::LightOn);
   ex::textCY(r, ex::F_14_SB, kPadX, top + 118, T("Modo escuro", "Dark mode"), Align::Left);
   ex::textCY(r, ex::F_14_SB, kPadX, top + 136, T("Página escura, texto claro", "Dark page, light text"), Align::Left);
   drawSwitch(r, 418, top + 127, d.dark);
-  add(Box{380, top + 107, 76, 40}, Act::Dark);
+  add(Box{356, top + 117, 100, 52}, Act::Dark);
 
   ex::textCY(r, ex::F_14_SB, kPadX, top + 165, T("Brilho", "Brightness"), Align::Left);
   const std::string bp = pct(d.brightness);
@@ -304,9 +304,9 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     const bool paged = n > kChipsOneRow;
     const int perPage = paged ? kChipsPerPage : n;
     chipScroll = std::clamp(chipScroll, 0, std::max(0, n - perPage));
-    const int arrow = 44;
+    const int arrow = 52;
     const int ax = paged ? areaX + arrow + 4 : areaX, aw = paged ? areaW - 2 * (arrow + 4) : areaW;
-    const int kD = std::clamp((aw - (perPage - 1) * 8) / std::max(1, perPage), 44, maxD);
+    const int kD = std::clamp((aw - (perPage - 1) * 8) / std::max(1, perPage), 52, maxD);
     const int gap = perPage > 1 ? std::min(16, (aw - perPage * kD) / (perPage - 1)) : 0;
     const int groupW = perPage * kD + (perPage - 1) * gap;
     const int x0 = ax + (aw - groupW) / 2;
@@ -315,7 +315,8 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       const int i = chipScroll + k;
       const Box c{x0 + k * (kD + gap), cy - kD / 2, kD, kD};
       const bool sel = i == d.fontIdx;
-      const bool f = foc(Box{c.x - pad, c.y - 2, kD + 2 * pad, kD + 4}, Act::Font, i);
+      const bool f = foc(c, Act::Font, i);
+      (void)pad;
       ctl(r, c, kD / 2, sel, f);
       drawChipFace(r, c, d.fonts[i].c_str(), !sel);
     }
@@ -324,7 +325,7 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
         const bool can = dir < 0 ? chipScroll > 0 : chipScroll + perPage < n;
         if (!can) continue;
         const Box cb{dir < 0 ? areaX : areaX + areaW - arrow, cy - arrow / 2, arrow, arrow};
-        iconBtn(cb, Act::ChipPage, dir, dir < 0 ? Ic::ChevronLeft : Ic::ChevronRight, 18);
+        iconBtn(cb, Act::ChipPage, dir, dir < 0 ? Ic::ChevronLeft : Ic::ChevronRight, 20);
       }
     }
   };
@@ -438,7 +439,7 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     seg(Box{34, top + 176, 412, 60}, 3, d.align, Act::Align, drawAlignGlyph);
     bionicBtn(Box{34, top + 252, 412, 56}, true);
     ex::textCY(r, ex::F_14_SB, 34, top + 344, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
-    autoSeg(Box{160, top + 322, 286, 48});
+    autoSeg(Box{160, top + 318, 286, 52});
     r.fillRect(34, top + 386, 412, 1, true);
     settingsBtn(Box{34, top + 402, 412, 56});
   }
@@ -452,11 +453,11 @@ void Sheets::drawListPager(const GfxRenderer& r, int cy, int page, int pages) {
   ex::textCY(r, ex::F_14_SB, 240, cy, t, Align::Center);
   if (page > 0) {
     ex::iconCircle(r, 240 - 70, cy, ex::S(38), Ic::ChevronLeft, 20, false);
-    add(Box{240 - 100, cy - 22, 60, 44}, Act::ListPage, -1);
+    add(Box{240 - 112, cy - 28, 80, 56}, Act::ListPage, -1);
   }
   if (page < pages - 1) {
     ex::iconCircle(r, 240 + 70, cy, ex::S(38), Ic::ChevronRight, 20, false);
-    add(Box{240 + 40, cy - 22, 60, 44}, Act::ListPage, 1);
+    add(Box{240 + 32, cy - 28, 80, 56}, Act::ListPage, 1);
   }
 }
 
@@ -504,7 +505,7 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
     ex::textCY(r, ex::F_14_SB, 64, y + rowH / 2, n, Align::Center, true);
     const std::string t = ex::fit(r, ex::F_14_SB, cr.title.c_str(), read ? 300 : 322);
     ex::textCY(r, ex::F_14_SB, 96, y + 18, t.c_str(), Align::Left, ink);
-    if (read) ex::iconCenter(r, Ic::Check, 18, 425, y + 18, ink);
+    if (read) ex::iconCenter(r, Ic::Check, 20, 425, y + 18, ink);
     char cap[40];
     if (cur) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lendo", "Reading"), d.bookPct);
     else if (read) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lido", "Read"), cr.pct);
@@ -525,11 +526,11 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   const int shown = goPct >= 0 ? goPct : d.bookPct;
   const std::string sp = pct(shown);
   ex::textCY(r, ex::F_14_SB, kRight, 720, sp.c_str(), Align::Right);
-  drawSlider(r, 37, 388, 750, shown * 10);
-  add(Box{29, 730, 366, 40}, Act::GoSlider, 0, 13);
-  ex::tile(r, Box{400, 728, 44, 44}, 22, true);
-  ex::textCY(r, ex::F_14_SB, 422, 750, "Ir", Align::Center, false);
-  add(Box{398, 726, 48, 48}, Act::GoApply);
+  drawSlider(r, 37, 372, 750, shown * 10);
+  add(Box{29, 730, 351, 40}, Act::GoSlider, 0, 13);
+  ex::tile(r, Box{392, 724, 52, 52}, 26, true);
+  ex::textCY(r, ex::F_14_SB, 418, 750, "Ir", Align::Center, false);
+  add(Box{392, 724, 52, 52}, Act::GoApply);
 }
 
 // ---------------------------------------------------------------- Buscar
@@ -539,9 +540,9 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   resultPage = std::clamp(resultPage, 0, pages - 1);
   const int first = resultPage * kResultsPerPage;
   const int nRows = std::max(0, std::min(kResultsPerPage, total - first));
-  const int rowsH = nRows > 0 ? nRows * 42 + 4 : 0;
-  const int pagerH = pages > 1 ? 40 : 0;
-  const int h = 146 + rowsH + pagerH;
+  const int rowsH = nRows > 0 ? nRows * 52 + 4 : 0;
+  const int pagerH = pages > 1 ? 56 : 0;
+  const int h = 162 + rowsH + pagerH;
   const int top = kSheetBottom - h;
   panel_ = Box{kSheetX, top, kSheetW, h};
   ex::card(r, panel_, 22, false, true);
@@ -549,8 +550,8 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   header(r, T("Buscar no livro", "Search the book"), T("As ocorr\xC3\xAAncias ficam destacadas na p\xC3\xA1gina.",
                                                       "Matches are listed below."), top);
   // Input
-  const Box in{35, top + 66, 314, 37};
-  ex::roundBox(r, in, 18, true, 1, 3);
+  const Box in{35, top + 64, 306, 52};
+  ex::roundBox(r, in, 26, true, 1, 3);
   if (d.query.empty()) {
     ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, T("Ex.: Capitu, ironia, lacuna\xE2\x80\xA6", "e.g. Capitu, irony\xE2\x80\xA6"),
                Align::Left);
@@ -559,8 +560,8 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
     ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, q.c_str(), Align::Left);
   }
   add(in, Act::SearchInput);
-  const Box go{359, top + 65, 86, 38};
-  r.fillRoundedRect(go.x, go.y, go.w, go.h, 19, Color::Black);
+  const Box go{349, top + 64, 96, 52};
+  r.fillRoundedRect(go.x, go.y, go.w, go.h, 26, Color::Black);
   ex::textCY(r, ex::F_14_SB, go.x + go.w / 2, go.y + go.h / 2 + 1, T("Buscar", "Search"), Align::Center, false);
   add(go, Act::SearchGo);
   // Result line
@@ -569,19 +570,19 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   if (!d.searched) snprintf(line, sizeof(line), "%s", T("Digite uma palavra para buscar.", "Type a word to search."));
   else if (n == 0) snprintf(line, sizeof(line), "%s", T("Nenhuma ocorr\xC3\xAAncia neste cap\xC3\xADtulo.", "No matches in this chapter."));
   else snprintf(line, sizeof(line), pt() ? "%d ocorr\xC3\xAAncia(s) neste cap\xC3\xADtulo." : "%d match(es) in this chapter.", n);
-  ex::textCY(r, ex::F_14_SB, kPadX, top + 122, line, Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 138, line, Align::Left);
   for (int k = 0; k < nRows; k++) {
     const int i = first + k;
-    const int y = top + 138 + k * 42;
+    const int y = top + 154 + k * 52;
     r.fillRect(35, y, 410, 1, true);
     char pg[16];
     snprintf(pg, sizeof(pg), "p. %d", d.results[i].page);
-    ex::textCY(r, ex::F_14_SB, kPadX + 4, y + 21, pg, Align::Left);
+    ex::textCY(r, ex::F_14_SB, kPadX + 4, y + 26, pg, Align::Left);
     const std::string sn = ex::fit(r, ex::F_14_SB, d.results[i].snippet.c_str(), 340);
-    ex::textCY(r, ex::F_14_SB, 90, y + 21, sn.c_str(), Align::Left);
-    add(Box{35, y, 410, 42}, Act::SearchResult, i);
+    ex::textCY(r, ex::F_14_SB, 90, y + 26, sn.c_str(), Align::Left);
+    add(Box{35, y, 410, 52}, Act::SearchResult, i);
   }
-  if (pages > 1) drawListPager(r, top + 138 + rowsH + 14, resultPage, pages);
+  if (pages > 1) drawListPager(r, top + 154 + rowsH + 28, resultPage, pages);
 }
 
 // ---------------------------------------------------------------- page chrome
@@ -619,7 +620,7 @@ void drawIndicator(const GfxRenderer& r, const char* text) {
   const Box b = indicatorBox(r, text);
   ex::hardShadow(r, b, 17);
   r.fillRoundedRect(b.x, b.y, b.w, b.h, 17, Color::Black);
-  ex::iconCenter(r, Ic::Sun, 14, b.x + 20, b.y + b.h / 2, false);
+  ex::iconCenter(r, Ic::Sun, 20, b.x + 20, b.y + b.h / 2, false);
   ex::textCY(r, ex::F_14_SB, b.x + 34, b.y + b.h / 2, text, Align::Left, false);
 }
 

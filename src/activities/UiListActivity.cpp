@@ -213,15 +213,15 @@ void UiListActivity::drawPager() {
   const int pages = (count + pr - 1) / pr;
   const int cur = std::min(pages, (n.top + pr - 1) / pr + 1);
   const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
-  const int w = 132, h = 36;
+  const int w = 168, h = 56;
   const ex::Box b{(renderer.getScreenWidth() - w) / 2, renderer.getScreenHeight() - hints - h - 6, w, h};
   pagerBox = b;
   ex::card(renderer, b, 18, false, true);
   char t[16];
   snprintf(t, sizeof(t), "%d/%d", cur, pages);
   ex::textCY(renderer, ex::F_14_SB, b.x + b.w / 2, b.y + b.h / 2, t, ex::Align::Center);
-  if (cur > 1) ex::iconCenter(renderer, ex::Ic::ChevronLeft, 18, b.x + 20, b.y + b.h / 2);
-  if (cur < pages) ex::iconCenter(renderer, ex::Ic::ChevronRight, 18, b.x + b.w - 20, b.y + b.h / 2);
+  if (cur > 1) ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, b.x + 20, b.y + b.h / 2);
+  if (cur < pages) ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, b.x + b.w - 20, b.y + b.h / 2);
 }
 
 void UiListActivity::navigateButtons() {

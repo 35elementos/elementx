@@ -425,11 +425,11 @@ void HighlightsListActivity::drawPager() {
   ex::textCY(renderer, ex::F_14_SB, 240, cy, t, ex::Align::Center);
   if (pg > 0) {
     ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, 240 - 56, cy);
-    prevBox = ex::Box{240 - 100, cy - 24, 80, 48};
+    prevBox = ex::Box{240 - 104, cy - 28, 88, 56};
   }
   if (pg < pages - 1) {
     ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, 240 + 56, cy);
-    nextBox = ex::Box{240 + 20, cy - 24, 80, 48};
+    nextBox = ex::Box{240 + 16, cy - 28, 88, 56};
   }
 }
 

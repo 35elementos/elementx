@@ -2809,14 +2809,17 @@ void EpubReaderActivity::fillSheetData() {
   auto& d = sdata;
   d.bookmarked = currentPageBookmarked;
   // Fonte
+  // The built-in Noto Sans chip only shows when the card has no reading fonts: with the SD pack the sheet lists
+  // just the pack's families (owner's choice, four fonts). Noto Sans stays the fallback when nothing is picked.
   d.fonts.clear();
-  d.fonts.push_back(I18N.get(StrId::STR_NOTO_SANS));
   const auto& families = sdFontSystem.registry().getFamilies();
-  d.fontIdx = 0;
+  const int base = families.empty() ? 1 : 0;
+  if (base) d.fonts.push_back(I18N.get(StrId::STR_NOTO_SANS));
+  d.fontIdx = base ? 0 : -1;
   for (size_t i = 0; i < families.size(); i++) {
     d.fonts.push_back(families[i].name);
     if (SETTINGS.sdFontFamilyName[0] != '\0' && families[i].name == SETTINGS.sdFontFamilyName) {
-      d.fontIdx = static_cast<int>(i) + 1;
+      d.fontIdx = static_cast<int>(i) + base;
     }
   }
   d.busy = sheetBusy;
@@ -2909,7 +2912,7 @@ void EpubReaderActivity::openOverlay(Overlay target) {
     fillSheetData();
     const int n = static_cast<int>(sdata.fonts.size());
     sheets.chipScroll = n > rs::Sheets::kChipsOneRow
-                            ? std::clamp(sdata.fontIdx / rs::Sheets::kChipsPerPage * rs::Sheets::kChipsPerPage, 0,
+                            ? std::clamp(std::max(0, sdata.fontIdx) / rs::Sheets::kChipsPerPage * rs::Sheets::kChipsPerPage, 0,
                                          n - rs::Sheets::kChipsPerPage)
                             : 0;
   }
@@ -3196,11 +3199,12 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
     case Act::Close: closeOverlayToPage(); return;
     case Act::Font: {
       const auto& families = sdFontSystem.registry().getFamilies();
-      if (hit.v == 0) {
+      const int base = families.empty() ? 1 : 0;  // same chip order as fillSheetData()
+      if (base && hit.v == 0) {
         SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
         SETTINGS.sdFontFamilyName[0] = '\0';
-      } else if (hit.v - 1 < static_cast<int>(families.size())) {
-        strncpy(SETTINGS.sdFontFamilyName, families[hit.v - 1].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
+      } else if (hit.v - base >= 0 && hit.v - base < static_cast<int>(families.size())) {
+        strncpy(SETTINGS.sdFontFamilyName, families[hit.v - base].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
         SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
       } else {
         return;

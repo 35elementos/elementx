@@ -73,6 +73,10 @@ Files changed by the swap:
 
 ## 2. Reading fonts: SD card, not flash
 
+> **Superseded (Dec 2026):** the pack now holds four families as `.cpfont` files, Newsreader, Garamond,
+> Baskerville (Libre Baskerville) and Libron; see `sdcard/README-fontes.md`. The table below is the
+> original Phase 1 set.
+
 The five families ship as variable TTFs in the SD font pack
 (`files/elementx-fonts/fonts/`), one folder per family:
 

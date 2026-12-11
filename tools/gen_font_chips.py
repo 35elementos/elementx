@@ -9,7 +9,7 @@ import os, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = 14  # pt in the .cpfont file name (14 pt = 29 px at 150 dpi)
-FAMILIES = ["Newsreader", "Garamond", "Bitter", "Playfair", "Montserrat"]
+FAMILIES = ["Newsreader", "Garamond", "Baskerville", "Libron"]
 
 
 def read_cpfont_glyphs(path, cps):

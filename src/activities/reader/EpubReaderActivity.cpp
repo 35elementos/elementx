@@ -426,6 +426,14 @@ bool EpubReaderActivity::buildTickHeapGate() {
   return !buildHeapPaused;
 }
 
+void EpubReaderActivity::showReflowDot() {
+  if (!renderer.hasFrameBuffer()) return;
+  const int x = renderer.getScreenWidth() / 2, y = renderer.getScreenHeight() - 9;
+  renderer.fillRoundedRect(x - 6, y - 6, 12, 12, 6, Color::White);
+  renderer.fillRoundedRect(x - 4, y - 4, 8, 8, 4, Color::Black);
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
 void EpubReaderActivity::showBuildPopup(GfxRenderer& renderer, int& pagesUntilFullRefresh) {
   if (!buildPopupPending || !renderer.hasFrameBuffer()) return;
   GUI.drawPopup(renderer, tr(STR_INDEXING));
@@ -1889,6 +1897,10 @@ void EpubReaderActivity::renderBook() {
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     partialRebuildStartFailed = false;
 
+    // Resize / style change: no "Indexando" popup (it also forced a HALF refresh flash). The page is laid out up to
+    // the reading position, the rest of the chapter builds lazily in backgroundBuildTick(); a 10 px dot in the
+    // footer is the only hint while the first page is being laid out.
+    if (styleReflowPending && overlay == Overlay::None) showReflowDot();
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
     if (cacheLoaded) {
       cachedChapterTotalPageCount = 0;
@@ -1950,12 +1962,12 @@ void EpubReaderActivity::renderBook() {
             showPopup = !targetAvailable && ((spineBytes > BUILD_POPUP_BYTE_THRESHOLD && willInflate) ||
                                              target > BUILD_POPUP_PAGE_THRESHOLD);
           }
-          if (overlay != Overlay::None) showPopup = false;  // the sheet stays; no popup flash over it
+          if (overlay != Overlay::None || styleReflowPending) showPopup = false;  // no popup over the sheet / after a resize
           if (showPopup) {
             GUI.drawPopup(renderer, tr(STR_INDEXING));
             pagesUntilFullRefresh = 1;
           }
-          buildPopupPending = !showPopup && overlay == Overlay::None;
+          buildPopupPending = !showPopup && overlay == Overlay::None && !styleReflowPending;
           // Section (re)builds are the heap-hungriest path (per-word
           // allocations for the whole section). Under TTF heap pressure, shed
           // every rebuildable font cache first — dropped glyphs re-fault on
@@ -2053,7 +2065,7 @@ void EpubReaderActivity::renderBook() {
     showBuildError(tr(STR_BT_BUILD_REFUSED));
     return;
   }
-  if (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount) ) {
+  if (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount) && !styleReflowPending) {
     GUI.drawPopup(renderer, tr(STR_INDEXING));
     pagesUntilFullRefresh = 1;
   }
@@ -2073,6 +2085,7 @@ void EpubReaderActivity::renderBook() {
       }
     }
   }
+  styleReflowPending = false;
   if (section->isBuilding()) {
     while (!section->isBuildComplete() && section->currentPage >= static_cast<int>(section->pageCount)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) {
@@ -3618,6 +3631,7 @@ void EpubReaderActivity::paintOverlayPopup() {
 }
 
 void EpubReaderActivity::applyReaderTextSettings() {
+  styleReflowPending = true;
   {
     RenderLock lock;
     if (section) {

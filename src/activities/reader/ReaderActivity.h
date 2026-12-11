@@ -61,35 +61,20 @@ class ReaderActivity : public Activity {
   bool showTouchMessage = false;
   unsigned long touchMessageTime = 0UL;
   bool touchMessageShowsEnabled = false;
-  // ElementX edge light gestures: per-contact drag state for the
-  // brightness/warmth edge drags (ReaderUtils::handleEdgeLightDrag). Owned
-  // here so both readers share one implementation — the EPUB reader calls it
-  // from its own loop(), XTC from the base loop().
-  ReaderUtils::EdgeLightDrag edgeLightDrag;
-  // ElementX transient light-level indicator for the edge gestures: a small
-  // card with the adjustment name, the percentage and a fill bar, shown only
-  // while a drag is live and for a short linger after it ends. State lives
-  // here so both readers share it. The update/expire/hide methods run on
-  // the loop task; paint takes the RenderLock, the render path paints it
-  // from renderBook() like the other transient popups.
-  ReaderUtils::LightLevelIndicator lightIndicator;
-  // Drives the indicator from the loop after handleEdgeLightDrag(): shows and
-  // repaints it while a drag is engaged, starts the linger when the drag
-  // ends, hides it outright when reader touch is off.
-  void updateLightLevelIndicator(bool dragActive);
-  // Hides the card once the linger elapsed; call once per loop frame.
-  void expireLightLevelIndicator();
-  // Hides the card. repaint=true repaints the clean page (the normal path);
-  // repaint=false only clears the state, for leaving the page into a child
-  // activity whose own render wipes the screen.
-  void hideLightLevelIndicator(bool repaint = true);
-  // Paints the card straight onto the rendered page and pushes one blocking
-  // FAST refresh. Blocking, like GUI.fillPopupProgress: no deferred refresh
-  // is ever left in flight, so there is no pending-refresh bookkeeping and
-  // no settle step for the render task or activity exit. Called with the
-  // RenderLock already held: from updateLightLevelIndicator() (Try mode)
-  // and from renderBook() on the render path.
-  void paintLightLevelIndicatorLocked();
+  // ElementX edge light gestures (ReaderUtils::trackEdgeLight): one engine for
+  // both readers. Call once per loop frame; returns true when the frame was
+  // consumed (a drag is live, the pill timed out, or the finger just lifted).
+  bool handleEdgeLightGesture();
+  // Value pill painted over the page while dragging; readers without an
+  // overlay surface leave these as no-ops (the light itself is the feedback).
+  virtual void showEdgeIndicator(const char* /*text*/) {}
+  virtual void hideEdgeIndicator() {}
+  // The drag just engaged (EPUB drops a queued page turn).
+  virtual void onEdgeDragStart() {}
+  ReaderUtils::EdgeLightGesture edgeGesture;
+  bool edgeIndicatorUp = false;
+  int edgeShownVal = -1;
+  unsigned long edgeIndicatorAt = 0, edgeHideAt = 0;
   // Font-size step for a mapped hold action. Readers without a scalable font
   // (XTC) leave the default no-op and the action is ignored there.
   virtual bool stepReaderFontSize(int) { return false; }

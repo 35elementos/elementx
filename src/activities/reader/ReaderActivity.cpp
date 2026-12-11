@@ -261,86 +261,34 @@ bool ReaderActivity::handleButtonMapAction() {
   }
 }
 
-void ReaderActivity::updateLightLevelIndicator(const bool dragActive) {
-  // Touch off kills the card outright: a ToggleTouch mid-drag ends the drag
-  // in handleEdgeLightDrag, and the level it leaves behind needs no card.
-  if (!SETTINGS.isReaderTouchEnabled()) {
-    hideLightLevelIndicator();
-    return;
+bool ReaderActivity::handleEdgeLightGesture() {
+  // Indicator timeout: back to the clean page.
+  if (edgeIndicatorUp && !edgeGesture.contact && millis() >= edgeHideAt) {
+    edgeIndicatorUp = false;
+    hideEdgeIndicator();
+    return true;
   }
-  if (dragActive && edgeLightDrag.engaged) {
-    const int level =
-        edgeLightDrag.brightness ? static_cast<int>(Frontlight.brightness()) : static_cast<int>(Frontlight.warmth());
-    if (!lightIndicator.visible || !lightIndicator.dragging || lightIndicator.level != level ||
-        lightIndicator.brightness != edgeLightDrag.brightness || lightIndicator.onRight != edgeLightDrag.onRight) {
-      // Mutate under the render lock, fields before visible: the render
-      // task reads this state from renderBook(), so an unlocked write could
-      // show it a torn card (new visible flag, old level/side). Try mode:
-      // a render in flight just defers this frame's repaint — the next drag
-      // step retries, and the render hook repaints from the current state.
-      RenderLock lock(RenderLock::Mode::Try);
-      if (!lock.ownsLock()) return;
-      lightIndicator.brightness = edgeLightDrag.brightness;
-      lightIndicator.onRight = edgeLightDrag.onRight;
-      lightIndicator.level = level;
-      lightIndicator.dragging = true;
-      lightIndicator.visible = true;  // last: a reader that sees visible also sees the fields
-      paintLightLevelIndicatorLocked();
+  bool started = false;
+  const auto ev = ReaderUtils::trackEdgeLight(renderer, mappedInput, edgeGesture, started);
+  if (ev == ReaderUtils::EdgeEvent::None) return false;
+  if (started) {
+    edgeShownVal = -1;
+    onEdgeDragStart();
+  }
+  char txt[48];
+  if (ev == ReaderUtils::EdgeEvent::Dragging) {
+    // Value pill: first at the start of the drag, then at most every 450 ms while the value moves.
+    if (!edgeIndicatorUp || (edgeShownVal != edgeGesture.val && millis() - edgeIndicatorAt >= 450)) {
+      edgeShownVal = edgeGesture.val;
+      ReaderUtils::edgeLightText(txt, sizeof(txt));
+      showEdgeIndicator(txt);
     }
-    return;
+    return true;
   }
-  if (lightIndicator.dragging) {
-    // Finger lifted: linger, then expireLightLevelIndicator() hides the card.
-    // Unlocked: the render task only reads visible/level/side, which this
-    // does not change, so the linger clock starts on time even while a
-    // render holds the lock.
-    lightIndicator.dragging = false;
-    lightIndicator.lingerStartMs = millis();
-  }
-}
-
-void ReaderActivity::expireLightLevelIndicator() {
-  if (lightIndicator.visible && !lightIndicator.dragging &&
-      (millis() - lightIndicator.lingerStartMs) >= ReaderUtils::LIGHT_INDICATOR_LINGER_MS) {
-    hideLightLevelIndicator();
-  }
-}
-
-void ReaderActivity::hideLightLevelIndicator(const bool repaint) {
-  if (!lightIndicator.visible) return;
-  // Clear under the render lock, same reason as update(): the render task
-  // must never paint a card whose hide already landed. Blocking: every
-  // caller runs on the loop task with no lock held.
-  {
-    RenderLock lock;
-    lightIndicator.visible = false;
-    lightIndicator.dragging = false;
-    lightIndicator.lingerStartMs = 0;
-  }
-  if (repaint) requestUpdate();  // repaint the clean page without the card
-}
-
-void ReaderActivity::paintLightLevelIndicatorLocked() {
-  assert(RenderLock::peek());  // caller holds the lock (loop Try path or render path)
-  if (!renderer.hasFrameBuffer() || !lightIndicator.visible) return;
-  // Re-check the linger and re-read the live level: a render that lands
-  // after the drag ended — returning from the light panel, or after
-  // sleep/wake — must never repaint a card whose linger already elapsed or
-  // whose level the panel changed meanwhile. The loop path only paints
-  // while dragging, so this check is a no-op there.
-  if (!lightIndicator.dragging && (millis() - lightIndicator.lingerStartMs) >= ReaderUtils::LIGHT_INDICATOR_LINGER_MS) {
-    lightIndicator.visible = false;
-    return;
-  }
-  lightIndicator.level =
-      lightIndicator.brightness ? static_cast<int>(Frontlight.brightness()) : static_cast<int>(Frontlight.warmth());
-  // Wait out any refresh left in flight first (the render task's async page
-  // refresh), then paint and push one blocking FAST refresh — blocking, so
-  // no deferred refresh is ever left behind to settle.
-  renderer.waitRefreshComplete();
-  const char* kind = lightIndicator.brightness ? tr(STR_BRIGHTNESS) : tr(STR_WARMTH);
-  ReaderUtils::paintLightLevelIndicator(renderer, kind, lightIndicator.level, lightIndicator.onRight);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  ReaderUtils::edgeLightText(txt, sizeof(txt));  // Lifted: final value
+  showEdgeIndicator(txt);
+  edgeHideAt = millis() + 1400;
+  return true;
 }
 
 void ReaderActivity::loop() {
@@ -351,21 +299,14 @@ void ReaderActivity::loop() {
   if (showTouchMessage && (millis() - touchMessageTime) >= ReaderUtils::TRANSIENT_MESSAGE_DURATION_MS) {
     showTouchMessage = false;
   }
-  expireLightLevelIndicator();
   clearEndOfBookOptionsIfNeeded();
   if (handleEndOfBookMenu()) return;
   if (handleFormatInput()) return;
   if (handleBackNavigation()) return;
   if (handleButtonMapAction()) return;
 
-  // ElementX edge light gestures (shared with the EPUB reader; see
-  // ReaderUtils::handleEdgeLightDrag). XTC has no text selection or
-  // dictionary, so the only guards are the touch master switch, the
-  // frontlight, and the end-of-book screen. The indicator update runs on
-  // every frame so the card follows the drag and lingers after it.
-  const bool edgeDragActive =
-      !isAtEndOfBook() && ReaderUtils::handleEdgeLightDrag(renderer, mappedInput, edgeLightDrag);
-  updateLightLevelIndicator(edgeDragActive);
+  // ElementX edge light gestures (shared engine, see handleEdgeLightGesture()).
+  if (!isAtEndOfBook() && handleEdgeLightGesture()) return;
 
   const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput);
   auto [prevTriggered, nextTriggered, fromTilt] =

@@ -59,7 +59,6 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
-#include "components/icons/bookmark.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -333,10 +332,6 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 }
 
 void EpubReaderActivity::openReaderMenu() {
-  // ElementX: the card never rides along into the menu. No repaint here:
-  // the toolbar path re-renders below and the classic path starts a child
-  // activity whose own render wipes the screen.
-  hideLightLevelIndicator(/*repaint=*/false);
   pendingManualTurn = 0;
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
@@ -473,10 +468,6 @@ void EpubReaderActivity::backgroundBuildTick() {
 
 void EpubReaderActivity::openDictionaryWordSelect() {
   if (SETTINGS.dictionaryName[0] == '\0') {
-    // ElementX: the card never rides along under the dictionary message.
-    // No repaint here: the requestUpdate below re-renders the page, and
-    // the render hook skips the card once it is hidden.
-    hideLightLevelIndicator(/*repaint=*/false);
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();
     requestUpdate();
@@ -488,11 +479,6 @@ void EpubReaderActivity::openDictionaryWordSelect() {
 void EpubReaderActivity::startClipSelection(const int initialX, const int initialY,
                                             const ClipSelectionActivity::Mode mode) {
   if (!section || !epub || section->currentPage < 0 || section->currentPage >= section->pageCount) return;
-  // ElementX: the card never rides along into the selection activity, whose
-  // own render wipes the screen. Hidden only once the selection really
-  // launches: on the early return above nothing re-renders, so hiding first
-  // would leave the card pixels on the glass with the state saying hidden.
-  hideLightLevelIndicator(/*repaint=*/false);
 
   const int pageNumber = section->currentPage;
   const uint16_t pageCount = section->pageCount;
@@ -678,12 +664,6 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   if (!section || currentPageFootnotes.empty()) return;
-  // ElementX: the card never rides along into the footnote selector (or the
-  // navigation the single-footnote path takes). Hidden only once the
-  // selector really launches: on the early return above nothing re-renders,
-  // so hiding first would leave the card pixels on the glass with the state
-  // saying hidden.
-  hideLightLevelIndicator(/*repaint=*/false);
   if (currentPageFootnotes.size() == 1) {
     navigateToHref(currentPageFootnotes[0].href, true);
     return;
@@ -841,7 +821,11 @@ void EpubReaderActivity::loop() {
   }
 
   // Pinch / edge drags run before the tap + swipe classifiers so a recognized gesture never also turns the page.
-  if (overlay == Overlay::None && handleReaderGestures()) return;
+  if (overlay == Overlay::None && handleReaderGestures()) {
+    // A pinch / edge drag is not a pause in reading: hold the auto-turn interval so it cannot fire on the lift.
+    lastPageTurnTime = millis();
+    return;
+  }
 
   const auto touch =
       ReaderUtils::detectTouchPageTurn(renderer, mappedInput, ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
@@ -865,8 +849,6 @@ void EpubReaderActivity::loop() {
     showFontDamagedMessage = false;
     requestUpdate();
   }
-
-  expireLightLevelIndicator();
 
   // The toolbar reader menu owns all input while shown, ahead of the automatic page turn
   // below: the More panel's rate popup switches automatic turning on and leaves the panel
@@ -904,9 +886,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // ElementX: the edge light drag (brightness / warmth) is handled once, in
-  // handleReaderGestures(); muse's ReaderUtils::handleEdgeLightDrag path is
-  // compiled but not called here (B2 reconciles).
+  // The edge light drag (brightness / warmth) runs once, in handleReaderGestures().
   // ReaderMenu is intentionally absent: opening the reader menu pauses the
   // turn instead of stopping it (the second switch below opens the menu on
   // this same tick; the classic menu restarts the interval on close and the
@@ -1860,7 +1840,6 @@ void EpubReaderActivity::renderBook() {
     // ElementX: the error screen replaces the page, so the card is gone
     // from the glass — drop the state with it instead of letting a later
     // render repaint it.
-    lightIndicator.visible = false;
     renderer.clearScreen();
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -2108,7 +2087,6 @@ void EpubReaderActivity::renderBook() {
     renderer.displayBuffer();
     pageBufferStale = false;
     automaticPageTurnActive = false;
-    lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
     showPendingSyncSaveError();
     return;
   }
@@ -2119,7 +2097,6 @@ void EpubReaderActivity::renderBook() {
     renderStatusBar();
     renderer.displayBuffer();
     automaticPageTurnActive = false;
-    lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
     showPendingSyncSaveError();
     return;
   }
@@ -2141,7 +2118,6 @@ void EpubReaderActivity::renderBook() {
         renderer.clearScreen();
         renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
         renderer.displayBuffer();
-        lightIndicator.visible = false;  // the message screen replaces the page; the card is gone with it
         showPendingSyncSaveError();
         return;
       }
@@ -2213,11 +2189,6 @@ void EpubReaderActivity::renderBook() {
   if (showClippingMessage) {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
-
-  // ElementX: repaint the light-level card over the fresh page when a drag
-  // is live or lingering; the next page render drops it once the card hides.
-  // Runs under the render task's lock, so this is the locked variant.
-  if (lightIndicator.visible) paintLightLevelIndicatorLocked();
 
   pageBufferStale = false;  // the page is back in the framebuffer
 
@@ -2358,10 +2329,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
     // A4 replaces the whole frame with its gray planes, including the status bar.
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
-    // The corner bookmark ribbon is pure black: it must also reach the gray
-    // planes, or the absolute-grayscale image path (which replaces the full
-    // page with its planes) would drop it on image pages.
-    drawCornerBookmark(orientedMarginTop, orientedMarginRight);
   };
 
   if (pageHasImagesNeedingDecode) {
@@ -2374,7 +2341,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
-  drawCornerBookmark(orientedMarginTop, orientedMarginRight);
   const auto tBwRender = millis();
 
   // A sheet is open over this page (Fonte re-pagination, bookmark toggle ...): renderBook() paints the chrome onto
@@ -2817,7 +2783,7 @@ void EpubReaderActivity::fillSheetData() {
                 ? 0
                 : (SETTINGS.paragraphAlignment == CrossPointSettings::CENTER_ALIGN ? 2 : 1);
   d.margin = rs::marginIndex(SETTINGS.screenMargin);
-  d.bionic = SETTINGS.focusReadingEnabled != 0;
+  d.bionic = SETTINGS.bionicReadingEnabled != 0 || SETTINGS.focusReadingEnabled != 0;
   d.autoIdx = 0;
   if (automaticPageTurnActive) {
     for (size_t i = 1; i < std::size(kAutoSeconds); i++)
@@ -2854,17 +2820,6 @@ void EpubReaderActivity::fillSheetData() {
 }
 
 void EpubReaderActivity::openOverlay(Overlay target) {
-  // ElementX: the card never rides along under the menu chrome. Hide it and
-  // mark the framebuffer stale so this open takes the requestUpdate path and
-  // the page re-renders without the card instead of painting the chrome over
-  // pixels that still show it. (pageBufferStale is reused here for its
-  // documented invariant — never paint chrome straight onto a framebuffer
-  // that does not hold the clean page — not only for background-build
-  // framebuffer loans.)
-  if (lightIndicator.visible) {
-    hideLightLevelIndicator(/*repaint=*/false);
-    pageBufferStale = true;
-  }
   mappedInput.resetHomeButtonInput();
   // Leaving the Fonte sheet with a change still waiting for its debounce: apply it now (the page is re-built below).
   if (textApplyPending && target != Overlay::Text) commitPendingText(true);
@@ -3054,96 +3009,24 @@ void EpubReaderActivity::showEdgeIndicator(const char* text) {
   edgeIndicatorAt = millis();
 }
 
+void EpubReaderActivity::hideEdgeIndicator() {
+  discardOverlayPage();
+  requestUpdate();
+}
+
 bool EpubReaderActivity::handleReaderGestures() {
   if (!section || isAtEndOfBook() || !SETTINGS.touchReaderControls || !mappedInput.hasTouch() || !usesToolbarMenu()) {
     return false;
   }
-  // Indicator timeout: back to the clean page (a normal page render restores the anti-aliased text).
-  if (edgeIndicatorUp && !edgeContact && millis() >= edgeHideAt) {
-    edgeIndicatorUp = false;
-    discardOverlayPage();
-    requestUpdate();
-    return true;
-  }
-
   float scale = 1.0f;
   if (mappedInput.wasPinch(scale)) {
     pendingManualTurn = 0;
-    edgeContact = false;
-    edgeDragging = false;
+    edgeGesture = ReaderUtils::EdgeLightGesture{};
     stepFontSize(scale > 1.0f ? (scale > 1.6f ? 2 : 1) : (scale < 0.6f ? -2 : -1));
     return true;
   }
 
-  constexpr int kEdgeW = 26, kStartPx = 14;
-  int hx = 0, hy = 0;
-  const bool held = mappedInput.isScreenTouchHeld(hx, hy);
-  const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
-  if (held) {
-    if (!edgeContact) {  // first sample of this contact: does it start in an edge strip?
-      edgeContact = true;
-      edgeDragging = false;
-      edgeStartX = hx;
-      edgeStartY = hy;
-      const bool inY = hy >= h * 12 / 100 && hy < h * 88 / 100;
-      edgeMode = !inY ? 0 : (hx < kEdgeW ? 1 : (hx >= w - kEdgeW ? 2 : 0));
-      if (edgeMode == 1 && !Frontlight.hasColorTemperature()) edgeMode = 0;
-      if (edgeMode != 0 && !Frontlight.present()) edgeMode = 0;
-    } else if (edgeMode != 0) {
-      if (!edgeDragging) {
-        const int dx = std::abs(hx - edgeStartX), dy = std::abs(hy - edgeStartY);
-        if (dx > 30) {
-          edgeMode = 0;  // sideways: a swipe / tap, not an edge drag
-        } else if (dy >= kStartPx && dy > 2 * dx) {
-          edgeDragging = true;
-          edgeBaseY = hy;
-          edgeBaseVal = edgeMode == 2 ? std::max<int>(1, Frontlight.brightness()) : Frontlight.warmth();
-          edgeVal = edgeBaseVal;
-          pendingManualTurn = 0;
-          if (!Frontlight.isOn()) {
-            Frontlight.setOn(true);
-            SETTINGS.frontlightOn = 1;
-          }
-        }
-      }
-      if (edgeDragging) {
-        // 1.6 px per unit (SPEC 4); dragging up raises the value. The light changes live; the screen does not.
-        const int v = std::clamp(edgeBaseVal + (edgeBaseY - hy) * 10 / 16, edgeMode == 2 ? 1 : 0, 100);
-        if (v != edgeVal) {
-          edgeVal = v;
-          if (edgeMode == 2) Frontlight.setBrightness(static_cast<uint8_t>(v));
-          else Frontlight.setWarmth(static_cast<uint8_t>(v));
-        }
-        // Value pill: first at the start of the drag, then at most every 450 ms while the value moves.
-        if (!edgeIndicatorUp || (edgeShownVal != edgeVal && millis() - edgeIndicatorAt >= 450)) {
-          edgeShownVal = edgeVal;
-          char txt[48];
-          const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
-          snprintf(txt, sizeof(txt), "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
-          showEdgeIndicator(txt);
-        }
-        return true;
-      }
-    }
-    return false;
-  }
-  if (edgeContact) {  // finger lifted
-    edgeContact = false;
-    if (edgeDragging) {
-      edgeDragging = false;
-      gpio.suppressTouchContact();  // the lift must neither tap nor swipe
-      SETTINGS.frontlightBrightness = static_cast<uint8_t>(std::max<int>(1, Frontlight.brightness()));
-      SETTINGS.frontlightWarmth = Frontlight.warmth();
-      SETTINGS.saveToFile();
-      char txt[48];
-      const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
-      snprintf(txt, sizeof(txt), "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
-      showEdgeIndicator(txt);  // final value
-      edgeHideAt = millis() + 1400;
-      return true;
-    }
-  }
-  return false;
+  return handleEdgeLightGesture();
 }
 
 void EpubReaderActivity::runSearch() {
@@ -3287,7 +3170,14 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       scheduleTextApply();
       return;
     case Act::Bionic:
-      SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;
+      // Leitura biônica drives the bionic render engine; the stock Focus mode is cleared (they are exclusive), and a
+      // book still on Focus can be switched off from here.
+      if (SETTINGS.bionicReadingEnabled || SETTINGS.focusReadingEnabled) {
+        SETTINGS.bionicReadingEnabled = 0;
+      } else {
+        SETTINGS.bionicReadingEnabled = 1;
+      }
+      SETTINGS.focusReadingEnabled = 0;
       scheduleTextApply();
       return;
     case Act::Auto:
@@ -3797,44 +3687,6 @@ void EpubReaderActivity::updateBookmarkFlag() {
   currentPageBookmarked = std::any_of(cachedBookmarks.begin(), cachedBookmarks.end(), [&](const BookmarkEntry& b) {
     return bookmarkMatchesProgress(b, currentSpineIndex, section->currentPage, pageCount, pageRange);
   });
-}
-
-bool EpubReaderActivity::isCornerBookmarkTap() const {
-  if (!SETTINGS.isReaderTouchEnabled() || !mappedInput.hasTouch() || !section || !epub) return false;
-  int x = 0;
-  int y = 0;
-  if (!mappedInput.wasScreenTapped(x, y)) return false;
-  // Logical (orientation-aware) coordinates, like the page-turn zones in
-  // ReaderUtils::detectTouchPageTurn: top-right in every orientation.
-  // 64 px is about one fingertip on the 800x480 panel and 1.7% of a
-  // portrait page, so the carve-out of the "next page" tap zone stays small.
-  const int width = renderer.getScreenWidth();
-  return x >= width - kCornerBookmarkZonePx && y < kCornerBookmarkZonePx;
-}
-
-void EpubReaderActivity::drawCornerBookmark(const int orientedMarginTop, const int orientedMarginRight) const {
-  if (!currentPageBookmarked) return;
-  // The corner bitmap and its draw dimensions must agree: a future edit to
-  // one side that forgets the other would read past the array.
-  static_assert(sizeof(BookmarkCornerIcon) == kCornerBookmarkIconHeight * ((kCornerBookmarkIconWidth + 7) / 8),
-                "BookmarkCornerIcon size must match its draw dimensions");
-  // Wider ribbon than the status-bar icon (BookmarkCornerIcon, 22x16), hung
-  // from the visible top edge at the right. The oriented margins already
-  // include the user screen margin, so subtract it to land on the viewable
-  // edge; the top viewableInset px sit behind the bezel, and the icon starts
-  // just below them. It paints a 22x16 box at the right edge (less where the
-  // screen margin applies), and only on bookmarked pages. Clear cells paint
-  // white, like the old icon.
-  const int x = renderer.getScreenWidth() - (orientedMarginRight - SETTINGS.screenMargin) - kCornerBookmarkIconWidth;
-  const int y = orientedMarginTop - SETTINGS.screenMargin;
-  constexpr int bytesPerRow = (kCornerBookmarkIconWidth + 7) / 8;
-  for (int row = 0; row < kCornerBookmarkIconHeight; ++row) {
-    for (int col = 0; col < kCornerBookmarkIconWidth; ++col) {
-      const uint8_t byte = BookmarkCornerIcon[row * bytesPerRow + col / 8];
-      const uint8_t mask = 1U << (7 - (col % 8));
-      renderer.drawPixel(x + col, y + row, (byte & mask) != 0);
-    }
-  }
 }
 
 ScreenshotInfo EpubReaderActivity::getScreenshotInfo() const {

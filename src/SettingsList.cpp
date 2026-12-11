@@ -199,7 +199,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     // swapped when edgeGesturesSwapped is set). Frontlight-gated like the
     // restore-on-wake row; the warmth edge additionally needs a dual
     // warm/cool light. The generic loop persists them; the reader applies
-    // them through ReaderUtils::handleEdgeLightDrag.
+    // them through ReaderUtils::trackEdgeLight.
 #if FREEINK_CAP_FRONTLIGHT
     emit(SettingInfo::Toggle(StrId::STR_EDGE_GESTURE_BRIGHTNESS, &CrossPointSettings::edgeBrightnessEnabled,
                              "edgeBrightnessEnabled", StrId::STR_CAT_CONTROLS));

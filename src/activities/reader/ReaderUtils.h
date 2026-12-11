@@ -167,260 +167,95 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   return result;
 }
 
-// ElementX edge light gestures: a vertical drag starting in a narrow strip
-// along the left or right screen edge adjusts the frontlight without leaving
-// the book — right edge = brightness, left edge = colour temperature
-// (swapped when SETTINGS.edgeGesturesSwapped is set). One shared helper for
-// both readers: the EPUB reader has its own loop() while XTC uses the base
-// ReaderActivity::loop(), so each calls this from its own loop.
-//
-// Safeguards, each deliberate:
-// - The reader-touch master switch gates everything (isReaderTouchEnabled):
-//   the ToggleTouch shortcut turns these off with the rest of touch.
-// - The drag only engages after predominantly vertical movement past the
-//   tap-release slop (60 px: one past the SDK's 59 px tap-release slop):
-//   until then the contact can still be a page-turn tap, so nothing is
-//   applied and taps near the edge keep turning pages.
-// - The press must start inside the edge strip and outside the top/bottom
-//   edge bands (the SDK's 14% top/bottom fractions): the top band belongs
-//   to the light-panel swipe (consumed by ActivityManager before the reader
-//   runs) and the bottom band to the Home / reader-menu swipe; the top-right
-//   corner bookmark is a tap inside the excluded top band, so a drag can
-//   never steal it.
-// - The drag aborts if the finger leaves the edge strip, handing a
-//   horizontal swipe back to page-turn / back navigation.
-// - Text selection and the dictionary run as child activities, so the reader
-//   loop (and this handler) does not run while they own input; a long-press
-//   fired mid-drag is checked before this handler in the EPUB loop and opens
-//   selection instead. The state also self-resets whenever no contact is
-//   held, so a drag can never survive an activity switch.
-// - The light is applied straight to the HAL (Frontlight.setBrightness /
-//   setWarmth, the same calls the frontlight panel uses) with no re-render:
-//   the light itself is the feedback, so there is no page reflow and no
-//   refresh cadence is spent. Settings are written once, when the contact
-//   ends, not per step.
-struct EdgeLightDrag {
-  bool tracking = false;   // a press started in an edge strip
-  bool engaged = false;    // past the tap-slop gate: steps apply
-  bool brightness = true;  // true = brightness edge, false = warmth edge
-  bool onRight = true;     // which strip the drag started in
-  int startX = 0;
-  int startY = 0;
-  int lastY = 0;
-  int carryPx = 0;       // sub-step pixel remainder, signed
-  bool changed = false;  // a step was applied during this drag
+// ElementX edge light gestures (one engine for both readers): a vertical drag
+// that starts in a narrow strip along the left or right screen edge adjusts the
+// frontlight without leaving the book. Right edge = brightness, left edge =
+// colour temperature; edgeGesturesSwapped flips the sides and each edge has its
+// own on/off setting (edgeBrightnessEnabled / edgeWarmthEnabled). The light is
+// written straight to the HAL while the finger moves (no page redraw); the
+// settings file is written once, when the finger lifts. The reader-touch master
+// switch gates everything, so the ToggleTouch shortcut turns it off with the
+// rest of touch. The top/bottom bands belong to the control-centre / Home
+// swipes and the top-right corner to the bookmark ribbon.
+struct EdgeLightGesture {
+  uint8_t side = 0;        // 0 none, 1 left strip, 2 right strip (screen side)
+  bool contact = false;    // a finger is down and has been classified
+  bool dragging = false;   // past the start slop: the light follows the finger
+  bool brightness = true;  // what this drag adjusts (right edge unless swapped)
+  int startX = 0, startY = 0, baseY = 0, baseVal = 0, val = 0;
 };
+enum class EdgeEvent { None, Dragging, Lifted };
+constexpr int EDGE_STRIP_PX = 26;  // DECISIONS 3
+constexpr int EDGE_START_PX = 14;  // vertical travel before the drag engages
 
-// Pixel travel for one 1% light step: a full 0-100 drag spans the portrait
-// screen height (800 px), so steps land smoothly instead of jumping per frame.
-constexpr int EDGE_LIGHT_STEP_PX = 8;
-// Engagement gate: the SDK tap-release slop (59 px) plus one, so an engaged
-// drag can no longer be a tap.
-constexpr int EDGE_LIGHT_ENGAGE_PX = 60;
-// Edge strip width: about one fingertip (the corner-bookmark zone uses 64 px
-// for the same reason). Deliberately narrower than the SDK's 25% edge-swipe
-// anchor band: only a deliberate strip drag adjusts the light.
-constexpr int EDGE_LIGHT_BAND_PX = 48;
-// Minimum brightness the panel allows (FrontlightPanelActivity): 0 would
-// mean "off" to the driver and lose the level.
-constexpr int EDGE_LIGHT_MIN_BRIGHTNESS = 1;
-
-// One applied step, mirroring FrontlightPanelActivity::adjustBrightness /
-// adjustWarmth: clamp, write the HAL, keep SETTINGS in sync so the panel and
-// the next boot see the dragged level, and (brightness only) switch the
-// light on when it was off. Returns true when a level actually moved.
-inline bool applyEdgeLightStep(const bool brightnessEdge, const int steps) {
-  if (brightnessEdge) {
-    int next = static_cast<int>(Frontlight.brightness()) + steps;
-    if (next < EDGE_LIGHT_MIN_BRIGHTNESS) next = EDGE_LIGHT_MIN_BRIGHTNESS;
-    if (next > 100) next = 100;
-    if (next == static_cast<int>(Frontlight.brightness())) return false;
-    Frontlight.setBrightness(static_cast<uint8_t>(next));
-    SETTINGS.frontlightBrightness = static_cast<uint8_t>(next);
-    if (!Frontlight.isOn() && !slideSwitchOwnsLight()) {
-      Frontlight.setOn(true);
-      SETTINGS.frontlightOn = 1;
-    }
-    return true;
-  }
-  int next = static_cast<int>(Frontlight.warmth()) + steps;
-  if (next < 0) next = 0;
-  if (next > 100) next = 100;
-  if (next == static_cast<int>(Frontlight.warmth())) return false;
-  Frontlight.setWarmth(static_cast<uint8_t>(next));
-  SETTINGS.frontlightWarmth = static_cast<uint8_t>(next);
-  return true;
-}
-
-// Per-frame edge-drag tracking. Call once per reader loop frame; returns true
-// while a drag is in progress — tracked, whether or not it has engaged yet
-// (the caller holds the auto page-turn interval from the press, so a slow
-// drag can never turn the page under the finger). The handler never consumes
-// input: taps, swipes, long-presses and button edges stay latched for the
-// reader's other checks.
-inline bool handleEdgeLightDrag(const GfxRenderer& renderer, const MappedInputManager& input, EdgeLightDrag& drag) {
+// One frame of tracking. `started` is set on the frame the drag engages.
+inline EdgeEvent trackEdgeLight(const GfxRenderer& renderer, const MappedInputManager& input, EdgeLightGesture& g,
+                                bool& started) {
+  started = false;
   if (!SETTINGS.isReaderTouchEnabled() || !input.hasTouch() || !Frontlight.present()) {
-    // A mapped ToggleTouch mid-drag (or touch going away) ends the drag here:
-    // persist a dragged level first, or the in-memory change never reaches
-    // the file.
-    if (drag.changed) SETTINGS.saveToFile();
-    drag = EdgeLightDrag{};
-    return false;
+    g = EdgeLightGesture{};
+    return EdgeEvent::None;
   }
-
-  int x = 0;
-  int y = 0;
-  if (drag.tracking) {
-    if (!input.isScreenTouchHeld(x, y)) {
-      // Contact ended: persist the dragged level(s) once, then reset.
-      if (drag.changed) SETTINGS.saveToFile();
-      drag = EdgeLightDrag{};
-      return false;
-    }
-    const int width = renderer.getScreenWidth();
-    const int bandLo = drag.onRight ? width - EDGE_LIGHT_BAND_PX : 0;
-    const int bandHi = drag.onRight ? width : EDGE_LIGHT_BAND_PX;
-    if (x < bandLo || x >= bandHi) {
-      // Finger left the strip: a horizontal swipe owns the gesture now.
-      if (drag.changed) SETTINGS.saveToFile();
-      drag = EdgeLightDrag{};
-      return false;
-    }
-    const int dy = y - drag.lastY;
-    drag.lastY = y;
-    if (!drag.engaged) {
-      const int totalDy = y - drag.startY;
-      const int totalDx = x - drag.startX;
-      const int ady = totalDy < 0 ? -totalDy : totalDy;
-      const int adx = totalDx < 0 ? -totalDx : totalDx;
-      if (ady < EDGE_LIGHT_ENGAGE_PX) {
-        // Still inside the tap-slop gate: no light step yet, but the drag is
-        // already in progress — report it as active so the caller holds the
-        // auto page-turn interval from the press, not only once engaged.
-        return true;
+  int x = 0, y = 0;
+  const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+  if (input.isScreenTouchHeld(x, y)) {
+    if (!g.contact) {  // first sample of this contact: does it start in an edge strip?
+      g = EdgeLightGesture{};
+      g.contact = true;
+      g.startX = x;
+      g.startY = y;
+      const int bandLo = std::max(h * 12 / 100, static_cast<int>(h * freeink::ui::EDGE_SWIPE_TOP_BOTTOM_FRAC));
+      if (y >= bandLo && y < h - bandLo) g.side = x < EDGE_STRIP_PX ? 1 : (x >= w - EDGE_STRIP_PX ? 2 : 0);
+      if (g.side != 0) {
+        g.brightness = (g.side == 2) != (SETTINGS.edgeGesturesSwapped != 0);
+        const bool ok = g.brightness ? SETTINGS.edgeBrightnessEnabled != 0
+                                     : (SETTINGS.edgeWarmthEnabled != 0 && Frontlight.hasColorTemperature());
+        if (!ok) g.side = 0;
       }
-      if (ady <= adx) {
-        // Moved far but horizontally dominant: not an edge drag.
-        drag = EdgeLightDrag{};
-        return false;
-      }
-      drag.engaged = true;
-      // The overshoot past the gate is real drag distance: keep it so the
-      // first step lands without a second dead zone.
-      drag.carryPx = totalDy - (totalDy > 0 ? EDGE_LIGHT_ENGAGE_PX : -EDGE_LIGHT_ENGAGE_PX);
-    } else {
-      drag.carryPx += dy;
+      return EdgeEvent::None;
     }
-    // Dragging up raises the level (dy negative): negate the pixel carry.
-    const int steps = -drag.carryPx / EDGE_LIGHT_STEP_PX;
-    if (steps == 0) return true;
-    drag.carryPx += steps * EDGE_LIGHT_STEP_PX;
-    if (applyEdgeLightStep(drag.brightness, steps)) drag.changed = true;
-    return true;
+    if (g.side == 0) return EdgeEvent::None;
+    if (!g.dragging) {
+      const int dx = std::abs(x - g.startX), dy = std::abs(y - g.startY);
+      if (dx > 30) {
+        g.side = 0;  // sideways: a swipe / tap, not an edge drag
+        return EdgeEvent::None;
+      }
+      if (dy < EDGE_START_PX || dy <= 2 * dx) return EdgeEvent::None;
+      g.dragging = true;
+      started = true;
+      g.baseY = y;
+      g.baseVal = g.brightness ? std::max<int>(1, Frontlight.brightness()) : Frontlight.warmth();
+      g.val = g.baseVal;
+      if (g.brightness && !Frontlight.isOn() && !slideSwitchOwnsLight()) {
+        Frontlight.setOn(true);
+        SETTINGS.frontlightOn = 1;
+      }
+    }
+    // 1.6 px per unit (SPEC 4); dragging up raises the value.
+    const int v = std::clamp(g.baseVal + (g.baseY - y) * 10 / 16, g.brightness ? 1 : 0, 100);
+    if (v != g.val) {
+      g.val = v;
+      if (g.brightness) Frontlight.setBrightness(static_cast<uint8_t>(v));
+      else Frontlight.setWarmth(static_cast<uint8_t>(v));
+    }
+    return EdgeEvent::Dragging;
   }
-
-  // Idle: only a fresh press edge can start a candidate drag. A contact that
-  // began while another activity owned input is never adopted mid-contact.
-  if (!input.wasScreenTouchPressed(x, y)) return false;
-  const int width = renderer.getScreenWidth();
-  const int height = renderer.getScreenHeight();
-  const bool onRight = x >= width - EDGE_LIGHT_BAND_PX;
-  const bool onLeft = x < EDGE_LIGHT_BAND_PX;
-  if (!onRight && !onLeft) return false;
-  // Top/bottom edge bands belong to the light-panel swipe, Home, and the
-  // reader-menu swipe: a drag starting there is one of those gestures.
-  const int edgeBand = static_cast<int>(height * freeink::ui::EDGE_SWIPE_TOP_BOTTOM_FRAC);
-  if (y <= edgeBand || y >= height - edgeBand) return false;
-  // Right = brightness by default; the swap flips the sides.
-  const bool brightnessEdge = onRight != (SETTINGS.edgeGesturesSwapped != 0);
-  if (brightnessEdge) {
-    if (!SETTINGS.edgeBrightnessEnabled) return false;
-  } else {
-    if (!SETTINGS.edgeWarmthEnabled || !Frontlight.hasColorTemperature()) return false;
-  }
-  drag.tracking = true;
-  drag.engaged = false;
-  drag.brightness = brightnessEdge;
-  drag.onRight = onRight;
-  drag.startX = x;
-  drag.startY = y;
-  drag.lastY = y;
-  drag.carryPx = 0;
-  drag.changed = false;
-  return false;
+  if (!g.contact) return EdgeEvent::None;
+  const bool wasDragging = g.dragging;
+  g = EdgeLightGesture{};
+  if (!wasDragging) return EdgeEvent::None;
+  gpio.suppressTouchContact();  // the lift must neither tap nor swipe
+  SETTINGS.frontlightBrightness = static_cast<uint8_t>(std::max<int>(1, Frontlight.brightness()));
+  SETTINGS.frontlightWarmth = Frontlight.warmth();
+  SETTINGS.saveToFile();
+  return EdgeEvent::Lifted;
 }
 
-// ElementX transient light-level indicator: a small card with the adjustment
-// name, the current percentage, and a horizontal fill bar, shown only while
-// an edge light drag is live and for a short linger after it ends (see
-// LIGHT_INDICATOR_LINGER_MS). It paints straight onto the rendered page —
-// never a reflow or a page re-render while dragging — and is erased by the
-// next page render once it hides. The card sits against the edge being
-// dragged, vertically centered, so it never covers the central text column.
-// Night mode needs no handling: polarity is a global display inversion
-// (ActivityManager render task), so the card inverts with the page exactly
-// like the system popups do.
-struct LightLevelIndicator {
-  bool visible = false;             // card is on screen (live drag or lingering)
-  bool dragging = false;            // a drag is in progress; the level updates live
-  bool brightness = true;           // true = brightness edge, false = warmth edge
-  bool onRight = true;              // which edge the drag started on
-  int level = 0;                    // last drawn level (0-100)
-  unsigned long lingerStartMs = 0;  // millis() when the drag ended; expiry uses the
-                                    // (millis() - start) >= LINGER idiom like the other
-                                    // transient messages, so it stays correct across
-                                    // the millis() wrap
-};
-
-// Linger after the finger lifts: long enough to read the final level, short
-// enough to be gone before the next page turn is noticed. Shorter than the
-// 2.5 s transient-message standard on purpose: the card is live feedback
-// for a gesture that just ended, not a notice to be read.
-constexpr unsigned long LIGHT_INDICATOR_LINGER_MS = 1500;
-constexpr int LIGHT_INDICATOR_MARGIN_X = 12;
-constexpr int LIGHT_INDICATOR_MARGIN_Y = 10;
-constexpr int LIGHT_INDICATOR_FRAME_PX = 2;
-constexpr int LIGHT_INDICATOR_BAR_HEIGHT = 6;
-constexpr int LIGHT_INDICATOR_TEXT_BAR_GAP = 8;
-constexpr int LIGHT_INDICATOR_EDGE_GAP_PX = 8;
-constexpr int LIGHT_INDICATOR_MIN_BAR_WIDTH = 120;
-
-// Paints the indicator card into the framebuffer. Draw only: the caller
-// pushes one blocking FAST refresh (mirroring GUI.fillPopupProgress). The
-// card width is sized for the "100%" label of the same kind, so it never
-// resizes mid-drag as the percentage grows from one digit to three.
-inline void paintLightLevelIndicator(const GfxRenderer& renderer, const char* kindLabel, const int level,
-                                     const bool onRight) {
-  char label[32];
-  char label100[32];
-  std::snprintf(label, sizeof(label), "%s %d%%", kindLabel, level);
-  std::snprintf(label100, sizeof(label100), "%s 100%%", kindLabel);
-  const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
-  const int textWidth = std::max(labelWidth, renderer.getTextWidth(UI_12_FONT_ID, label100, EpdFontFamily::BOLD));
-  const int barWidth = std::max(LIGHT_INDICATOR_MIN_BAR_WIDTH, textWidth);
-  const int cardW = barWidth + LIGHT_INDICATOR_MARGIN_X * 2;
-  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int cardH =
-      LIGHT_INDICATOR_MARGIN_Y * 2 + lineHeight + LIGHT_INDICATOR_TEXT_BAR_GAP + LIGHT_INDICATOR_BAR_HEIGHT;
-  const int screenW = renderer.getScreenWidth();
-  const int screenH = renderer.getScreenHeight();
-  const int x = onRight ? screenW - cardW - LIGHT_INDICATOR_EDGE_GAP_PX : LIGHT_INDICATOR_EDGE_GAP_PX;
-  const int y = (screenH - cardH) / 2;
-
-  renderer.fillRect(x, y, cardW, cardH, true);
-  renderer.fillRect(x + LIGHT_INDICATOR_FRAME_PX, y + LIGHT_INDICATOR_FRAME_PX, cardW - LIGHT_INDICATOR_FRAME_PX * 2,
-                    cardH - LIGHT_INDICATOR_FRAME_PX * 2, false);
-  // Centered label, same baseline convention as BaseTheme::drawPopup.
-  const int textX = x + (cardW - labelWidth) / 2;
-  const int textY = y + LIGHT_INDICATOR_MARGIN_Y - 2;
-  renderer.drawText(UI_12_FONT_ID, textX, textY, label, true, EpdFontFamily::BOLD);
-  const int barX = x + LIGHT_INDICATOR_MARGIN_X;
-  const int barY = y + LIGHT_INDICATOR_MARGIN_Y + lineHeight + LIGHT_INDICATOR_TEXT_BAR_GAP;
-  renderer.drawRect(barX, barY, barWidth, LIGHT_INDICATOR_BAR_HEIGHT, 1, true);
-  const int fillWidth = (barWidth - 2) * level / 100;
-  if (fillWidth > 0) {
-    renderer.fillRect(barX + 1, barY + 1, fillWidth, LIGHT_INDICATOR_BAR_HEIGHT - 2, true);
-  }
+// Value pill text for the edge drags ("Brilho 70% · Neutra").
+inline void edgeLightText(char* buf, const size_t n) {
+  const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
+  snprintf(buf, n, "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
 }
 
 // Tap in the center third of the screen: the tap path into the reader menu on

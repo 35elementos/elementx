@@ -209,13 +209,9 @@ class EpubReaderActivity final : public ReaderActivity {
   // left edge = frontlight brightness / warmth, live. Returns true when the frame was consumed.
   bool handleReaderGestures();
   void stepFontSize(int steps);
-  void showEdgeIndicator(const char* text);
-  uint8_t edgeMode = 0;       // 0 none, 1 left strip (warmth), 2 right strip (brightness)
-  bool edgeContact = false;   // a finger is down and has been classified
-  bool edgeDragging = false;
-  int edgeStartX = 0, edgeStartY = 0, edgeBaseY = 0, edgeBaseVal = 0, edgeVal = 0, edgeShownVal = -1;
-  unsigned long edgeIndicatorAt = 0, edgeHideAt = 0;
-  bool edgeIndicatorUp = false;
+  void showEdgeIndicator(const char* text) override;
+  void hideEdgeIndicator() override;
+  void onEdgeDragStart() override { pendingManualTurn = 0; }
   void runSearch();
   void openSearchKeyboard();
   void paintOverlayPopup();
@@ -238,15 +234,6 @@ class EpubReaderActivity final : public ReaderActivity {
   void loadCachedBookmarks();
   void addBookmark();
   void updateBookmarkFlag();
-  // ElementX Kindle-style corner bookmark: a tap in the small top-right
-  // corner toggles the bookmark for the current page. The ribbon is redrawn
-  // wider (22x16) from the status-bar icon (stored 16x16, drawn 16x14),
-  // and stays invisible until the page is bookmarked.
-  static constexpr int kCornerBookmarkZonePx = 64;
-  static constexpr int kCornerBookmarkIconWidth = 22;
-  static constexpr int kCornerBookmarkIconHeight = 16;
-  bool isCornerBookmarkTap() const;
-  void drawCornerBookmark(int orientedMarginTop, int orientedMarginRight) const;
 
   void navigateToHref(const std::string& href, bool savePosition = false);
   void restoreSavedPosition();

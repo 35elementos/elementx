@@ -19,6 +19,7 @@ stub = r"""
 #pragma once
 #include <cstdint>
 struct HalGPIO {
+  static constexpr uint8_t BTN_UP = 4, BTN_DOWN = 5;
   bool pressed = false, released = false, held = false;
   uint8_t button = 0;
   void update() {}
@@ -39,6 +40,7 @@ harness = r"""
 #include <cassert>
 #include "MappedInputManager.h"
 class GfxRenderer {};
+HomeButtonAction homeLongPressAction() { return HomeButtonAction::Ignore; }
 unsigned long millis() { return 1000; }
 constexpr unsigned long TOUCH_HELD_OVERRIDE_WINDOW_MS = 250;
 struct CrossPointSettings {
@@ -47,6 +49,10 @@ struct CrossPointSettings {
   int shortPwrBtn = IGNORE;
   int vibration = VIBRATION_OFF, hapticIntensity = 0;
   int homeButtonTapAction = 0, homeButtonDoubleTapAction = 0, homeButtonLongPressAction = 0;
+  int sideLeftTapAction = 0, sideLeftDoubleTapAction = 0, sideLeftHoldAction = 0;
+  int sideRightTapAction = 0, sideRightDoubleTapAction = 0, sideRightHoldAction = 0;
+  int sideChordAction = 0;
+  bool sideButtonMapConfigured() const { return false; }
 } SETTINGS;
 struct HalHaptics {
   static void feedback(bool, bool, int) {}
@@ -56,6 +62,7 @@ bool MappedInputManager::mapButton(Button b, bool (HalGPIO::*fn)(uint8_t) const)
   return (gpio.*fn)(static_cast<uint8_t>(b));
 }
 bool MappedInputManager::wasBackGesture() const { return false; }
+bool MappedInputManager::isNavDirectionSwapped() const { return false; }
 MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int*, int*) const { return SwipeDir::None; }
 """ + "\n".join(methods) + r"""
 int main() {

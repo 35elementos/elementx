@@ -26,7 +26,7 @@ Copiar pelo cartão é bem mais rápido para o pacote completo.
 ## Como escolher a fonte
 
 Com um livro aberto, toque no centro da tela, escolha **Fonte** (Aa) e toque numa fonte da
-linha de chips (Noto Sans, Garamond, Inter, Libron, Montserrat). O primeiro chip é a fonte embutida
+linha de chips (Noto Sans, Inter, Montserrat, Garamond, Libron). O primeiro chip, com borda mais grossa, é a fonte embutida
 (Noto Sans, a padrão); os outros são as fontes do cartão. O tamanho
 (70% a 220%) é ajustado no mesmo painel.
 

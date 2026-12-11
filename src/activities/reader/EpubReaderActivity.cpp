@@ -2808,6 +2808,22 @@ std::string foldWithMap(const std::string& src, std::vector<uint16_t>* map) {
 }
 }  // namespace
 
+namespace {
+// Fonte sheet order of the card families (indices into the registry): the clean sans faces first, then the serifs,
+// then anything else the card holds, in registry order.
+template <class Families>
+std::vector<int> sheetFamilyOrder(const Families& families) {
+  static const char* const kPreferred[] = {"Inter", "Montserrat", "Garamond", "Libron"};
+  std::vector<int> order;
+  for (const char* name : kPreferred)
+    for (size_t i = 0; i < families.size(); i++)
+      if (families[i].name == name) order.push_back(static_cast<int>(i));
+  for (size_t i = 0; i < families.size(); i++)
+    if (std::find(order.begin(), order.end(), static_cast<int>(i)) == order.end()) order.push_back(static_cast<int>(i));
+  return order;
+}
+}  // namespace
+
 void EpubReaderActivity::fillSheetData() {
   auto& d = sdata;
   d.bookmarked = currentPageBookmarked;
@@ -2818,10 +2834,12 @@ void EpubReaderActivity::fillSheetData() {
   constexpr int base = 1;
   d.fonts.push_back(I18N.get(StrId::STR_NOTO_SANS));
   d.fontIdx = 0;
-  for (size_t i = 0; i < families.size(); i++) {
-    d.fonts.push_back(families[i].name);
-    if (SETTINGS.sdFontFamilyName[0] != '\0' && families[i].name == SETTINGS.sdFontFamilyName) {
-      d.fontIdx = static_cast<int>(i) + base;
+  const auto order = sheetFamilyOrder(families);
+  for (size_t k = 0; k < order.size(); k++) {
+    const auto& fam = families[order[k]];
+    d.fonts.push_back(fam.name);
+    if (SETTINGS.sdFontFamilyName[0] != '\0' && fam.name == SETTINGS.sdFontFamilyName) {
+      d.fontIdx = static_cast<int>(k) + base;
     }
   }
   d.busy = sheetBusy;
@@ -3206,7 +3224,8 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
         SETTINGS.fontFamily = CrossPointSettings::NOTOSANS;
         SETTINGS.sdFontFamilyName[0] = '\0';
       } else if (hit.v - base >= 0 && hit.v - base < static_cast<int>(families.size())) {
-        strncpy(SETTINGS.sdFontFamilyName, families[hit.v - base].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
+        const int fi = sheetFamilyOrder(families)[hit.v - base];
+        strncpy(SETTINGS.sdFontFamilyName, families[fi].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
         SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
       } else {
         return;

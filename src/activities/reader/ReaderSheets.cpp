@@ -317,6 +317,8 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       const bool f = foc(c, Act::Font, i);
       (void)pad;
       ctl(r, c, kD / 2, sel, f);
+      // The built-in font (always the first chip) gets a heavier ring to set it apart from the card fonts.
+      if (i == 0 && !sel) r.drawRoundedRect(c.x, c.y, c.w, c.h, 3, kD / 2, true);
       drawChipFace(r, c, d.fonts[i].c_str(), !sel);
     }
     if (paged) {

@@ -387,7 +387,7 @@ static void renderReader(GfxRenderer& renderer) {
   if (g_host.rdBookmark) rs::drawRibbon(renderer);
   rs::Data d;
   d.bookmarked = g_host.rdBookmark;
-  d.fonts = {"Noto Sans", "Garamond", "Inter", "Libron", "Montserrat"};
+  d.fonts = {"Noto Sans", "Inter", "Montserrat", "Garamond", "Libron"};
   d.fonts.resize(std::max(1, std::min<int>(g_host.rdFonts, (int)d.fonts.size())));
   d.fontIdx = std::min<int>(g_host.rdFont, (int)d.fonts.size() - 1);
   { static const int ps[] = {128, 142, 192}; d.sizePct = (g_host.rdPreset >= 0 && g_host.rdPreset < 3) ? ps[g_host.rdPreset] : 100; }

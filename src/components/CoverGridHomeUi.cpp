@@ -82,12 +82,12 @@ void CoverGridHomeUi::drawCard() {
     char pre[40];
     snprintf(pre, sizeof(pre), progress >= 0 ? "%s \xC2\xB7" : "%s", lead);
     const int subY = c.y + 38;
-    textCY(renderer, F_12_MD, tx, subY, pre);
-    if (progress >= 0) textCY(renderer, F_13_SB, tx + renderer.getTextWidth(F_12_MD, pre) + 5, subY, progressText);
+    textCY(renderer, F_14_SB, tx, subY, pre);
+    if (progress >= 0) textCY(renderer, F_14_SB, tx + renderer.getTextWidth(F_14_SB, pre) + 5, subY, progressText);
     progress >= 0 ? ex::progress(renderer, Box{tx, c.y + 55, right - chev - X(14) - tx, S(7)}, progress) : void();
   } else {
     textCY(renderer, F_14_SB, tx, c.y + 26, fit(renderer, F_14_SB, tr(STR_NO_OPEN_BOOK), maxW).c_str());
-    textCY(renderer, F_12_MD, tx, c.y + 46, fit(renderer, F_12_MD, tr(STR_START_READING), maxW).c_str());
+    textCY(renderer, F_14_SB, tx, c.y + 46, fit(renderer, F_14_SB, tr(STR_START_READING), maxW).c_str());
   }
   iconCenter(renderer, Ic::ChevronRight, chev, right - chev / 2, cy);
 }
@@ -220,8 +220,8 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
   const int W = r.getScreenWidth();
   const int cx = W / 2;
   const int dy = y - 86;  // shift relative to the Desktop placement (lock screen starts higher)
-  auto dateLine = [&](int cyCss) { textCY(r, F_14_MD, cx, Y(cyCss) + dy, date, Align::Center); };
-  auto greetLine = [&](int cyCss) { textCY(r, F_13_MD, cx, Y(cyCss) + dy, greeting, Align::Center); };
+  auto dateLine = [&](int cyCss) { textCY(r, F_14_SB, cx, Y(cyCss) + dy, date, Align::Center); };
+  auto greetLine = [&](int cyCss) { textCY(r, F_14_SB, cx, Y(cyCss) + dy, greeting, Align::Center); };
 
   switch (SETTINGS.clockStyle) {
     case CrossPointSettings::CLOCK_STYLE_RETRO: {
@@ -231,8 +231,8 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       char meta[24];
       snprintf(meta, sizeof(meta), "%s \xC2\xB7 %d %s", pt ? DOW3_PT[t.tm_wday % 7] : DOW3_EN[t.tm_wday % 7],
                t.tm_mday, pt ? MON3_PT[t.tm_mon % 12] : MON3_EN[t.tm_mon % 12]);
-      trackedBL(r, F_11_B, b.x + 24, b.y + 22, meta, 2, Align::Left);
-      trackedBL(r, F_11_B, b.x + b.w - 24, b.y + 22, h12 ? "12H" : "24H", 2, Align::Right);
+      trackedBL(r, F_14_SB, b.x + 24, b.y + 22, meta, 2, Align::Left);
+      trackedBL(r, F_14_SB, b.x + b.w - 24, b.y + 22, h12 ? "12H" : "24H", 2, Align::Right);
       const int cell = r.getTextWidth(F_RETRO_67_MONO, "0") + 6;  // prototype digits sit in wider cells
       const int tw = 5 * cell - 6;
       int x = b.x + (b.w - tw) / 2;
@@ -293,7 +293,7 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       if (pt) snprintf(d2, sizeof(d2), "%d DE %s", t.tm_mday, MONTHS_PT[t.tm_mon % 12]);
       else snprintf(d2, sizeof(d2), "%s %d", MONTHS_EN[t.tm_mon % 12], t.tm_mday);
       upper(d2);
-      trackedBL(r, F_11_B, cx, 242 + dy, d2, 2, Align::Center);
+      trackedBL(r, F_14_SB, cx, 242 + dy, d2, 2, Align::Center);
       greetLine(252);
       break;
     }
@@ -329,11 +329,11 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       disc(r, sx, sy, 6, false);
       textBL(r, F_ARC_45_L, cx, 240 + dy, hhmm, Align::Center);
       const int lx = cx - 169, rx = cx + 169;
-      textBL(r, F_13_SB, lx, 298 + dy, "05:48", Align::Left);
-      textBL(r, F_13_SB, rx, 298 + dy, "18:12", Align::Right);
-      trackedBL(r, F_10_XB, lx, 310 + dy, pt ? "NASCER DO SOL" : "SUNRISE", 1, Align::Left);
-      trackedBL(r, F_10_XB, rx, 310 + dy, pt ? "P\xC3\x94R DO SOL" : "SUNSET", 1, Align::Right);
-      greetLine(315);
+      textBL(r, F_14_SB, lx, 292 + dy, "05:48", Align::Left);
+      textBL(r, F_14_SB, rx, 292 + dy, "18:12", Align::Right);
+      trackedBL(r, F_14_SB, lx, 312 + dy, pt ? "NASCER DO SOL" : "SUNRISE", 1, Align::Left);
+      trackedBL(r, F_14_SB, rx, 312 + dy, pt ? "P\xC3\x94R DO SOL" : "SUNSET", 1, Align::Right);
+      greetLine(328);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_TYPO:

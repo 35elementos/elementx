@@ -60,11 +60,11 @@ void drawSlider(const GfxRenderer& r, int x0, int x1, int cy, int permille) {
 void drawBalloon(const GfxRenderer& r, int x0, int x1, int cy, int permille, const char* text) {
   constexpr int kThumb = 26;
   const int tx = x0 + kThumb / 2 + (x1 - x0 - kThumb) * std::clamp(permille, 0, 1000) / 1000;
-  const int w = r.getTextWidth(ex::F_13_SB, text) + 20;
+  const int w = r.getTextWidth(ex::F_14_SB, text) + 20;
   const Box b{tx - w / 2, cy - 38, w, 24};
   ex::hardShadow(r, b, 12);
   ex::roundBox(r, b, 12, true, 1, 3);
-  ex::textCY(r, ex::F_13_SB, tx, cy - 26, text, Align::Center);
+  ex::textCY(r, ex::F_14_SB, tx, cy - 26, text, Align::Center);
 }
 
 // Segmented control inside box b; selected segment solid black.
@@ -74,7 +74,7 @@ void drawSeg(const GfxRenderer& r, Box b, const char* const* labels, int n, int 
   for (int i = 0; i < n; i++) {
     const Box s{b.x + i * sw, b.y, sw, b.h};
     if (i == sel) r.fillRoundedRect(s.x + 2, s.y + 2, s.w - 4, s.h - 4, (s.h - 4) / 2, Color::Black);
-    ex::textCY(r, i == sel ? ex::F_13_SB : ex::F_12_MD, s.x + s.w / 2, s.y + s.h / 2 + 1, labels[i], Align::Center,
+    ex::textCY(r, i == sel ? ex::F_14_SB : ex::F_14_SB, s.x + s.w / 2, s.y + s.h / 2 + 1, labels[i], Align::Center,
                i != sel);
   }
 }
@@ -119,7 +119,7 @@ int marginIndex(uint8_t s) { return s <= 10 ? 0 : (s <= 20 ? 1 : 2); }
 
 void Sheets::header(const GfxRenderer& r, const char* title, const char* sub, int top) {
   ex::textCY(r, ex::F_14_SB, kPadX, top + 29, title, Align::Left);
-  if (sub) ex::textCY(r, ex::F_12_MD, kPadX, top + 50, sub, Align::Left);
+  if (sub) ex::textCY(r, ex::F_14_SB, kPadX, top + 50, sub, Align::Left);
   ex::iconCircle(r, 435, top + 29, 36, Ic::Close, 16, false);
   add(Box{413, top + 7, 44, 44}, Act::Close);
 }
@@ -166,7 +166,7 @@ void Sheets::drawMenu(const GfxRenderer& r, const Data& d) {
     } else {
       ex::iconCenter(r, t.ic, 22, cx, t.b.y + 20, !t.active);
     }
-    ex::textCY(r, ex::F_11_B, cx, t.b.y + 41, t.label, Align::Center, !t.active);
+    ex::textCY(r, ex::F_14_SB, cx, t.b.y + 41, t.label, Align::Center, !t.active);
     add(t.b, t.act);
   }
 }
@@ -179,24 +179,24 @@ void Sheets::drawLight(const GfxRenderer& r, const Data& d) {
   add(panel_, Act::Panel);
   header(r, T("Luz frontal", "Frontlight"), T("Tamb\xC3\xA9m dá para arrastar nas bordas da página.",
                                                  "You can also drag along the page edges."), top);
-  ex::textCY(r, ex::F_13_SB, kPadX, top + 93, T("Luz ligada", "Light on"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 93, T("Luz ligada", "Light on"), Align::Left);
   drawSwitch(r, 418, top + 93, d.lightOn);
   add(Box{380, top + 73, 76, 40}, Act::LightOn);
-  ex::textCY(r, ex::F_13_SB, kPadX, top + 118, T("Modo escuro", "Dark mode"), Align::Left);
-  ex::textCY(r, ex::F_12_MD, kPadX, top + 136, T("Página escura, texto claro", "Dark page, light text"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 118, T("Modo escuro", "Dark mode"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 136, T("Página escura, texto claro", "Dark page, light text"), Align::Left);
   drawSwitch(r, 418, top + 127, d.dark);
   add(Box{380, top + 107, 76, 40}, Act::Dark);
 
-  ex::textCY(r, ex::F_13_SB, kPadX, top + 165, T("Brilho", "Brightness"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 165, T("Brilho", "Brightness"), Align::Left);
   const std::string bp = pct(d.brightness);
-  ex::textCY(r, ex::F_13_SB, kRight, top + 165, bp.c_str(), Align::Right);
+  ex::textCY(r, ex::F_14_SB, kRight, top + 165, bp.c_str(), Align::Right);
   drawBalloon(r, 37, 447, top + 220, d.brightness * 10, bp.c_str());
   drawSlider(r, 37, 447, top + 220, d.brightness * 10);
   add(Box{29, top + 200, 426, 40}, Act::Brightness, 0, 13);
 
-  ex::textCY(r, ex::F_13_SB, kPadX, top + 263, T("Temperatura", "Temperature"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 263, T("Temperatura", "Temperature"), Align::Left);
   const char* tw = d.warmth < 34 ? T("Fria", "Cool") : (d.warmth > 66 ? T("Quente", "Warm") : T("Neutra", "Neutral"));
-  ex::textCY(r, ex::F_13_SB, kRight, top + 263, tw, Align::Right);
+  ex::textCY(r, ex::F_14_SB, kRight, top + 263, tw, Align::Right);
   drawSlider(r, 37, 447, top + 290, d.warmth * 10);
   add(Box{29, top + 270, 426, 40}, Act::Warmth, 0, 13);
 }
@@ -334,7 +334,7 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     constexpr int kGap = 8;
     const int n = kStylePresetCount + 1;
     const int bw = (totalW - (n - 1) * kGap) / n;
-    static const int glyphFont[kStylePresetCount] = {ex::F_14_SB, ex::F_20_SB, ex::F_24_SB};
+    static const int glyphFont[kStylePresetCount] = {ex::F_14_SB, ex::F_20_SB, ex::F_28_SB};
     for (int i = 0; i < n; i++) {
       const Box b{x0 + i * (bw + kGap), y, bw, h};
       const bool on = d.preset == i;
@@ -421,7 +421,7 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
       bionicBtn(Box{lx, top + 170, 96, 56}, false);
       autoSeg(Box{lx + 108, top + 170, colW - 108, 56});
     }
-    if (d.busy) ex::textCY(r, ex::F_13_SB, sx + sw / 2, top + 20, "\xE2\x80\xA6", Align::Center);
+    if (d.busy) ex::textCY(r, ex::F_14_SB, sx + sw / 2, top + 20, "\xE2\x80\xA6", Align::Center);
     return;
   }
 
@@ -437,12 +437,12 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
     seg(Box{34, top + 100, 412, 60}, 3, d.margin, Act::Margin, drawMarginGlyph);
     seg(Box{34, top + 176, 412, 60}, 3, d.align, Act::Align, drawAlignGlyph);
     bionicBtn(Box{34, top + 252, 412, 56}, true);
-    ex::textCY(r, ex::F_13_SB, 34, top + 344, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
+    ex::textCY(r, ex::F_14_SB, 34, top + 344, T("VIRADA AUTO", "AUTO TURN"), Align::Left);
     autoSeg(Box{160, top + 322, 286, 48});
     r.fillRect(34, top + 386, 412, 1, true);
     settingsBtn(Box{34, top + 402, 412, 56});
   }
-  if (d.busy) ex::textCY(r, ex::F_13_SB, sx + sw - 40, top + 20, "\xE2\x80\xA6", Align::Right);
+  if (d.busy) ex::textCY(r, ex::F_14_SB, sx + sw - 40, top + 20, "\xE2\x80\xA6", Align::Right);
 }
 
 // "<  x/y  >" row (whole-page paging for Capitulos / Buscar); arrows are touch targets.
@@ -480,7 +480,7 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   char sub[160];
   snprintf(sub, sizeof(sub), "%s \xC2\xB7 %s", d.bookTitle.c_str(),
            T("toque em um cap\xC3\xADtulo para ir at\xC3\xA9 ele", "tap a chapter to go to it"));
-  const std::string subF = ex::fit(r, ex::F_12_MD, sub, 360);
+  const std::string subF = ex::fit(r, ex::F_14_SB, sub, 360);
   header(r, T("Cap\xC3\xADtulos", "Chapters"), subF.c_str(), top);
 
   const int listTop = 265, rowH = 56, rowStep = 63;
@@ -501,16 +501,16 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
     // Numeral
     char n[8];
     snprintf(n, sizeof(n), "%d", i + 1);
-    ex::textCY(r, ex::F_12_MD, 64, y + rowH / 2, n, Align::Center, true);
-    const std::string t = ex::fit(r, ex::F_13_SB, cr.title.c_str(), read ? 300 : 322);
-    ex::textCY(r, ex::F_13_SB, 96, y + 18, t.c_str(), Align::Left, ink);
+    ex::textCY(r, ex::F_14_SB, 64, y + rowH / 2, n, Align::Center, true);
+    const std::string t = ex::fit(r, ex::F_14_SB, cr.title.c_str(), read ? 300 : 322);
+    ex::textCY(r, ex::F_14_SB, 96, y + 18, t.c_str(), Align::Left, ink);
     if (read) ex::iconCenter(r, Ic::Check, 18, 425, y + 18, ink);
     char cap[40];
     if (cur) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lendo", "Reading"), d.bookPct);
     else if (read) snprintf(cap, sizeof(cap), "%s \xC2\xB7 %d%%", T("Lido", "Read"), cr.pct);
     else snprintf(cap, sizeof(cap), "%d%%", cr.pct);
-    const int cw = r.getTextWidth(ex::F_11_B, cap);
-    ex::textCY(r, ex::F_11_B, 429, y + 40, cap, Align::Right, ink);
+    const int cw = r.getTextWidth(ex::F_14_SB, cap);
+    ex::textCY(r, ex::F_14_SB, 429, y + 40, cap, Align::Right, ink);
     // Progress hairline bar
     const int bx0 = 96, bx1 = 429 - cw - 10;
     const int prog = cur ? 42 : (read ? 100 : 0);
@@ -521,14 +521,14 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   drawListPager(r, 670, chapPage, pages);
   // Ir para
   r.fillRect(35, 699, 410, 1, true);
-  ex::textCY(r, ex::F_13_SB, kPadX, 720, T("Ir para", "Go to"), Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, 720, T("Ir para", "Go to"), Align::Left);
   const int shown = goPct >= 0 ? goPct : d.bookPct;
   const std::string sp = pct(shown);
-  ex::textCY(r, ex::F_13_SB, kRight, 720, sp.c_str(), Align::Right);
+  ex::textCY(r, ex::F_14_SB, kRight, 720, sp.c_str(), Align::Right);
   drawSlider(r, 37, 388, 750, shown * 10);
   add(Box{29, 730, 366, 40}, Act::GoSlider, 0, 13);
   ex::tile(r, Box{400, 728, 44, 44}, 22, true);
-  ex::textCY(r, ex::F_13_SB, 422, 750, "Ir", Align::Center, false);
+  ex::textCY(r, ex::F_14_SB, 422, 750, "Ir", Align::Center, false);
   add(Box{398, 726, 48, 48}, Act::GoApply);
 }
 
@@ -552,16 +552,16 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   const Box in{35, top + 66, 314, 37};
   ex::roundBox(r, in, 18, true, 1, 3);
   if (d.query.empty()) {
-    ex::textCY(r, ex::F_13_MD, in.x + 16, in.y + in.h / 2, T("Ex.: Capitu, ironia, lacuna\xE2\x80\xA6", "e.g. Capitu, irony\xE2\x80\xA6"),
+    ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, T("Ex.: Capitu, ironia, lacuna\xE2\x80\xA6", "e.g. Capitu, irony\xE2\x80\xA6"),
                Align::Left);
   } else {
-    const std::string q = ex::fit(r, ex::F_13_MD, d.query.c_str(), in.w - 32);
-    ex::textCY(r, ex::F_13_MD, in.x + 16, in.y + in.h / 2, q.c_str(), Align::Left);
+    const std::string q = ex::fit(r, ex::F_14_SB, d.query.c_str(), in.w - 32);
+    ex::textCY(r, ex::F_14_SB, in.x + 16, in.y + in.h / 2, q.c_str(), Align::Left);
   }
   add(in, Act::SearchInput);
   const Box go{359, top + 65, 86, 38};
   r.fillRoundedRect(go.x, go.y, go.w, go.h, 19, Color::Black);
-  ex::textCY(r, ex::F_13_SB, go.x + go.w / 2, go.y + go.h / 2 + 1, T("Buscar", "Search"), Align::Center, false);
+  ex::textCY(r, ex::F_14_SB, go.x + go.w / 2, go.y + go.h / 2 + 1, T("Buscar", "Search"), Align::Center, false);
   add(go, Act::SearchGo);
   // Result line
   char line[80];
@@ -569,16 +569,16 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   if (!d.searched) snprintf(line, sizeof(line), "%s", T("Digite uma palavra para buscar.", "Type a word to search."));
   else if (n == 0) snprintf(line, sizeof(line), "%s", T("Nenhuma ocorr\xC3\xAAncia neste cap\xC3\xADtulo.", "No matches in this chapter."));
   else snprintf(line, sizeof(line), pt() ? "%d ocorr\xC3\xAAncia(s) neste cap\xC3\xADtulo." : "%d match(es) in this chapter.", n);
-  ex::textCY(r, ex::F_12_MD, kPadX, top + 122, line, Align::Left);
+  ex::textCY(r, ex::F_14_SB, kPadX, top + 122, line, Align::Left);
   for (int k = 0; k < nRows; k++) {
     const int i = first + k;
     const int y = top + 138 + k * 42;
     r.fillRect(35, y, 410, 1, true);
     char pg[16];
     snprintf(pg, sizeof(pg), "p. %d", d.results[i].page);
-    ex::textCY(r, ex::F_11_B, kPadX + 4, y + 21, pg, Align::Left);
-    const std::string sn = ex::fit(r, ex::F_12_MD, d.results[i].snippet.c_str(), 340);
-    ex::textCY(r, ex::F_12_MD, 90, y + 21, sn.c_str(), Align::Left);
+    ex::textCY(r, ex::F_14_SB, kPadX + 4, y + 21, pg, Align::Left);
+    const std::string sn = ex::fit(r, ex::F_14_SB, d.results[i].snippet.c_str(), 340);
+    ex::textCY(r, ex::F_14_SB, 90, y + 21, sn.c_str(), Align::Left);
     add(Box{35, y, 410, 42}, Act::SearchResult, i);
   }
   if (pages > 1) drawListPager(r, top + 138 + rowsH + 14, resultPage, pages);
@@ -589,18 +589,18 @@ void drawFooter(const GfxRenderer& r, const char* chapterTitle, bool dark) {
   const int cy = r.getScreenHeight() - 21;  // 779 on the 800 px portrait panel
   const bool ink = !dark;
   const int fL = 32, fR = r.getScreenWidth() - 32;
-  const std::string t = ex::fit(r, ex::F_12_MD, chapterTitle ? chapterTitle : "", 250);
-  ex::textCY(r, ex::F_12_MD, fL, cy, t.c_str(), Align::Left, ink);
+  const std::string t = ex::fit(r, ex::F_14_SB, chapterTitle ? chapterTitle : "", 250);
+  ex::textCY(r, ex::F_14_SB, fL, cy, t.c_str(), Align::Left, ink);
   struct tm tm{};
   char buf[12];
   if (halClock.isAvailable() && halClock.localTime(tm) &&
       halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1))
-    ex::textCY(r, ex::F_12_MD, r.getScreenWidth() / 2, cy, buf, Align::Center, ink);
+    ex::textCY(r, ex::F_14_SB, r.getScreenWidth() / 2, cy, buf, Align::Center, ink);
   char p[8];
   const int level = std::clamp<int>(powerManager.getBatteryPercentage(), 0, 100);
   snprintf(p, sizeof(p), "%d%%", level);
-  ex::textCY(r, ex::F_12_MD, fR, cy, p, Align::Right, ink);
-  const int tw = r.getTextWidth(ex::F_12_MD, p);
+  ex::textCY(r, ex::F_14_SB, fR, cy, p, Align::Right, ink);
+  const int tw = r.getTextWidth(ex::F_14_SB, p);
   const int bw = 22, bh = 11, bx = fR - tw - 5 - bw, by = cy - bh / 2;
   const int body = bw - 2;
   r.fillRoundedRect(bx, by, body, bh, 3, ink ? Color::Black : Color::White);
@@ -611,7 +611,7 @@ void drawFooter(const GfxRenderer& r, const char* chapterTitle, bool dark) {
 }
 
 ex::Box indicatorBox(const GfxRenderer& r, const char* text) {
-  const int w = r.getTextWidth(ex::F_12_MD, text) + 40, h = 34;
+  const int w = r.getTextWidth(ex::F_14_SB, text) + 40, h = 34;
   return Box{(r.getScreenWidth() - w) / 2, r.getScreenHeight() - (r.getScreenWidth() > r.getScreenHeight() ? 96 : 150), w, h};
 }
 
@@ -620,7 +620,7 @@ void drawIndicator(const GfxRenderer& r, const char* text) {
   ex::hardShadow(r, b, 17);
   r.fillRoundedRect(b.x, b.y, b.w, b.h, 17, Color::Black);
   ex::iconCenter(r, Ic::Sun, 14, b.x + 20, b.y + b.h / 2, false);
-  ex::textCY(r, ex::F_12_MD, b.x + 34, b.y + b.h / 2, text, Align::Left, false);
+  ex::textCY(r, ex::F_14_SB, b.x + 34, b.y + b.h / 2, text, Align::Left, false);
 }
 
 void drawRibbon(const GfxRenderer& r, bool leftHand) {

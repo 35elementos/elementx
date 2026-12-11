@@ -1086,7 +1086,7 @@ void DictionaryDefinitionActivity::renderPopup() {
   if (totalPages > 1) {
     snprintf(counter, sizeof(counter), "%d/%d", currentPage + 1, totalPages);
   }
-  const int counterWidth = counter[0] ? renderer.getTextWidth(ex::F_13_SB, counter) : 0;
+  const int counterWidth = counter[0] ? renderer.getTextWidth(ex::F_14_SB, counter) : 0;
   const int maxHeadwordWidth =
       card.width - 2 * POPUP_CARD_PADDING - counterWidth - (counter[0] ? POPUP_CARD_PADDING : 0);
   // The headword is bounded (a stack-free ex::fit copy per render is fine: page turns only).
@@ -1094,7 +1094,7 @@ void DictionaryDefinitionActivity::renderPopup() {
   const int headerCy = card.y + POPUP_CARD_HEADER_HEIGHT / 2;
   ex::textCY(renderer, ex::F_20_SB, card.x + POPUP_CARD_PADDING, headerCy, headword.c_str());
   if (counter[0]) {
-    ex::textCY(renderer, ex::F_13_SB, card.x + card.width - POPUP_CARD_PADDING, headerCy, counter, ex::Align::Right);
+    ex::textCY(renderer, ex::F_14_SB, card.x + card.width - POPUP_CARD_PADDING, headerCy, counter, ex::Align::Right);
   }
   renderer.fillRect(card.x + POPUP_CARD_PADDING, card.y + POPUP_CARD_HEADER_HEIGHT, card.width - 2 * POPUP_CARD_PADDING,
                     1, true);

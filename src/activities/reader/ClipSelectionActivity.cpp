@@ -490,7 +490,7 @@ void ClipSelectionActivity::showSelectionCard() {
   if (truncated) preview += "\xE2\x80\xA6";
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int innerW = safe.width - 2 * CARD_MARGIN - 2 * selectionGeometry::CardLayout{}.pad - 40;
-  cardLines = renderer.wrappedText(ex::F_14_MD, preview.c_str(), innerW, CARD_PREVIEW_LINES);
+  cardLines = renderer.wrappedText(ex::F_14_SB, preview.c_str(), innerW, CARD_PREVIEW_LINES);
 
   cardTitle = words == 1 ? std::string(ex::T("PALAVRA SELECIONADA", "SELECTED WORD"))
                          : std::string(ex::T("TRECHO SELECIONADO", "SELECTED PASSAGE")) + " \xC2\xB7 " +
@@ -574,11 +574,11 @@ void ClipSelectionActivity::drawCard() const {
   renderer.fillRoundedRect(card.x, card.y, card.width, card.height, CARD_RADIUS, Color::Black);
   renderer.fillRoundedRect(card.x + 1, card.y + 1, card.width - 2, card.height - 2, CARD_RADIUS - 1, Color::White);
   const int headerCy = card.y + layout.pad + layout.headerH / 2;
-  ex::textCY(renderer, ex::F_11_B, card.x + layout.pad, headerCy, cardTitle.c_str());
+  ex::textCY(renderer, ex::F_14_SB, card.x + layout.pad, headerCy, cardTitle.c_str());
   ex::iconCircle(renderer, card.x + card.width - layout.pad - 15, headerCy, 30, ex::Ic::Close, 14, false);
   int y = card.y + layout.pad + layout.headerH + 6 + layout.lineH / 2;
   for (const auto& line : cardLines) {
-    ex::textCY(renderer, ex::F_14_MD, card.x + layout.pad, y, line.c_str());
+    ex::textCY(renderer, ex::F_14_SB, card.x + layout.pad, y, line.c_str());
     y += layout.lineH;
   }
   for (int i = 0; i < cardCount; ++i) {

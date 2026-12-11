@@ -12,8 +12,8 @@ constexpr int kGap = 16;
 constexpr int kSwitchW = 54, kSwitchH = 30;
 constexpr int kPillH = 38;
 // Owner rule (menus sem rolagem): row titles 17-18 px, descriptions 13-14 px. The nearest Montserrat faces we ship
-// are 20 / 14 px (no new faces: flash is 88.7%).
-constexpr int kTitleF = F_20_SB, kDescF = F_14_MD, kValF = F_14_SB, kNoteF = F_13_MD;
+// are now 17 / 14 px (B12: 17 semi added, small Regular/Medium faces dropped).
+constexpr int kTitleF = F_17_SB, kDescF = F_14_SB, kValF = F_14_SB, kNoteF = F_14_SB;
 constexpr int kDescLH = 18, kNoteLH = 18;
 constexpr int kPagerH = 46;
 constexpr int kTileTextW = 212 - 14 - 46 - 10 - 8;
@@ -218,13 +218,13 @@ void Page::layout(const GfxRenderer& g) {
           if (t.photo) return 154;
           // Compact horizontal tile (Caixa de ferramentas fits one screen): icon circle left, text right.
           const int tl = static_cast<int>(wrapLines(g, F_14_SB, t.title, kTileTextW).size());
-          const int sl = static_cast<int>(wrapLines(g, F_12_MD, t.sub, kTileTextW).size());
+          const int sl = static_cast<int>(wrapLines(g, F_14_SB, t.sub, kTileTextW).size());
           return std::max(84, 22 + tl * 18 + 3 + sl * 16);
         };
         while (i < b.tiles.size()) {
           const Tile& t = b.tiles[i];
           if (t.wide) {
-            const int sl = static_cast<int>(wrapLines(g, F_12_MD, t.sub, kW - 100).size());
+            const int sl = static_cast<int>(wrapLines(g, F_14_SB, t.sub, kW - 100).size());
             const int h = std::max(64, 30 + 17 + 4 + sl * 16 + 14);
             L.rowY[i] = ty - y;
             L.rowH[i] = h;
@@ -248,7 +248,7 @@ void Page::layout(const GfxRenderer& g) {
         break;
       }
       case Block::Empty: {
-        const auto lines = wrapLines(g, F_12_MD, b.text, kW - 60);
+        const auto lines = wrapLines(g, F_14_SB, b.text, kW - 60);
         L.h = 28 + 52 + 16 + 20 + 8 + static_cast<int>(lines.size()) * 17 + 28;
         break;
       }
@@ -460,11 +460,11 @@ void Page::draw(const GfxRenderer& r, int focus) const {
 
   // Header.
   if (root) {
-    textCY(r, F_24_SB, X(20), 74 + oy, title.c_str());
-    if (!subtitle.empty()) textCY(r, F_12_MD, X(20), 100 + oy, subtitle.c_str());
+    textCY(r, F_28_SB, X(20), 74 + oy, title.c_str());
+    if (!subtitle.empty()) textCY(r, F_14_SB, X(20), 100 + oy, subtitle.c_str());
   } else {
     iconCircle(r, 41, 77 + oy, S(40), Ic::ChevronLeft, 20, false, focus == 0);
-    textCY(r, F_24_SB, 72, 77 + oy, title.c_str());
+    textCY(r, F_28_SB, 72, 77 + oy, title.c_str());
   }
 
   // Which target index each row/btn/tile owns (for focus rings).
@@ -481,7 +481,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
     if (by > 800 || by + L.h < 0) continue;
     switch (b.kind) {
       case Block::Sec:
-        textCY(r, F_11_B, kX + 4, by + 11, b.text.c_str());
+        textCY(r, F_14_SB, kX + 4, by + 11, b.text.c_str());
         break;
       case Block::Note: {
         const auto lines = wrapLines(r, kNoteF, b.text, kW - 8);
@@ -497,7 +497,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
         for (int i = 0; i < n; ++i) {
           const Box cell{kX + 4 + i * sw, by + 4, sw, 36};
           if (i == cur) r.fillRoundedRect(cell.x, cell.y, cell.w, cell.h, 18, Color::Black);
-          textCY(r, F_13_SB, cell.x + cell.w / 2, cell.y + cell.h / 2, b.options[i].c_str(), Align::Center, i != cur);
+          textCY(r, F_14_SB, cell.x + cell.w / 2, cell.y + cell.h / 2, b.options[i].c_str(), Align::Center, i != cur);
         }
         break;
       }
@@ -512,7 +512,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const std::string lab = fit(r, F_14_SB, bt.label.c_str(), bw - 20);
           if (bt.soon) {
             textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2 - 7, lab.c_str(), Align::Center);
-            textCY(r, F_10_XB, bb.x + bb.w / 2, bb.y + bb.h / 2 + 10, "EM BREVE", Align::Center);
+            textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2 + 10, "EM BREVE", Align::Center);
           } else {
             textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2, lab.c_str(), Align::Center, !bt.primary);
           }
@@ -560,7 +560,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           if (row.soon) {
             const Box pb{right - kSoonW, cy - 11, kSoonW, 22};
             roundBox(r, pb, 11, true, 1, 3);
-            textCY(r, F_10_XB, pb.x + pb.w / 2, pb.y + pb.h / 2, "EM BREVE", Align::Center);
+            textCY(r, F_14_SB, pb.x + pb.w / 2, pb.y + pb.h / 2, "EM BREVE", Align::Center);
           } else {
             switch (row.kind) {
               case Row::Switch: drawSwitch(r, right - kSwitchW / 2, cy, row.on && row.on()); break;
@@ -625,7 +625,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             const Box ph{tb.x + 6, ty + 6, tb.w - 12, (tb.w - 12) * 5 / 3};
             t.photo(r, ph.x, ph.y, ph.w, ph.h);
             r.drawRect(ph.x, ph.y, ph.w, ph.h);
-            textCY(r, F_12_MD, tb.x + 6, ty + 6 + ph.h + 6 + 12, fit(r, F_12_MD, t.title.c_str(), tb.w - 12).c_str());
+            textCY(r, F_14_SB, tb.x + 6, ty + 6 + ph.h + 6 + 12, fit(r, F_14_SB, t.title.c_str(), tb.w - 12).c_str());
             if (t.selected && t.selected()) {
               r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
               disc(r, tb.x + tb.w - 20, ty + 20, 24, true);
@@ -636,23 +636,23 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           if (t.wide) {
             iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);
             const int tw = tb.w - 100;
-            const auto sl = wrapLines(r, F_12_MD, t.sub, tw);
+            const auto sl = wrapLines(r, F_14_SB, t.sub, tw);
             const int blockH = 17 + 4 + static_cast<int>(sl.size()) * 16;
             int cy0 = ty + th / 2 - blockH / 2 + 9;
             textCY(r, F_14_SB, tb.x + 62, cy0, t.title.c_str());
-            for (size_t k = 0; k < sl.size(); ++k) textCY(r, F_12_MD, tb.x + 62, cy0 + 18 + static_cast<int>(k) * 16, sl[k].c_str());
+            for (size_t k = 0; k < sl.size(); ++k) textCY(r, F_14_SB, tb.x + 62, cy0 + 18 + static_cast<int>(k) * 16, sl[k].c_str());
             iconCenter(r, Ic::ChevronRight, 18, tb.x + tb.w - 24, ty + th / 2);
             continue;
           }
           iconCircle(r, tb.x + 14 + 23, ty + th / 2, S(44), t.icon, 22, false);
           const auto tl = wrapLines(r, F_14_SB, t.title, kTileTextW);
-          const auto sl = wrapLines(r, F_12_MD, t.sub, kTileTextW);
+          const auto sl = wrapLines(r, F_14_SB, t.sub, kTileTextW);
           const int blockH = static_cast<int>(tl.size()) * 18 + 3 + static_cast<int>(sl.size()) * 16;
           int cy0 = ty + th / 2 - blockH / 2 + 9;
           const int tx = tb.x + 14 + 46 + 10;
           for (size_t k = 0; k < tl.size(); ++k) textCY(r, F_14_SB, tx, cy0 + static_cast<int>(k) * 18, tl[k].c_str());
           cy0 += static_cast<int>(tl.size()) * 18 + 3 - 1;
-          for (size_t k = 0; k < sl.size(); ++k) textCY(r, F_12_MD, tx, cy0 + 7 + static_cast<int>(k) * 16, sl[k].c_str());
+          for (size_t k = 0; k < sl.size(); ++k) textCY(r, F_14_SB, tx, cy0 + 7 + static_cast<int>(k) * 16, sl[k].c_str());
         }
         break;
       }
@@ -660,9 +660,9 @@ void Page::draw(const GfxRenderer& r, int focus) const {
         card(r, Box{kX, by, kW, L.h}, 22, false);
         iconCircle(r, 240, by + 28 + 26, S(52), b.icon, 24, false);
         textCY(r, F_14_SB, 240, by + 28 + 52 + 16 + 10, b.title.c_str(), Align::Center);
-        const auto lines = wrapLines(r, F_12_MD, b.text, kW - 60);
+        const auto lines = wrapLines(r, F_14_SB, b.text, kW - 60);
         for (size_t i = 0; i < lines.size(); ++i)
-          textCY(r, F_12_MD, 240, by + 28 + 52 + 16 + 20 + 8 + 8 + static_cast<int>(i) * 17, lines[i].c_str(), Align::Center);
+          textCY(r, F_14_SB, 240, by + 28 + 52 + 16 + 20 + 8 + 8 + static_cast<int>(i) * 17, lines[i].c_str(), Align::Center);
         break;
       }
       case Block::Custom:

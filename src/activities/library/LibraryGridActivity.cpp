@@ -312,7 +312,7 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
     ex::roundBox(renderer, cover, 14, true, 1, 1);
     const int cx = cover.x + cover.w / 2, cy = cover.y + cover.h / 2;
     ex::iconCenter(renderer, ex::Ic::BookOpen, 24, cx, cy - 8);
-    ex::textCY(renderer, ex::F_10_XB, cx, cy + 19, pt ? "SEM CAPA" : "NO COVER", ex::Align::Center);
+    ex::textCY(renderer, ex::F_14_SB, cx, cy + 19, pt ? "SEM CAPA" : "NO COVER", ex::Align::Center);
   }
   // Title (current book: dot before the first line), author.
   const int tx = b.x + PAD;
@@ -322,7 +322,7 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
   ex::textCY(renderer, ex::F_14_SB, tx + dotIndent, b.y + l.title0, t[0].c_str());
   if (current) ex::disc(renderer, tx + 4, b.y + l.title0, 8, true);
   if (n > 1) ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.title0 + 19, t[1].c_str());
-  ex::textCY(renderer, ex::F_12_MD, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_12_MD, c.author.c_str(), INNER_W).c_str());
+  ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_14_SB, c.author.c_str(), INNER_W).c_str());
   // Right-hand column next to the cover: big percentage, bar, status caption, "+ Capa" when there is no cover.
   const int colX = cover.x + cover.w + 10, colW = b.x + b.w - PAD - colX;
   const int pct = c.pct < 0 ? 0 : c.pct;
@@ -334,8 +334,8 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
   if (pct >= 100) snprintf(cap, sizeof(cap), "%s", pt ? "Conclu\xC3\xAD" "do" : "Completed");
   else if (pct == 0) snprintf(cap, sizeof(cap), "%s", pt ? "Novo" : "New");
   else snprintf(cap, sizeof(cap), "%s", pt ? "lido" : "read");
-  ex::textCY(renderer, ex::F_11_B, colX, cover.y + 58, cap);
-  if (!c.hasCover) ex::textCY(renderer, ex::F_11_B, colX, b.y + l.btnCy, pt ? "+ Capa" : "+ Cover");
+  ex::textCY(renderer, ex::F_14_SB, colX, cover.y + 58, cap);
+  if (!c.hasCover) ex::textCY(renderer, ex::F_14_SB, colX, b.y + l.btnCy, pt ? "+ Capa" : "+ Cover");
 }
 
 void LibraryGridActivity::render(RenderLock&&) {
@@ -354,13 +354,13 @@ void LibraryGridActivity::render(RenderLock&&) {
   ex::statusBar(renderer);
   int y;
   if (page0) {
-    ex::textCY(renderer, ex::F_24_SB, ex::X(20), 81, pt ? "Biblioteca" : tr(STR_LIBRARY));
+    ex::textCY(renderer, ex::F_28_SB, ex::X(20), 81, pt ? "Biblioteca" : tr(STR_LIBRARY));
     ex::iconCircle(renderer, 437, 81, ex::S(40), ex::Ic::Search, 20, searchOpen, ctrlFocus == 0 && focusShown);
     if (searchOpen) {
       const Box in{22, 114, 436, 38};
       ex::roundBox(renderer, in, 19, true, 1, 2);
       const std::string shown = query.empty() ? std::string(pt ? "Buscar por t\xC3\xADtulo ou autor" : "Search by title or author") : query;
-      ex::textCY(renderer, ex::F_13_MD, in.x + 16, in.y + in.h / 2, ex::fit(renderer, ex::F_13_MD, shown.c_str(), in.w - 32).c_str());
+      ex::textCY(renderer, ex::F_14_SB, in.x + 16, in.y + in.h / 2, ex::fit(renderer, ex::F_14_SB, shown.c_str(), in.w - 32).c_str());
     }
     const int cy = controlsCY();
     static constexpr ex::Ic kIc[6] = {ex::Ic::Grid, ex::Ic::BookOpen, ex::Ic::Folder, ex::Ic::Clock, ex::Ic::SortAZ, ex::Ic::User};
@@ -372,7 +372,7 @@ void LibraryGridActivity::render(RenderLock&&) {
         renderer.fillRoundedRect(cx - 18, cy - 18, 36, 36, 18, Color::Black);
         renderer.fillRoundedRect(cx - 16, cy - 16, 32, 32, 16, Color::White);
       }
-      if (i == 4) ex::textCY(renderer, ex::F_11_B, cx, cy, "AZ", ex::Align::Center);  // prototype: letters only
+      if (i == 4) ex::textCY(renderer, ex::F_14_SB, cx, cy, "AZ", ex::Align::Center);  // prototype: letters only
       else ex::iconCenter(renderer, kIc[i], 18, cx, cy);
       if (active) ex::disc(renderer, cx, cy + 15, 4, true);
     }
@@ -392,10 +392,10 @@ void LibraryGridActivity::render(RenderLock&&) {
     int cy = y + 32;
     while (!rest.empty()) {
       std::string line = rest;
-      while (renderer.getTextWidth(ex::F_13_MD, line.c_str()) > 436 && line.find(' ') != std::string::npos) {
+      while (renderer.getTextWidth(ex::F_14_SB, line.c_str()) > 436 && line.find(' ') != std::string::npos) {
         line = line.substr(0, line.rfind(' '));
       }
-      ex::textCY(renderer, ex::F_13_MD, 23, cy, line.c_str());
+      ex::textCY(renderer, ex::F_14_SB, 23, cy, line.c_str());
       cy += 15;
       rest = rest.size() > line.size() ? rest.substr(line.size() + 1) : "";
     }
@@ -409,7 +409,7 @@ void LibraryGridActivity::render(RenderLock&&) {
       if (row.header) {
         if (firstRow && page0) y -= 7;
         const std::string g = upperUtf8(groups[row.first]);
-        ex::textCY(renderer, ex::F_10_XB, 23, y + 13, ex::fit(renderer, ex::F_10_XB, g.c_str(), 430).c_str());
+        ex::textCY(renderer, ex::F_14_SB, 23, y + 13, ex::fit(renderer, ex::F_14_SB, g.c_str(), 430).c_str());
         y += 27;
         firstRow = false;
         continue;
@@ -453,10 +453,10 @@ void LibraryGridActivity::render(RenderLock&&) {
     int cy = rows.empty() ? y - 40 + 55 : y + 8;
     while (!rest.empty()) {
       std::string line = rest;
-      while (renderer.getTextWidth(ex::F_12_MD, line.c_str()) > 420 && line.find(' ') != std::string::npos) {
+      while (renderer.getTextWidth(ex::F_14_SB, line.c_str()) > 420 && line.find(' ') != std::string::npos) {
         line = line.substr(0, line.rfind(' '));
       }
-      ex::textCY(renderer, ex::F_12_MD, 240, cy, line.c_str(), ex::Align::Center);
+      ex::textCY(renderer, ex::F_14_SB, 240, cy, line.c_str(), ex::Align::Center);
       cy += 15;
       rest = rest.size() > line.size() ? rest.substr(line.size() + 1) : "";
     }

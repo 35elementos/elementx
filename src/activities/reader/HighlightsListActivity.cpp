@@ -382,10 +382,10 @@ void HighlightsListActivity::drawBookRow(const BookRow& book, const ex::Box box,
   const std::string title =
       ex::fit(renderer, ex::F_20_SB, book.title.empty() ? book.bookPath.c_str() : book.title.c_str(), w - countW - 44);
   ex::textCY(renderer, ex::F_20_SB, x, box.y + 25, title.c_str());
-  const std::string author = book.author.empty() ? std::string("") : ex::fit(renderer, ex::F_14_MD, book.author.c_str(), w);
-  if (!author.empty()) ex::textCY(renderer, ex::F_14_MD, x, box.y + 57, author.c_str());
+  const std::string author = book.author.empty() ? std::string("") : ex::fit(renderer, ex::F_14_SB, book.author.c_str(), w);
+  if (!author.empty()) ex::textCY(renderer, ex::F_14_SB, x, box.y + 57, author.c_str());
   std::string sub = std::to_string(static_cast<unsigned>(book.count)) + (book.count == 1 ? ex::T(" destaque", " highlight") : ex::T(" destaques", " highlights"));
-  ex::textCY(renderer, ex::F_12_MD, x, box.y + 86, sub.c_str());
+  ex::textCY(renderer, ex::F_14_SB, x, box.y + 86, sub.c_str());
 }
 
 void HighlightsListActivity::drawHighlightRow(const int index, const ex::Box box, const bool focus) const {
@@ -402,17 +402,17 @@ void HighlightsListActivity::drawHighlightRow(const int index, const ex::Box box
     if (*c == '\n' || *c == '\r') *c = ' ';
   }
   // Excerpt: up to three lines, the last one ellipsised (UTF-8 safe through GfxRenderer::wrappedText).
-  const auto lines = renderer.wrappedText(ex::F_14_MD, preview, w, 3);
+  const auto lines = renderer.wrappedText(ex::F_14_SB, preview, w, 3);
   for (size_t i = 0; i < lines.size(); ++i) {
-    ex::textCY(renderer, ex::F_14_MD, x, box.y + 24 + static_cast<int>(i) * 21, lines[i].c_str());
+    ex::textCY(renderer, ex::F_14_SB, x, box.y + 24 + static_cast<int>(i) * 21, lines[i].c_str());
   }
   // Meta: chapter and the page the highlight was saved on.
   std::string meta = clipping && clipping->chapterTitle[0] ? clipping->chapterTitle : "";
   char pageText[24] = {};
   if (clipping) snprintf(pageText, sizeof(pageText), "%s %u", ex::T("p\xC3\xA1g.", "p."), static_cast<unsigned>(clipping->startPage + 1));
-  const int pageW = renderer.getTextWidth(ex::F_11_B, pageText);
-  ex::textCY(renderer, ex::F_12_MD, x, box.y + 108, ex::fit(renderer, ex::F_12_MD, meta.c_str(), w - pageW - 12).c_str());
-  ex::textCY(renderer, ex::F_11_B, box.x + box.w - 16, box.y + 108, pageText, ex::Align::Right);
+  const int pageW = renderer.getTextWidth(ex::F_14_SB, pageText);
+  ex::textCY(renderer, ex::F_14_SB, x, box.y + 108, ex::fit(renderer, ex::F_14_SB, meta.c_str(), w - pageW - 12).c_str());
+  ex::textCY(renderer, ex::F_14_SB, box.x + box.w - 16, box.y + 108, pageText, ex::Align::Right);
 }
 
 void HighlightsListActivity::drawPager() {
@@ -442,7 +442,7 @@ void HighlightsListActivity::render(RenderLock&&) {
   if (mode == Mode::Highlights && currentBook >= 0 && currentBook < static_cast<int>(books.size()) &&
       !books[static_cast<size_t>(currentBook)].title.empty())
     title = books[static_cast<size_t>(currentBook)].title.c_str();
-  ex::textCY(renderer, ex::F_24_SB, 72, 77, ex::fit(renderer, ex::F_24_SB, title, 380).c_str());
+  ex::textCY(renderer, ex::F_28_SB, 72, 77, ex::fit(renderer, ex::F_28_SB, title, 380).c_str());
 
   if (count() == 0 || loadFailed) {
     const ex::Box box{22, 140, 436, 190};
@@ -451,8 +451,8 @@ void HighlightsListActivity::render(RenderLock&&) {
     ex::textCY(renderer, ex::F_14_SB, 240, 236,
                I18N.get(loadFailed ? StrId::STR_HIGHLIGHTS_LOAD_FAILED : StrId::STR_NO_HIGHLIGHTS), ex::Align::Center);
     if (!loadFailed) {
-      ex::textCY(renderer, ex::F_12_MD, 240, 266, ex::T("Segure uma palavra no texto e", "Long-press a word in the text and"), ex::Align::Center);
-      ex::textCY(renderer, ex::F_12_MD, 240, 286, ex::T("toque em Destacar.", "tap Highlight."), ex::Align::Center);
+      ex::textCY(renderer, ex::F_14_SB, 240, 266, ex::T("Segure uma palavra no texto e", "Long-press a word in the text and"), ex::Align::Center);
+      ex::textCY(renderer, ex::F_14_SB, 240, 286, ex::T("toque em Destacar.", "tap Highlight."), ex::Align::Center);
     }
   } else {
     for (int slot = 0; slot < rowsPerPage(); ++slot) {

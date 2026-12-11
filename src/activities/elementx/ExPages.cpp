@@ -202,7 +202,7 @@ Block aboutLogoCard() {
     ex::drawLogoWord(r, 120, y + 22);
     char v[64];
     snprintf(v, sizeof(v), "Vers\xC3\xA3o %s \xC2\xB7 base CrossPoint", CROSSPOINT_VERSION);
-    textCY(r, F_12_MD, 120, y + 66, v);
+    textCY(r, F_14_SB, 120, y + 66, v);
   };
   return b;
 }
@@ -217,7 +217,7 @@ Block creditsCard() {
     const char* lines[] = {"ElementX \xE2\x80\x94 criado por", "Wellington Henrique de Freitas"};
     textCY(r, F_14_SB, 240, y + 122, lines[0], Align::Center);
     textCY(r, F_14_SB, 240, y + 144, lines[1], Align::Center);
-    textCY(r, F_13_SB, 240, y + 176, "@35elementos", Align::Center);
+    textCY(r, F_14_SB, 240, y + 176, "@35elementos", Align::Center);
   };
   return b;
 }
@@ -235,7 +235,7 @@ Block setupProgress() {
     static const char* const names[] = {"IDIOMA", "LUZ FRONTAL", "GESTOS"};
     char cap[64];
     snprintf(cap, sizeof(cap), "PASSO %d DE 3 \xC2\xB7 %s", g_setupStep + 1, names[g_setupStep]);
-    textCY(r, F_11_B, 26, y + 30, cap);
+    textCY(r, F_14_SB, 26, y + 30, cap);
   };
   return b;
 }

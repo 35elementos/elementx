@@ -604,22 +604,22 @@ void VocabularyListActivity::loop() {
 
 // Two-line word wrap (second line ellipsised); returns the number of lines used.
 static int wrapTwoLines(const GfxRenderer& r, const std::string& text, int width, std::string out[2]) {
-  if (r.getTextWidth(ex::F_14_MD, text.c_str()) <= width) {
+  if (r.getTextWidth(ex::F_14_SB, text.c_str()) <= width) {
     out[0] = text;
     return 1;
   }
   size_t cut = 0, pos = 0;
   while ((pos = text.find(' ', pos)) != std::string::npos) {
-    if (r.getTextWidth(ex::F_14_MD, text.substr(0, pos).c_str()) > width) break;
+    if (r.getTextWidth(ex::F_14_SB, text.substr(0, pos).c_str()) > width) break;
     cut = pos;
     ++pos;
   }
   if (cut == 0) {
-    out[0] = ex::fit(r, ex::F_14_MD, text.c_str(), width);
+    out[0] = ex::fit(r, ex::F_14_SB, text.c_str(), width);
     return 1;
   }
   out[0] = text.substr(0, cut);
-  out[1] = ex::fit(r, ex::F_14_MD, text.substr(cut + 1).c_str(), width);
+  out[1] = ex::fit(r, ex::F_14_SB, text.substr(cut + 1).c_str(), width);
   return 2;
 }
 
@@ -629,20 +629,20 @@ void VocabularyListActivity::drawRow(const Entry& entry, const ex::Box box, cons
   // Word (headword when the looked-up form was a stem) with the page on the right.
   char pageText[16] = {};
   if (entry.page > 0) snprintf(pageText, sizeof(pageText), "p. %u", static_cast<unsigned>(entry.page));
-  const int pageW = pageText[0] ? renderer.getTextWidth(ex::F_11_B, pageText) : 0;
+  const int pageW = pageText[0] ? renderer.getTextWidth(ex::F_14_SB, pageText) : 0;
   const std::string word = ex::fit(renderer, ex::F_20_SB, entry.word.c_str(), w - pageW - (pageW ? 12 : 0));
   ex::textCY(renderer, ex::F_20_SB, x, box.y + 25, word.c_str());
-  if (pageW) ex::textCY(renderer, ex::F_11_B, box.x + box.w - 16, box.y + 25, pageText, ex::Align::Right);
+  if (pageW) ex::textCY(renderer, ex::F_14_SB, box.x + box.w - 16, box.y + 25, pageText, ex::Align::Right);
   // Short definition: up to two lines.
   std::string lines[2];
   const int n = wrapTwoLines(renderer, entry.snippet.empty() ? std::string("\xE2\x80\x94") : entry.snippet, w, lines);
-  ex::textCY(renderer, ex::F_14_MD, x, box.y + 53, lines[0].c_str());
-  if (n > 1) ex::textCY(renderer, ex::F_14_MD, x, box.y + 71, lines[1].c_str());
+  ex::textCY(renderer, ex::F_14_SB, x, box.y + 53, lines[0].c_str());
+  if (n > 1) ex::textCY(renderer, ex::F_14_SB, x, box.y + 71, lines[1].c_str());
   // Book (and chapter).
   std::string book = entry.title;
   if (!entry.chapter.empty()) book += book.empty() ? entry.chapter : " \xC2\xB7 " + entry.chapter;
   if (book.empty()) book = tr(STR_VOCABULARY);
-  ex::textCY(renderer, ex::F_12_MD, x, box.y + 91, ex::fit(renderer, ex::F_12_MD, book.c_str(), w).c_str());
+  ex::textCY(renderer, ex::F_14_SB, x, box.y + 91, ex::fit(renderer, ex::F_14_SB, book.c_str(), w).c_str());
 }
 
 void VocabularyListActivity::drawPager() {
@@ -668,7 +668,7 @@ void VocabularyListActivity::render(RenderLock&&) {
   ex::statusBar(renderer);
   // Header: back circle + title (same as every ElementX sub-page).
   ex::iconCircle(renderer, 41, 77, ex::S(40), ex::Ic::ChevronLeft, 20, false, false);
-  ex::textCY(renderer, ex::F_24_SB, 72, 77, tr(STR_VOCABULARY));
+  ex::textCY(renderer, ex::F_28_SB, 72, 77, tr(STR_VOCABULARY));
 
   if (entries.empty()) {
     const ex::Box box{22, 140, 436, 150};

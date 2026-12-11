@@ -194,16 +194,16 @@ class OptionPopup {
     const int pad = 22;
     const int inner = width - 2 * pad;
     const int titleLH = renderer.getLineHeight(ex::F_20_SB);
-    const int bodyLH = renderer.getLineHeight(ex::F_14_MD);
+    const int bodyLH = renderer.getLineHeight(ex::F_14_SB);
     const int btnH = 44;
     const int gap = 10;
 
     const std::vector<std::string> titleLines =
         title.empty() ? std::vector<std::string>{} : renderer.wrappedText(ex::F_20_SB, title.c_str(), inner, 2);
     const std::vector<std::string> headLines =
-        headline.empty() ? std::vector<std::string>{} : renderer.wrappedText(ex::F_14_MD, headline.c_str(), inner, 3);
+        headline.empty() ? std::vector<std::string>{} : renderer.wrappedText(ex::F_14_SB, headline.c_str(), inner, 3);
     const std::vector<std::string> msgLines =
-        message.empty() ? std::vector<std::string>{} : wrapBreakable(renderer, ex::F_14_MD, message, inner, 3);
+        message.empty() ? std::vector<std::string>{} : wrapBreakable(renderer, ex::F_14_SB, message, inner, 3);
 
     const bool row = count <= 2;
     int h = pad;
@@ -229,7 +229,7 @@ class OptionPopup {
     if (!titleLines.empty()) y += 8;
     for (const auto* lines : {&headLines, &msgLines}) {
       for (const auto& l : *lines) {
-        ex::textBL(renderer, ex::F_14_MD, cx, y + renderer.getFontAscenderSize(ex::F_14_MD), l.c_str(),
+        ex::textBL(renderer, ex::F_14_SB, cx, y + renderer.getFontAscenderSize(ex::F_14_SB), l.c_str(),
                    ex::Align::Center);
         y += bodyLH;
       }

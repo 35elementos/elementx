@@ -35,15 +35,10 @@ const char* T(const char* pt, const char* en) {
 
 int fontPx(int fontId) {
   switch (fontId) {
-    case F_10_XB: return 10;
-    case F_11_B: return 11;
-    case F_12_MD: return 12;
-    case F_13_SB:
-    case F_13_MD: return 13;
-    case F_14_MD:
     case F_14_SB: return 14;
+    case F_17_SB: return 17;
     case F_20_SB: return 20;
-    case F_24_SB: return 24;
+    case F_28_SB: return 28;
     case F_CLOCK_90_L: return 90;
     case F_CARD_60_SB: return 60;
     case F_CARDC_40_SB: return 40;
@@ -166,14 +161,14 @@ void statusBar(const GfxRenderer& r) {
   if (halClock.isAvailable() && halClock.localTime(t)) {
     char buf[12];
     if (!halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) buf[0] = '\0';
-    textCY(r, F_13_SB, X(18), cy, buf, Align::Left);
+    textCY(r, F_14_SB, X(18), cy, buf, Align::Left);
   }
   const int right = r.getScreenWidth() - X(18);
   char pct[8];
   const int level = std::clamp<int>(powerManager.getBatteryPercentage(), 0, 100);
   snprintf(pct, sizeof(pct), "%d%%", level);
-  textCY(r, F_13_SB, right, cy, pct, Align::Right);
-  const int tw = r.getTextWidth(F_13_SB, pct);
+  textCY(r, F_14_SB, right, cy, pct, Align::Right);
+  const int tw = r.getTextWidth(F_14_SB, pct);
   // Battery glyph 23x12 css: outline body, proportional fill, nub.
   const int bw = S(23), bh = S(12);
   const int bx = right - tw - S(4) - bw, by = cy - bh / 2;
@@ -253,7 +248,7 @@ void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* 
   const int maxW = b.x + b.w - X(14) - chev - X(8) - tx;
   if (subtitle && *subtitle) {
     textCY(r, F_14_SB, tx, cy - S(8), fit(r, F_14_SB, title, maxW).c_str());
-    textCY(r, F_12_MD, tx, cy + S(9), fit(r, F_12_MD, subtitle, maxW).c_str());
+    textCY(r, F_14_SB, tx, cy + S(9), fit(r, F_14_SB, subtitle, maxW).c_str());
   } else {
     textCY(r, F_14_SB, tx, cy, fit(r, F_14_SB, title, maxW).c_str());
   }

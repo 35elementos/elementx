@@ -26,15 +26,10 @@ gen() { # name px ttf kind
   echo "Generated $OUT/$1.h"
 }
 
-gen exm_10_xbold   10 $MS/Montserrat-ExtraBold.ttf TEXT
-gen exm_11_bold    11 $MS/Montserrat-Bold.ttf TEXT
-gen exm_12_medium  12 $MS/Montserrat-Medium.ttf TEXT
-gen exm_13_semi    13 $MS/Montserrat-SemiBold.ttf TEXT
-gen exm_13_medium  13 $MS/Montserrat-Medium.ttf TEXT
-gen exm_14_medium  14 $MS/Montserrat-Medium.ttf TEXT
 gen exm_14_semi    14 $MS/Montserrat-SemiBold.ttf TEXT
+gen exm_17_semi    17 $MS/Montserrat-SemiBold.ttf TEXT
 gen exm_20_semi    20 $MS/Montserrat-SemiBold.ttf TEXT
-gen exm_24_semi    24 $MS/Montserrat-SemiBold.ttf TEXT
+gen exm_28_semi    28 $MS/Montserrat-SemiBold.ttf TEXT
 # Clock faces (digits + colon only)
 gen exm_clock_90_light   90  $MS/Montserrat-Light.ttf DIGITS
 gen exm_card_60_semi     60  $MS/Montserrat-SemiBold.ttf DIGITS

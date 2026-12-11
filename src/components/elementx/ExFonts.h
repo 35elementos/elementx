@@ -6,15 +6,10 @@ class GfxRenderer;
 // Names read <role>_<pixel size>_<weight>. Digit-only faces (clock) hold 0-9 and ':'.
 namespace ex {
 enum FontId : int {
-  F_10_XB = 0x45580001,  // micro caps 10/800
-  F_11_B,                // section labels 11/700
-  F_12_MD,               // subtitles 12/500
-  F_13_SB,               // status bar, toast 13/600
-  F_13_MD,               // greeting 13/500
-  F_14_MD,               // date 14/500
-  F_14_SB,               // card / row titles 14/600
-  F_20_SB,               // sub-page titles
-  F_24_SB,               // page titles
+  F_14_SB = 0x45580001,  // 14/600: every small label, description, chip, footer (crisp in 1-bit)
+  F_17_SB,               // 17/600: row titles, buttons
+  F_20_SB,               // 20/600: sheet and sub-page titles
+  F_28_SB,               // 28/600: page titles
   F_CLOCK_90_L,          // classic clock 84/300 (90 px)
   F_CARD_60_SB,          // flip-card digits
   F_CARDC_40_SB,         // flip-card colon

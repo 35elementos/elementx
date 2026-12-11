@@ -303,7 +303,7 @@ static void renderSelCard(GfxRenderer& renderer) {
   act.rangeStart = 0;
   act.selected = 1;
   act.currentPageOffset = 0;
-  act.cardLines = renderer.wrappedText(ex::F_14_MD, one ? "lua" : "falou da lua e dos ministros, e acabou recitando-me versos.", 360, 3);
+  act.cardLines = renderer.wrappedText(ex::F_14_SB, one ? "lua" : "falou da lua e dos ministros, e acabou recitando-me versos.", 360, 3);
   act.cardTitle = one ? std::string(ex::T("PALAVRA SELECIONADA", "SELECTED WORD"))
                       : std::string(ex::T("TRECHO SELECIONADO", "SELECTED PASSAGE")) + " \xC2\xB7 6 " + ex::T("PALAVRAS", "WORDS");
   const char* labels1[] = {ex::T("Destacar", "Highlight"), ex::T("Dicion\xC3\xA1rio", "Dictionary"), ex::T("Copiar", "Copy"), ex::T("Estender", "Extend")};

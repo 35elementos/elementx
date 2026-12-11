@@ -22,6 +22,8 @@
 #include "clippings/SelectionGeometry.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExFonts.h"
+#include "components/elementx/ExUi.h"
 #include "util/DictionaryRegistry.h"
 #include "util/WordSelectionInput.h"
 
@@ -35,13 +37,12 @@ constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
 // The clipboard file on the SD card: Copy overwrites it, so the file the
 // user pulls over USB is always the most recent copied passage.
 constexpr const char* CLIPBOARD_PATH = "/Clipboard.txt";
-// Preview budget for the selection card headline: a couple of dialog lines.
+// Preview budget for the selection card: three wrapped lines of the passage.
 constexpr int CARD_PREVIEW_MAX_BYTES = 240;
-
-// What the unified selection card offers. Lookup/Highlight/Copy/Bookmark map
-// to the old tab bar; Extend returns to the selection so the user can stretch
-// it by touch from the single word the card was opened on.
-enum class CardChoice : uint8_t { Lookup, Highlight, Copy, Bookmark, Extend };
+constexpr int CARD_PREVIEW_LINES = 3;
+constexpr int CARD_MARGIN = 14;
+constexpr int CARD_GAP = 10;
+constexpr int CARD_RADIUS = 22;
 
 const char* cleanWordStart(const char* text) {
   if (!text) return "";
@@ -455,20 +456,20 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   finish();
 }
 
-// The ElementX selection card: the old Buscar/Clip/Marcador tabs, plus the
-// passage preview, the word count and Copy, in one dialog over the page. The
-// handles stay live underneath: dismissing the card (Back, or a tap outside
-// it) returns to the selection, so the range can still be stretched by touch.
+// The ElementX selection card: Destacar / Dicionario / Copiar / Marcador (or Estender for a single word) in one
+// floating card above (or below) the passage, with the passage preview and the word count. The handles stay
+// live underneath: dismissing the card (Back, the close button, or a tap outside it) returns to the selection,
+// so the range can still be stretched by touch. One long-press flow covers the dictionary too: a word opens
+// this card, and "Dicionario" opens the definition card (which keeps its own "Destacar trecho").
 void ClipSelectionActivity::showSelectionCard() {
-  if (rangeStart < 0 || wordCount == 0 || actionPopup.isActive()) return;
+  if (rangeStart < 0 || wordCount == 0 || actionPopup.isActive() || cardOpen) return;
   const int first = std::min(rangeStart, selected);
   const int last = std::max(rangeStart, selected);
-  const int wordCount = last - first + 1;
+  const int words = last - first + 1;
   std::string text;
   if (!buildRangeText(text)) return;
 
-  // Preview: the passage on one line, paragraph breaks flattened, cut
-  // UTF-8-safe with an ellipsis when it does not fit the dialog.
+  // Preview: the passage on wrapped lines, paragraph breaks flattened, cut UTF-8-safe with an ellipsis.
   std::string preview = text;
   for (char& c : preview) {
     if (c == '\n' || c == '\r') c = ' ';
@@ -477,57 +478,134 @@ void ClipSelectionActivity::showSelectionCard() {
   const int safeLen =
       utf8SafeTruncateBuffer(preview.data(), std::min<int>(static_cast<int>(preview.size()), CARD_PREVIEW_MAX_BYTES));
   preview.resize(static_cast<size_t>(std::max(0, safeLen)));
-  if (truncated) preview += "…";
+  if (truncated) preview += "\xE2\x80\xA6";
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int innerW = safe.width - 2 * CARD_MARGIN - 2 * selectionGeometry::CardLayout{}.pad - 40;
+  cardLines = renderer.wrappedText(ex::F_14_MD, preview.c_str(), innerW, CARD_PREVIEW_LINES);
 
-  const std::string title = std::to_string(wordCount) + " " + (wordCount == 1 ? tr(STR_WORD) : tr(STR_WORDS));
-
-  std::array<CardChoice, 5> choices{};
-  std::array<std::string, 5> labels{};
-  int count = 0;
-  const auto addOption = [&](const CardChoice choice, const char* label) {
-    choices[count] = choice;
-    labels[count] = label;
-    ++count;
+  cardTitle = words == 1 ? "PALAVRA SELECIONADA" : "TRECHO SELECIONADO \xC2\xB7 " + std::to_string(words) + " PALAVRAS";
+  cardCount = 0;
+  const auto add = [&](const CardChoice choice, const char* label) {
+    cardChoices[cardCount] = choice;
+    cardLabels[cardCount] = label;
+    ++cardCount;
   };
   if (mode == Mode::DefinitionLookup) {
-    addOption(CardChoice::Lookup, tr(STR_LOOKUP));
+    add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
+  } else if (isLookup() && lookupAvailable) {
+    add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
+    add(CardChoice::Highlight, words == 1 ? "Destacar" : "Destacar trecho");
+    add(CardChoice::Copy, "Copiar");
+    if (first == last) add(CardChoice::Extend, "Estender");
+  } else if (first == last) {
+    add(CardChoice::Highlight, "Destacar");
+    if (lookupAvailable) add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
+    add(CardChoice::Copy, "Copiar");
+    add(CardChoice::Extend, "Estender");
   } else {
-    if (lookupAvailable) addOption(CardChoice::Lookup, tr(STR_LOOKUP));
-    addOption(CardChoice::Highlight, tr(STR_HIGHLIGHT_PASSAGE));
-    addOption(CardChoice::Copy, tr(STR_COPY));
-    addOption(CardChoice::Bookmark, tr(STR_BOOKMARK_OPTION));
-    if (first == last) addOption(CardChoice::Extend, tr(STR_SELECT_PASSAGE_FROM_HERE));
+    add(CardChoice::Highlight, "Destacar trecho");
+    add(CardChoice::Copy, "Copiar");
+    add(CardChoice::Bookmark, "Marcador");
+    if (lookupAvailable) add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
   }
-  // Keep the old Confirm default focused: Look Up in lookup flows, the
-  // highlight in clipping flows, so Confirm-Confirm still just works.
-  const int focus = isLookup() ? 0 : (lookupAvailable ? 1 : 0);
-  std::array<const char*, 5> optionLabels{};
-  for (int i = 0; i < count; ++i) optionLabels[i] = labels[i].c_str();
-  actionPopup.show(title.c_str(), preview.c_str(), optionLabels.data(), count, focus,
-                   [this, choices, count](const int index) {
-                     if (index < 0 || index >= count) return;
-                     switch (choices[index]) {
-                       case CardChoice::Lookup:
-                         confirmSelection(ClippingResult::Action::Lookup);
-                         break;
-                       case CardChoice::Highlight:
-                         confirmSelection(ClippingResult::Action::Clip);
-                         break;
-                       case CardChoice::Copy:
-                         confirmCopy();
-                         break;
-                       case CardChoice::Bookmark:
-                         confirmSelection(ClippingResult::Action::Bookmark);
-                         break;
-                       case CardChoice::Extend:
-                         // The card is already dismissed; stay in the
-                         // selection, anchored at this word, so the range can
-                         // be stretched with the handles or a drag.
-                         requestUpdate();
-                         break;
-                     }
-                   });
+  // Confirm-Confirm keeps working: the first button is the primary one (Dicionario in lookup flows).
+  cardPrimary = cardFocus = 0;
+  cardOpen = true;
   requestUpdate();
+}
+
+void ClipSelectionActivity::closeCard() {
+  cardOpen = false;
+  lastRenderedPageOffset = -1;  // force a clean redraw of the page without the card
+  requestUpdate();
+}
+
+void ClipSelectionActivity::runCardChoice(const int index) {
+  if (index < 0 || index >= cardCount) return;
+  const CardChoice choice = cardChoices[index];
+  cardOpen = false;
+  lastRenderedPageOffset = -1;
+  switch (choice) {
+    case CardChoice::Lookup:
+      confirmSelection(ClippingResult::Action::Lookup);
+      break;
+    case CardChoice::Highlight:
+      confirmSelection(ClippingResult::Action::Clip);
+      break;
+    case CardChoice::Copy:
+      confirmCopy();
+      break;
+    case CardChoice::Bookmark:
+      confirmSelection(ClippingResult::Action::Bookmark);
+      break;
+    case CardChoice::Extend:
+      // Stay in the selection, anchored at this word, so the range can be stretched with the handles or a drag.
+      requestUpdate();
+      break;
+  }
+}
+
+// Card rectangle: above the passage when it fits, below otherwise (see selectionGeometry::cardRect).
+Rect ClipSelectionActivity::cardBounds() const {
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const selectionGeometry::CardLayout layout;
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  const int handle = std::max(24, UITheme::getInstance().getMetrics().verticalSpacing * 2);
+  const int top = words[first].pageOffset == currentPageOffset ? words[first].y + textOffset() : safe.y;
+  const int bottom =
+      words[last].pageOffset == currentPageOffset ? words[last].y + textOffset() + words[last].height + handle
+                                                   : safe.y + safe.height;
+  const int height = selectionGeometry::cardHeight(layout, static_cast<int>(cardLines.size()), cardCount);
+  return selectionGeometry::cardRect(safe, top, bottom, height, CARD_GAP, CARD_MARGIN);
+}
+
+void ClipSelectionActivity::drawCard() const {
+  const selectionGeometry::CardLayout layout;
+  const Rect card = cardBounds();
+  ex::hardShadow(renderer, ex::Box{card.x, card.y, card.width, card.height}, CARD_RADIUS);
+  renderer.fillRoundedRect(card.x, card.y, card.width, card.height, CARD_RADIUS, Color::Black);
+  renderer.fillRoundedRect(card.x + 1, card.y + 1, card.width - 2, card.height - 2, CARD_RADIUS - 1, Color::White);
+  const int headerCy = card.y + layout.pad + layout.headerH / 2;
+  ex::textCY(renderer, ex::F_11_B, card.x + layout.pad, headerCy, cardTitle.c_str());
+  ex::iconCircle(renderer, card.x + card.width - layout.pad - 15, headerCy, 30, ex::Ic::Close, 14, false);
+  int y = card.y + layout.pad + layout.headerH + 6 + layout.lineH / 2;
+  for (const auto& line : cardLines) {
+    ex::textCY(renderer, ex::F_14_MD, card.x + layout.pad, y, line.c_str());
+    y += layout.lineH;
+  }
+  for (int i = 0; i < cardCount; ++i) {
+    const Rect b = selectionGeometry::cardButton(card, i, cardCount, layout);
+    const bool primary = i == cardPrimary;
+    const int radius = b.height / 2;
+    renderer.fillRoundedRect(b.x, b.y, b.width, b.height, radius, Color::Black);
+    if (!primary) {
+      renderer.fillRoundedRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, radius - 1, Color::White);
+    }
+    // Keyboard focus: a second inner hairline, so the ring never reads as the filled primary.
+    if (i == cardFocus && !primary) {
+      renderer.fillRoundedRect(b.x + 2, b.y + 2, b.width - 4, b.height - 4, radius - 2, Color::Black);
+      renderer.fillRoundedRect(b.x + 3, b.y + 3, b.width - 6, b.height - 6, radius - 3, Color::White);
+    }
+    const std::string label = ex::fit(renderer, ex::F_14_SB, cardLabels[i].c_str(), b.width - 16);
+    ex::textCY(renderer, ex::F_14_SB, b.x + b.width / 2, b.y + b.height / 2, label.c_str(), ex::Align::Center,
+               !primary);
+  }
+}
+
+bool ClipSelectionActivity::handleCardButtons(const uint8_t buttons) {
+  if (buttons & Input::INPUT_BACK) {
+    closeCard();
+  } else if (buttons & Input::INPUT_CONFIRM) {
+    runCardChoice(cardFocus);
+  } else if (buttons & (Input::INPUT_LEFT | Input::INPUT_UP)) {
+    cardFocus = std::max(0, cardFocus - 1);
+    requestUpdate();
+  } else if (buttons & (Input::INPUT_RIGHT | Input::INPUT_DOWN)) {
+    cardFocus = std::min(cardCount - 1, cardFocus + 1);
+    requestUpdate();
+  }
+  return true;
 }
 
 // Copy is handled here, not by the reader: there is no OS clipboard on the
@@ -595,6 +673,23 @@ void ClipSelectionActivity::loop() {
 
   int touchX = 0;
   int touchY = 0;
+  if (cardOpen) {
+    if (mappedInput.wasScreenTapped(touchX, touchY)) {
+      const Rect card = cardBounds();
+      const selectionGeometry::CardLayout layout;
+      const int choice = selectionGeometry::cardActionAt(card, cardCount, layout, touchX, touchY);
+      if (choice >= 0) {
+        runCardChoice(choice);
+      } else if (!selectionGeometry::contains(card, touchX, touchY) ||
+                 touchY < card.y + layout.pad + layout.headerH) {
+        closeCard();  // outside the card, or its header with the close button
+      }
+      return;
+    }
+    const uint8_t cardButtons = Input::buttonEdges(mappedInput);
+    if (cardButtons) handleCardButtons(cardButtons);
+    return;
+  }
   if (ignoreInitialTouch) {
     if (!mappedInput.isScreenTouchHeld(touchX, touchY)) {
       // The long-press that opened the selection just ended: open the card
@@ -734,6 +829,8 @@ bool ClipSelectionActivity::handleButtons(const uint8_t buttons) {
                                 [this] { requestUpdate(); }))
     return true;
 
+  if (cardOpen) return handleCardButtons(buttons);
+
   if (buttons & Input::INPUT_BACK) {
     if (rangeStart >= 0 && mode != Mode::DefinitionLookup) {
       rangeStart = -1;
@@ -864,7 +961,7 @@ void ClipSelectionActivity::drawWordHighlight(const int index, const int firstSe
 }
 
 bool ClipSelectionActivity::renderIncremental() {
-  if (actionPopup.isActive() || mappedInput.hasTouch()) return false;
+  if (actionPopup.isActive() || cardOpen || mappedInput.hasTouch()) return false;
   if (lastRenderedPageOffset < 0 || lastRenderedPageOffset != currentPageOffset) return false;
   const int offset = textOffset();
   const int offsetX = textXOffset();
@@ -995,9 +1092,10 @@ void ClipSelectionActivity::render(RenderLock&&) {
   scope.endScanAndPrewarm();
   pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
   if (wordCount != 0) drawSelection();
+  if (cardOpen) drawCard();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : tr(STR_OPTIONS),
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), rangeStart < 0 || cardOpen ? tr(STR_SELECT) : tr(STR_OPTIONS),
                                             tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();

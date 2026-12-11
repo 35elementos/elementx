@@ -64,11 +64,20 @@ class ClipSelectionActivity final : public Activity {
 
   static constexpr size_t MAX_SELECTABLE_WORDS = 240;
 
+  // What the ElementX selection card offers. Extend returns to the selection so the range can be stretched
+  // from the single word the card was opened on.
+  enum class CardChoice : uint8_t { Lookup, Highlight, Copy, Bookmark, Extend };
+
   bool extractWords();
   size_t pageCount() const { return borrowedPages.empty() ? pages.size() : borrowedPages.size(); }
   const Page& pageAt(size_t index) const { return *(borrowedPages.empty() ? pages[index] : borrowedPages[index]); }
   bool isLookup() const { return mode != Mode::Clip; }
   void showSelectionCard();
+  void closeCard();
+  void runCardChoice(int index);
+  Rect cardBounds() const;
+  void drawCard() const;
+  bool handleCardButtons(uint8_t buttons);
   void confirmCopy();
   bool buildRangeText(std::string& text);
   void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
@@ -106,6 +115,15 @@ class ClipSelectionActivity final : public Activity {
   const Mode mode;
   bool lookupAvailable = false;
   OptionPopup actionPopup;
+  // The selection card is drawn here (not by OptionPopup): floating ElementX card above/below the passage.
+  bool cardOpen = false;
+  int cardCount = 0;
+  int cardFocus = 0;
+  int cardPrimary = 0;
+  std::array<CardChoice, 4> cardChoices{};
+  std::array<std::string, 4> cardLabels{};
+  std::string cardTitle;
+  std::vector<std::string> cardLines;
   // ponytail: retain 16 button frames during refresh; increase only if overflow is observed.
   std::array<uint8_t, 16> pendingButtons{};
   size_t pendingButtonCount = 0;

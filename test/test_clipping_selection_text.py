@@ -16,9 +16,13 @@ clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordS
 )[0]
 build_text = "bool ClipSelectionActivity::buildSelectedText" + source.split(
     "bool ClipSelectionActivity::buildSelectedText", 1
-)[1].split("void ClipSelectionActivity::confirmSelection", 1)[0]
+)[1].split("bool ClipSelectionActivity::buildRangeText", 1)[0]
 confirm_source = source.split("void ClipSelectionActivity::confirmSelection", 1)[1]
-memory_guard = "  const auto heap = HalMemory::getDefaultHeap();" + confirm_source.split(
+# The heap guard lives in buildRangeText (shared by Highlight, Copy, Lookup, Bookmark).
+range_source = source.split("bool ClipSelectionActivity::buildRangeText", 1)[1].split(
+    "void ClipSelectionActivity::confirmSelection", 1
+)[0]
+memory_guard = "  const auto heap = HalMemory::getDefaultHeap();" + range_source.split(
     "  const auto heap = HalMemory::getDefaultHeap();", 1
 )[1].split("  if (lowMemory ||", 1)[0]
 
@@ -155,6 +159,7 @@ struct Renderer {
   void drawRect(int, int, int, int, bool) const {}
   void drawPixel(int, int, bool) const {}
 };
+namespace rs { constexpr int kTextTop = 0; inline int sideMarginPx(int) { return 0; } }
 struct Theme {
   void drawSelectionHandle(const Renderer&, Rect, bool) const {}
   void drawSelectionActions(const Renderer&, Rect, int = 3, int = 0) const {}

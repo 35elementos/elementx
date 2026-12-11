@@ -382,7 +382,7 @@ static void renderReaderMenu(GfxRenderer& renderer) {
 static void renderReader(GfxRenderer& renderer) {
   drawFakePage(renderer);
   renderer.fillRect(0, 0, renderer.getScreenWidth(), 36, false);
-  ex::statusBar(renderer);
+  if (!g_host.rdBookmark) ex::statusBar(renderer);  // the real reader has no status bar (ribbon hangs from the top edge)
   rs::drawFooter(renderer, "Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo");
   if (g_host.rdBookmark) rs::drawRibbon(renderer);
   rs::Data d;

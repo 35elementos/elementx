@@ -625,12 +625,13 @@ void drawIndicator(const GfxRenderer& r, const char* text) {
 }
 
 void drawRibbon(const GfxRenderer& r, bool leftHand) {
-  const int w = 26, h = 40;
-  const int x = leftHand ? 23 : r.getScreenWidth() - 23 - w;
-  const int y = 36;
+  // Kindle-style bookmark: hangs from the very top edge of the screen (logical coordinates, independent of the page
+  // margins), 26 x 48 px with a V notch at the bottom, 22 px in from the corner; inside the 80x80 corner tap zone.
+  const int w = 26, h = 48, inset = 22;
+  const int x = leftHand ? inset : r.getScreenWidth() - inset - w;
+  const int y = 0;
   r.fillRect(x, y, w, h, true);
-  // V notch at the bottom
-  for (int k = 0; k < 9; k++) r.fillRect(x + w / 2 - k, y + h - 9 + k, 2 * k, 1, false);
+  for (int k = 0; k < 12; k++) r.fillRect(x + w / 2 - k, y + h - 12 + k, 2 * k, 1, false);  // V notch
 }
 
 }  // namespace rs

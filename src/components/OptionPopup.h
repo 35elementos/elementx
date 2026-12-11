@@ -11,6 +11,8 @@
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/elementx/ExFonts.h"
+#include "components/elementx/ExUi.h"
 
 // Modal option picker drawn over the current screen (no clear) via
 // fui::optionDialog. Touch hit-testing is the SDK's InteractionBuffer: each
@@ -182,76 +184,80 @@ class OptionPopup {
     interactions.beginPublishCycle();
     fui::Frame<INTERACTION_CAPACITY> frame(target, device, noInput, interactions);
 
-    const auto& metrics = UITheme::getInstance().getMetrics();
+    // ElementX B+C dialog: white card, 1 px black border, hard shadow, Montserrat
+    // 20 title, 14 body, pill buttons (focused/primary = black fill, else outline).
     const int totalOptions = static_cast<int>(ownedStrings.size());
-    const uint8_t count = static_cast<uint8_t>(totalOptions > MAX_OPTIONS ? MAX_OPTIONS : totalOptions);
+    const int count = totalOptions > MAX_OPTIONS ? MAX_OPTIONS : totalOptions;
+    const int sw = renderer.getScreenWidth();
+    const int sh = renderer.getScreenHeight();
+    const int width = std::min(400, sw - 40);
+    const int pad = 22;
+    const int inner = width - 2 * pad;
+    const int titleLH = renderer.getLineHeight(ex::F_20_SB);
+    const int bodyLH = renderer.getLineHeight(ex::F_14_MD);
+    const int btnH = 44;
+    const int gap = 10;
 
-    fui::DialogOption options[MAX_OPTIONS];
-    for (uint8_t i = 0; i < count; ++i) {
-      options[i].label = ownedStrings[i].c_str();
-      options[i].action = ACTION_OPTION;
-      options[i].value = static_cast<int16_t>(i);
-      options[i].state = (i == selectedIndex) ? fui::StateFocused : fui::StateNormal;
+    const std::vector<std::string> titleLines =
+        title.empty() ? std::vector<std::string>{} : renderer.wrappedText(ex::F_20_SB, title.c_str(), inner, 2);
+    const std::vector<std::string> headLines =
+        headline.empty() ? std::vector<std::string>{} : renderer.wrappedText(ex::F_14_MD, headline.c_str(), inner, 3);
+    const std::vector<std::string> msgLines =
+        message.empty() ? std::vector<std::string>{} : wrapBreakable(renderer, ex::F_14_MD, message, inner, 3);
+
+    const bool row = count <= 2;
+    int h = pad;
+    if (!titleLines.empty()) h += static_cast<int>(titleLines.size()) * titleLH + 8;
+    if (!headLines.empty()) h += static_cast<int>(headLines.size()) * bodyLH + 8;
+    if (!msgLines.empty()) h += static_cast<int>(msgLines.size()) * bodyLH + 8;
+    h += 6 + (row ? btnH : count * btnH + (count - 1) * gap) + pad;
+    h = std::min(h, sh - 20);
+    const ex::Box card{(sw - width) / 2, (sh - h) / 2, width, h};
+    frame.hit(fui::Rect{static_cast<int16_t>(card.x), static_cast<int16_t>(card.y), static_cast<int16_t>(card.w),
+                        static_cast<int16_t>(card.h)},
+              ACTION_CHROME, 0, fui::InputTouch);
+    ex::hardShadow(renderer, card, 18);
+    ex::roundBox(renderer, card, 18, true, 1, 3);
+
+    const int cx = card.x + card.w / 2;
+    int y = card.y + pad;
+    for (const auto& l : titleLines) {
+      ex::textBL(renderer, ex::F_20_SB, cx, y + renderer.getFontAscenderSize(ex::F_20_SB), l.c_str(),
+                 ex::Align::Center);
+      y += titleLH;
     }
-
-    fui::OptionDialogProps props;
-    props.title = title.empty() ? nullptr : title.c_str();
-    props.headline = headline.empty() ? nullptr : headline.c_str();
-    if (!message.empty()) {
-      props.message = message.c_str();
-      props.messageText.font = fui::GfxRendererTarget::FONT_BODY;
-      props.messageText.align = fui::TextAlign::Center;
-      props.messageText.maxLines = 6;
+    if (!titleLines.empty()) y += 8;
+    for (const auto* lines : {&headLines, &msgLines}) {
+      for (const auto& l : *lines) {
+        ex::textBL(renderer, ex::F_14_MD, cx, y + renderer.getFontAscenderSize(ex::F_14_MD), l.c_str(),
+                   ex::Align::Center);
+        y += bodyLH;
+      }
+      if (!lines->empty()) y += 8;
     }
-    props.options = options;
-    props.optionCount = count;
-    props.verticalOptions = true;
-    // Touch only: physical buttons stay on the legacy wrap/confirm path above,
-    // so the buffer never competes with it for focus/confirm dispatch.
-    props.inputMask = fui::InputTouch;
-    props.titleText.font = fui::GfxRendererTarget::FONT_BODY;
-    props.titleText.bold = true;
-    props.titleText.align = fui::TextAlign::Center;
-    // Captions like "Remove from Recent Books?" overflow the narrow portrait
-    // dialog in one line; let them wrap and the panel grow.
-    props.titleText.maxLines = 2;
-    props.headlineText.font = fui::GfxRendererTarget::FONT_BODY;
-    props.headlineText.align = fui::TextAlign::Center;
-    props.headlineText.maxLines = 3;
-    props.buttonText.font = fui::GfxRendererTarget::FONT_BODY;
-    const int16_t innerPadding = static_cast<int16_t>(metrics.optionPopupInnerPadding);
-    props.padding = fui::Insets{innerPadding, innerPadding, innerPadding, innerPadding};
-    props.gap = static_cast<int16_t>(metrics.optionPopupItemSpacing);
-    // Rounded invert-fill themes use a black pill, not the default gray focus cursor.
-    if (theme.listSelectionStyle == fui::SelectionStyle::InvertFill && theme.listRowRadius > 0) {
-      props.buttonStyles = fui::defaultButtonStyles();
-      props.buttonStyles.focused = props.buttonStyles.selected;
-      fui::setStyleRadius(props.buttonStyles, theme.listRowRadius);
+    y += 6;
+
+    for (int i = 0; i < count; ++i) {
+      ex::Box b;
+      if (row) {
+        const int bw = (inner - (count - 1) * gap) / count;
+        b = ex::Box{card.x + pad + i * (bw + gap), y, bw, btnH};
+      } else {
+        b = ex::Box{card.x + pad, y + i * (btnH + gap), inner, btnH};
+      }
+      const bool focused = i == selectedIndex;
+      const bool filled = row ? (i == count - 1) : focused;
+      if (filled) {
+        renderer.fillRoundedRect(b.x, b.y, b.w, b.h, btnH / 2, Color::Black);
+      } else {
+        ex::roundBox(renderer, b, btnH / 2, true, focused ? 2 : 1, 3);
+      }
+      const std::string label = ex::fit(renderer, ex::F_14_SB, ownedStrings[i].c_str(), b.w - 20);
+      ex::textCY(renderer, ex::F_14_SB, b.x + b.w / 2, b.y + b.h / 2, label.c_str(), ex::Align::Center, !filled);
+      frame.hit(fui::Rect{static_cast<int16_t>(b.x), static_cast<int16_t>(b.y), static_cast<int16_t>(b.w),
+                          static_cast<int16_t>(b.h)},
+                ACTION_OPTION, static_cast<int16_t>(i), fui::InputTouch);
     }
-    // defaultPopupStyles() has no border, so opt in using the per-theme frame metrics.
-    props.styles = fui::defaultPopupStyles();
-    props.styles.normal.border = fui::Paint::solid(fui::Color::Black);
-    props.styles.normal.borderWidth = static_cast<uint8_t>(metrics.popupFrameThickness);
-    props.styles.normal.radius = static_cast<uint8_t>(metrics.popupCornerRadius);
-    props.styles.selected = props.styles.normal;
-    props.styles.focused = props.styles.normal;
-    props.styles.active = props.styles.normal;
-    props.styles.disabled = props.styles.normal;
-    props.buttonHeight =
-        fui::clampI16(target.lineHeight(fui::GfxRendererTarget::FONT_BODY) + metrics.optionPopupSelectionVPadding * 2);
-
-    // Fixed fraction of the screen, clamped by the theme's side margins; the
-    // old max-text-width sizing is gone, long labels wrap inside the buttons.
-    const fui::Rect screen = device.screen();
-    const int16_t width =
-        fui::clampI16(std::min<int>(screen.width * 3 / 4, screen.width - metrics.optionPopupDialogSideMargin * 2));
-    const int16_t height = fui::clampI16(fui::optionDialogHeight(target, props, width), 0, screen.height);
-    const fui::Rect dialogRect = fui::centeredRect(screen, fui::Size{width, height});
-
-    // Chrome guard first, options after: route() scans newest-first, so the
-    // option buttons win inside the dialog and the guard absorbs the rest.
-    frame.hit(dialogRect, ACTION_CHROME, 0, fui::InputTouch);
-    fui::optionDialog(frame, dialogRect, props);
     // Atomically make this generation the one handleInput() reads, now that
     // every hit() call for this frame is done.
     interactions.publish();
@@ -275,6 +281,50 @@ class OptionPopup {
   static constexpr size_t INTERACTION_CAPACITY = MAX_OPTIONS + 1;
   static constexpr freeink::ui::ActionId ACTION_OPTION = 1;
   static constexpr freeink::ui::ActionId ACTION_CHROME = 2;
+
+
+  // Word wrap that also breaks after '/' and '-' (paths, file names), never mid-word.
+  // More than maxLines: the middle of the text is replaced by an ellipsis.
+  static std::vector<std::string> wrapBreakable(const GfxRenderer& r, int font, const std::string& text, int maxW,
+                                                size_t maxLines) {
+    std::vector<std::string> tok;
+    std::string cur;
+    for (char c : text) {
+      cur += c;
+      if (c == '/' || c == '-' || c == ' ') {
+        tok.push_back(cur);
+        cur.clear();
+      }
+    }
+    if (!cur.empty()) tok.push_back(cur);
+    auto layout = [&](const std::vector<std::string>& t) {
+      std::vector<std::string> lines;
+      std::string line;
+      for (const auto& w : t) {
+        if (!line.empty() && r.getTextWidth(font, (line + w).c_str()) > maxW) {
+          lines.push_back(line);
+          line.clear();
+        }
+        line += w;
+      }
+      if (!line.empty()) lines.push_back(line);
+      return lines;
+    };
+    std::vector<std::string> lines = layout(tok);
+    size_t head = tok.size() / 2, tail = tok.size() - head;
+    while (lines.size() > maxLines && head + tail > 2) {
+      if (head >= tail && head > 1) --head; else if (tail > 1) --tail; else --head;
+      std::vector<std::string> t(tok.begin(), tok.begin() + head);
+      t.push_back("\xE2\x80\xA6");
+      t.insert(t.end(), tok.end() - tail, tok.end());
+      lines = layout(t);
+    }
+    for (auto& l : lines) {
+      while (!l.empty() && l.back() == ' ') l.pop_back();
+      if (r.getTextWidth(font, l.c_str()) > maxW) l = r.truncatedText(font, l.c_str(), maxW);
+    }
+    return lines;
+  }
 
   void activate(int currentIndex, std::function<void(int)> onSelect) {
     const int count = std::min<int>(ownedStrings.size(), MAX_OPTIONS);

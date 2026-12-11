@@ -25,6 +25,7 @@
 #include "activities/settings/AboutActivity.h"
 #include "activities/settings/BleSettingsActivity.h"
 #include "activities/settings/ClockSettingsActivity.h"
+#include "activities/settings/ClockSyncActivity.h"
 #include "activities/settings/KOReaderSettingsActivity.h"
 #include "activities/settings/LanguageSelectActivity.h"
 #include "activities/settings/LockSettingsActivity.h"
@@ -394,6 +395,7 @@ void ExShellActivity::launch(int act) {
       break;
     }
     case A_CLOCK: startActivityForResult(std::make_unique<ClockSettingsActivity>(renderer, mappedInput), refresh); break;
+    case A_CLOCK_SYNC: startActivityForResult(std::make_unique<ClockSyncActivity>(renderer, mappedInput), refresh); break;
     case A_LOCKPIN: startActivityForResult(std::make_unique<LockSettingsActivity>(renderer, mappedInput), refresh); break;
     case A_KOSYNC: startActivityForResult(std::make_unique<KOReaderSettingsActivity>(renderer, mappedInput), refresh); break;
     case A_BLE: startActivityForResult(std::make_unique<BleSettingsActivity>(renderer, mappedInput), refresh); break;

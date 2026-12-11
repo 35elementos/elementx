@@ -94,6 +94,7 @@ class ActivityManager {
   void goToFileBrowser(std::string path = {}, bool fromTools = false);  // fromTools: Back at the root opens Ferramentas
   void goToLibrary();
   void goToTools();
+  void goToClockSettings();  // ElementX Relógio page on its own (Desktop clock long-press); Back returns home
   void goToLibraryList();
   void goToBrowser();
   void goToPlugins(bool showOpds);

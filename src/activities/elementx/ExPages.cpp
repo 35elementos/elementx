@@ -3,6 +3,7 @@
 #include "ElementXVersion.h"
 
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalFrontlight.h>
 #include <HalPowerManager.h>
 #include <I18n.h>
@@ -17,6 +18,7 @@
 #include "SettingsList.h"
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExWallpaper.h"
+#include "util/Timezones.h"
 #include "util/DictionaryRegistry.h"
 #include "util/NightLight.h"
 
@@ -386,12 +388,10 @@ void buildConta(ex::Page& p, const Env& e) {
 
 void buildGeral(ex::Page& p, const Env& e) {
   p.title = "Geral";
-  Row dt = nav("Data e hora", "Fuso hor\xC3\xA1rio e rel\xC3\xB3gio", [&e] { e.launch(A_CLOCK); });
-  Row fmt = sw("Formato de 24 horas", "", [] { return SETTINGS.clockFormat == 0; },
-               [](bool v) { SETTINGS.clockFormat = v ? 0 : 1; save(); });
+  Row dt = navTo(e, "Data e hora", "Fuso hor\xC3\xA1rio e rel\xC3\xB3gio", P_TELA_CLOCK);
   Row lang = nav("Idioma", "Idioma da interface", [&e] { e.launch(A_LANGUAGE); });
   lang.value = [] { return std::string(I18N.getLanguageName(I18N.getLanguage())); };
-  p.blocks.push_back(card({dt, fmt, lang, navTo(e, "Bloqueio e senha", "Tempo at\xC3\xA9 bloquear e PIN", P_GERAL_LOCK),
+  p.blocks.push_back(card({dt, lang, navTo(e, "Bloqueio e senha", "Tempo at\xC3\xA9 bloquear e PIN", P_GERAL_LOCK),
                            nav("Configura\xC3\xA7\xC3\xA3o inicial", "Idioma e luz em 2 passos", [&e] { g_setupStep = 0; e.push(P_SETUP); }),
                            navTo(e, "Avan\xC3\xA7""ado", "Ajustes originais do sistema", P_ADV_STOCK)}));
 }
@@ -467,7 +467,7 @@ void buildTela(ex::Page& p, const Env& e) {
   p.blocks.push_back(card({navTo(e, "Luz frontal", "Luz, modo escuro, brilho e temperatura", P_TELA_LIGHT),
                            navTo(e, "Luz noturna", nightlight::timeReady() ? "Luz mais quente em um hor\xC3\xA1rio" : "Precisa de data e hora", P_TELA_NIGHT),
                            navTo(e, "Tela e atualiza\xC3\xA7\xC3\xA3o", "Limpeza anti-ghosting", P_TELA_REFRESH),
-                           navTo(e, "Rel\xC3\xB3gio do Desktop", "Estilo do rel\xC3\xB3gio", P_TELA_CLOCK)}));
+                           navTo(e, "Rel\xC3\xB3gio", "Estilo, fuso hor\xC3\xA1rio e formato", P_TELA_CLOCK)}));
 }
 
 void buildTelaLight(ex::Page& p, const Env&) {
@@ -520,10 +520,37 @@ void buildTelaRefresh(ex::Page& p, const Env&) {
                                  {"A cada p\xC3\xA1gina", "A cada 5 p\xC3\xA1ginas", "A cada 10 p\xC3\xA1ginas", "A cada 15 p\xC3\xA1ginas", "A cada 30 p\xC3\xA1ginas", "Nunca"})}));
 }
 
+// Relógio: every clock setting on one ElementX page (replaces the old list-style Clock settings screen).
 void buildTelaClock(ex::Page& p, const Env& e) {
-  p.title = "Rel\xC3\xB3gio do Desktop";
-  Row clk = nav("Estilo do rel\xC3\xB3gio", "6 estilos", [&e] { e.launch(A_CLOCK); });
-  p.blocks.push_back(card({clk}));
+  p.title = "Rel\xC3\xB3gio";
+  std::vector<std::string> zones;
+  zones.reserve(timezones::count());
+  for (size_t i = 0; i < timezones::count(); ++i) zones.emplace_back(timezones::table()[i].name);
+  Row tz = sel("Fuso hor\xC3\xA1rio", "", std::move(zones), [] { return static_cast<int>(timezones::activeIndex()); },
+               [](int i) {
+                 SETTINGS.clockTimezone = static_cast<uint8_t>(i);
+                 save();
+                 timezones::applyToClock();
+               });
+  Row dst = sel("Hor\xC3\xA1rio de ver\xC3\xA3o", "", {"Autom\xC3\xA1tico", "Ligado", "Desligado"},
+                [] { return std::min<int>(SETTINGS.clockDst, CrossPointSettings::CLOCK_DST_MODE_COUNT - 1); },
+                [](int i) {
+                  SETTINGS.clockDst = static_cast<uint8_t>(i);
+                  save();
+                  timezones::applyToClock();
+                });
+  Row fmt = sw("Formato de 24 horas", "", [] { return SETTINGS.clockFormat == 0; },
+               [](bool v) { SETTINGS.clockFormat = v ? 0 : 1; save(); });
+  Row sync = nav("Sincronizar agora", "", [&e] { e.launch(A_CLOCK_SYNC); });
+  sync.value = [] {
+    char buf[12];
+    if (SETTINGS.clockHasBeenSynced && halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) return std::string(buf);
+    return std::string(T("N\xC3\xA3o definido", "Not set"));
+  };
+  p.blocks.push_back(card({tz, dst, fmt, sync}));
+  p.blocks.push_back(card({selU8("Estilo do rel\xC3\xB3gio", "", &CrossPointSettings::clockStyle,
+                                 {"Simples", "\xC3\x93rbita", "Contraste", "Arco", T("Brilho", "Spark"), "Eclipse"}),
+                           swU8("Mostrar no topo", "", &CrossPointSettings::clockShowInHeader)}));
 }
 
 void buildWallpapers(ex::Page& p, const Env& e) {
@@ -543,10 +570,13 @@ void buildWallpapers(ex::Page& p, const Env& e) {
   p.blocks.push_back(std::move(seg));
 
   // Tapping a picture opens the full-screen preview.
-  auto photoTile = [&e](const std::string& title) {
+  auto photoTile = [&e](const std::string& title, int index) {
     Tile t;
     t.title = title;
-    t.go = [&e] { e.launch(A_WALLPAPER_PREVIEW); };
+    t.go = [&e, index] {
+      wallpaper::previewIndex = index;
+      e.launch(A_WALLPAPER_PREVIEW);
+    };
     return t;
   };
   if (SETTINGS.wallpaperMode == 0) {
@@ -554,7 +584,7 @@ void buildWallpapers(ex::Page& p, const Env& e) {
     g.kind = Block::Tiles;
     g.perPage = 3;
     for (int i = 0; i < wallpaper::kBuiltinCount; ++i) {
-      Tile t = photoTile(wallpaper::builtinName(i));
+      Tile t = photoTile(wallpaper::builtinName(i), i);
       t.photo = [i](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawBuiltinThumb(r, i, x, y, w, h); };
       g.tiles.push_back(std::move(t));
     }
@@ -569,8 +599,9 @@ void buildWallpapers(ex::Page& p, const Env& e) {
       Block g;
       g.kind = Block::Tiles;
       g.perPage = 3;
-      for (const auto& path : sel) {
-        Tile t = photoTile(wallpaper::baseName(path));
+      for (size_t si = 0; si < sel.size(); ++si) {
+        const std::string& path = sel[si];
+        Tile t = photoTile(wallpaper::baseName(path), static_cast<int>(si));
         t.photo = [path](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawThumb(r, path, x, y, w, h); };
         if (g_wpRemove) {
           t.selected = [] { return true; };

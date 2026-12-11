@@ -352,6 +352,15 @@ void ActivityManager::goToTools() {
   replaceActivity(std::move(activity));
 }
 
+void ActivityManager::goToClockSettings() {
+  auto activity = makeUniqueNoThrow<ExShellActivity>(renderer, mappedInput, std::vector<int>{expages::P_TELA_CLOCK});
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: clock shell");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
 void ActivityManager::goToLibrary() {
   auto activity = makeUniqueNoThrow<LibraryGridActivity>(renderer, mappedInput);
   if (!activity) {

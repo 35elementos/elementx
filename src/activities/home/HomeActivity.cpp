@@ -26,7 +26,6 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "activities/settings/ClockSettingsActivity.h"
 
 int HomeActivity::getMenuItemCount() const {
   int count = 4;  // File Browser, Library, File transfer, Settings
@@ -578,13 +577,8 @@ void HomeActivity::openDock(int index) {
 }
 
 void HomeActivity::openClockStyle() {
-  // Long-press on the clock: the existing clock-style picker (same setting as Ajustes).
-  auto activity = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput);
-  if (!activity) return;
-  startActivityForResult(std::move(activity), [this](const ActivityResult&) {
-    coverGridUi->resetUi();
-    requestUpdate();
-  });
+  // Long-press on the clock: the ElementX Relógio page (style, time zone, format).
+  activityManager.goToClockSettings();
 }
 
 void HomeActivity::onRecentBookSelected(const std::string& path) { activityManager.goToReader(path); }

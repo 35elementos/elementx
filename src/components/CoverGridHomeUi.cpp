@@ -232,11 +232,11 @@ int CoverGridHomeUi::desktopHeaderHeight(GfxRenderer&) {
   if (!halClock.isAvailable()) return 0;
   switch (SETTINGS.clockStyle) {
     case CrossPointSettings::CLOCK_STYLE_ORBIT: return 362;
-    case CrossPointSettings::CLOCK_STYLE_CONTRAST: return 168;
+    case CrossPointSettings::CLOCK_STYLE_CONTRAST: return 131;
     case CrossPointSettings::CLOCK_STYLE_ARCH: return 374;
     case CrossPointSettings::CLOCK_STYLE_SPARK: return 266;
     case CrossPointSettings::CLOCK_STYLE_ECLIPSE: return 392;
-    default: return 350;
+    default: return 229;
   }
 }
 
@@ -287,7 +287,6 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
     trackedBL(r, F_14_SB, cx, baseline + 21, date, 3, Align::Center);
   };
   auto greetLine = [&](int cy) { textCY(r, F_17_SB, cx, y + cy, greeting, Align::Center); };
-  const auto all = [](int, int) { return true; };
 
   switch (SETTINGS.clockStyle) {
     case CrossPointSettings::CLOCK_STYLE_ORBIT: {
@@ -320,19 +319,13 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_CONTRAST: {
-      // Extra-bold hours, light minutes, and the day in five parts with the current one inked.
+      // Extra-bold hours and light minutes, nothing else.
       const int base = y + 80;
       const int wH = digitsWidth(r, F_CLOCK_XB, hh, 4), wM = digitsWidth(r, F_CLOCK_L, cmm, 4);
       const int x0 = cx - (wH + 6 + wM) / 2;
       const int x1 = drawDigitsAt(r, F_CLOCK_XB, hh, x0, base, 4);
       drawDigitsAt(r, F_CLOCK_L, cmm, x1 + 6, base, 4);
-      constexpr int SEGS = 5, sw = 36, sh = 7, sg = 8;
-      const int cur = std::min(SEGS - 1, (h24 * 60 + t.tm_min) * SEGS / 1440);
-      const int sx = cx - (SEGS * sw + (SEGS - 1) * sg) / 2;
-      for (int i = 0; i < SEGS; i++) {
-        r.fillRoundedRect(sx + i * (sw + sg), base + 30, sw, sh, 3, i == cur ? Color::Black : Color::LightGray);
-      }
-      greetLine(base - y + 30 + sh + 44);
+      greetLine(base - y + 48);
       break;
     }
     case CrossPointSettings::CLOCK_STYLE_ARCH: {
@@ -384,14 +377,10 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       break;
     }
     default: {
-      // Onda: the date between two short rules, the time, and a ribbon of fine lines across the screen.
-      r.fillRect(cx - 22, y, 44, 1, true);
-      dateLines(y + 30);
-      r.fillRect(cx - 22, y + 70, 44, 1, true);
-      drawDigits(r, F_CLOCK_L, hhmm, cx - 3, y + 180, 4);
-      greetLine(222);
-      const Ribbon rb{0, W - 1, y + 300, 34, 104, 16, 0.85f, 3.6f, 1.0f, 0.5f};
-      ribbon(r, rb, true, all);
+      // Simples: the date, the time and the greeting, nothing else.
+      dateLines(y);
+      drawDigits(r, F_CLOCK_L, hhmm, cx - 3, y + 150, 4);
+      greetLine(192);
       break;
     }
   }

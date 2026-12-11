@@ -26,6 +26,7 @@ class FrontlightPanelActivity final : public Activity {
   qb::Hit dragHit;
   bool pressShown = false;  // pressed-state frame is on the panel
   bool dragging = false;
+  bool rotating = false;  // Girar tapped: the button is drawn inked until the bar closes
   unsigned long lastLiveMs = 0;
   int lastLiveX = -1;
   // One-shot: a tile that rewrote the whole frame (night mode) re-drives it with the ghost-cleanup waveform.

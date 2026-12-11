@@ -4,6 +4,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "components/elementx/ExFonts.h"
@@ -26,9 +27,38 @@ void slider(const GfxRenderer& r, int x0, int x1, int cy, int permille) {
 }
 
 // Round / pill button with a centred icon; active = solid black.
+// Girar glyph: a clockwise turn arrow (open at the top right, arrowhead at its end) wide enough to hold "90°".
+void rotateGlyph(const GfxRenderer& r, int cx, int cy, bool ink) {
+  constexpr float R = 18.0f, th = 2.2f, kPi = 3.14159265f;
+  constexpr float gapFrom = -80.0f, gapTo = -28.0f;  // degrees, screen y down (-90 = top)
+  for (int dy = -21; dy <= 21; ++dy)
+    for (int dx = -21; dx <= 21; ++dx) {
+      const float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+      if (d < R - th || d >= R) continue;
+      const float a = std::atan2(static_cast<float>(dy), static_cast<float>(dx)) * 180.0f / kPi;
+      if (a > gapFrom && a < gapTo) continue;
+      r.drawPixel(cx + dx, cy + dy, ink);
+    }
+  // Arrowhead where the clockwise stroke ends (gapFrom), pointing along the turn.
+  const float a = gapFrom * kPi / 180.0f, rm = R - th / 2;
+  const float px = cx + rm * std::cos(a), py = cy + rm * std::sin(a);
+  const float tx = -std::sin(a), ty = std::cos(a), nx = std::cos(a), ny = std::sin(a);
+  const int xs[3] = {static_cast<int>(std::lround(px + tx * 6)), static_cast<int>(std::lround(px - nx * 5 - tx * 1)),
+                     static_cast<int>(std::lround(px + nx * 5 - tx * 1))};
+  const int ys[3] = {static_cast<int>(std::lround(py + ty * 6)), static_cast<int>(std::lround(py - ny * 5 - ty * 1)),
+                     static_cast<int>(std::lround(py + ny * 5 - ty * 1))};
+  r.fillPolygon(xs, ys, 3, ink);
+}
+
 void btn(const GfxRenderer& r, Box b, Ic ic, bool active) {
   if (active) r.fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2, Color::Black);
   else ex::roundBox(r, b, b.h / 2, true, 1, 3);
+  if (ic == Ic::Rotate) {
+    // Girar: a large turn arrow with "90°" inside, so it reads as "one quarter turn per tap".
+    rotateGlyph(r, b.x + b.w / 2, b.y + b.h / 2, !active);
+    ex::textCY(r, ex::F_14_SB, b.x + b.w / 2, b.y + b.h / 2 + 1, "90\xC2\xB0", Align::Center, !active);
+    return;
+  }
   ex::iconCenter(r, ic, 24, b.x + b.w / 2, b.y + b.h / 2, !active);
 }
 }  // namespace
@@ -100,7 +130,7 @@ void Bar::draw(const GfxRenderer& r, const Data& d) {
   struct Tile { Ic ic; Act act; bool on; };
   std::vector<Tile> tiles = {{Ic::Moon, Act::Night, d.night},
                              {Ic::Sparkles, Act::Refresh, false},  // Atualizar tela: clean-screen sparkle, unlike Girar
-                             {Ic::Rotate, Act::Rotate, false},
+                             {Ic::Rotate, Act::Rotate, d.rotating},  // inked while the screen turns
                              {d.touchOn ? Ic::Pointer : Ic::Unlock, Act::Touch, d.touchOn}};
   if (d.bleAvail) tiles.push_back({d.ble ? Ic::Bluetooth : Ic::BluetoothOff, Act::Ble, d.ble});
   const int n = static_cast<int>(tiles.size());

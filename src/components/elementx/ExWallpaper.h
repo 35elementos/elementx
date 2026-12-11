@@ -34,6 +34,9 @@ void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int 
 // BMP path to show on this lock/sleep (advances the rotation when enabled); "" if nothing could be prepared.
 std::string pickForSleep();
 // Full-screen draw of the wallpaper shown last (preview, PIN lock background). false if none.
-bool drawFull(const GfxRenderer& r);
+// Album entry the full-screen preview shows; set before launching it, reset when it closes (-1 = current).
+inline int previewIndex = -1;
+// index: album entry to show (-1 = the one the lock screen shows now).
+bool drawFull(const GfxRenderer& r, int index = -1);
 
 }  // namespace wallpaper

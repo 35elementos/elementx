@@ -49,6 +49,7 @@ qb::Data FrontlightPanelActivity::data() const {
   d.lightOn = lightOn;
   d.night = SETTINGS.screenInverted != 0;
   d.touchOn = SETTINGS.isReaderTouchEnabled();
+  d.rotating = rotating;
   d.ble = SETTINGS.ble.enabled != 0;
   d.bleAvail = bleturner::status().compiledIn;
   d.orientation = SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT;
@@ -141,10 +142,15 @@ void FrontlightPanelActivity::runAct(const qb::Act act) {
       renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
       close();
       break;
-    case qb::Act::Rotate:  // Girar: one 90 degree turn per tap (the reader reflows on its next loop)
+    case qb::Act::Rotate:
+      // Girar: one 90 degree turn per tap. The button is inked at once (the sign that it is working), then the bar
+      // closes and the reader underneath turns the page straight away; the inked bar stays on screen until the
+      // turned page replaces it.
       SETTINGS.orientation = static_cast<uint8_t>((SETTINGS.orientation + 1) % CrossPointSettings::ORIENTATION_COUNT);
       SETTINGS.saveToFile();
-      requestUpdate();
+      rotating = true;
+      requestUpdateAndWait();
+      close();
       break;
     case qb::Act::Touch:  // reader touch lock; Off remembers the mode so toggling back restores it
       if (SETTINGS.touchReaderControls != CrossPointSettings::TOUCH_READER_OFF) {

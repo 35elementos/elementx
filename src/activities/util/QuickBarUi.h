@@ -22,6 +22,7 @@ struct Data {
   int brightness = 60, warmth = 50;  // 0..100
   bool lightOn = true, hasLight = true, hasWarmth = true, lightToggle = true;
   bool night = false, touchOn = true, ble = false, bleAvail = true;
+  bool rotating = false;  // Girar was tapped: its button stays inked until the reader shows the turned page
   int orientation = 0;  // 0..3
 };
 

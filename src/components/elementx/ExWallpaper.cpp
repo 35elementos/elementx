@@ -321,10 +321,10 @@ std::string pickForSleep() {
   return "";
 }
 
-bool drawFull(const GfxRenderer& r) {
+bool drawFull(const GfxRenderer& r, int index) {
   const int n = activeCount();
   if (n <= 0) return false;
-  const int idx = SETTINGS.wallpaperLast < n ? SETTINGS.wallpaperLast : 0;
+  const int idx = index >= 0 && index < n ? index : SETTINGS.wallpaperLast < n ? SETTINGS.wallpaperLast : 0;
   std::string p = bmpOfActive(idx);
   if (p.empty()) p = builtinBmp(0);
   if (p.empty()) return false;

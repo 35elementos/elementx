@@ -93,14 +93,18 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
   };
   SETTINGS.sdFontResolverCtx = this;
 
-  // ElementX: first time Newsreader is installed, make it the reader font (once;
-  // the marker keeps later manual choices, including Noto Sans, untouched).
-  static constexpr const char* kNewsreaderMarker = "/.crosspoint/newsreader-default";
-  if (SETTINGS.sdFontFamilyName[0] == '\0' && registry_.findFamily("Newsreader") && !Storage.exists(kNewsreaderMarker)) {
-    strncpy(SETTINGS.sdFontFamilyName, "Newsreader", sizeof(SETTINGS.sdFontFamilyName) - 1);
+  // ElementX: first time Libron is installed, make it the reader font (once; the marker keeps later manual choices,
+  // including Noto Sans, untouched). A saved family whose folder was removed (e.g. Newsreader from an older pack) also
+  // falls back to Libron.
+  static constexpr const char* kDefaultFamily = "Libron";
+  static constexpr const char* kDefaultMarker = "/.crosspoint/newsreader-default";
+  const bool savedMissing = SETTINGS.sdFontFamilyName[0] != '\0' && !registry_.findFamily(SETTINGS.sdFontFamilyName);
+  const bool firstRun = SETTINGS.sdFontFamilyName[0] == '\0' && !Storage.exists(kDefaultMarker);
+  if ((firstRun || savedMissing) && registry_.findFamily(kDefaultFamily)) {
+    strncpy(SETTINGS.sdFontFamilyName, kDefaultFamily, sizeof(SETTINGS.sdFontFamilyName) - 1);
     SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
     HalFile marker;
-    if (Storage.openFileForWrite("SDFS", kNewsreaderMarker, marker)) marker.close();
+    if (Storage.openFileForWrite("SDFS", kDefaultMarker, marker)) marker.close();
     SETTINGS.saveToFile();
   }
 

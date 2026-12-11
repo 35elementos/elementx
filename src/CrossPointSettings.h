@@ -288,7 +288,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // ElementX Desktop clock style (owner's 2026-12 set, in order): Wave, Orbit, Contrast, Arch, Spark,
   // Eclipse. Out-of-range values saved by older builds fall back to Wave.
   enum CLOCK_STYLE {
-    CLOCK_STYLE_WAVE = 0,
+    CLOCK_STYLE_WAVE = 0,  // "Simples": date, time and greeting only (was the wave ribbon)
     CLOCK_STYLE_ORBIT,
     CLOCK_STYLE_CONTRAST,
     CLOCK_STYLE_ARCH,

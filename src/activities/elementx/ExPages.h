@@ -68,6 +68,7 @@ enum Act : int {
   A_LANG_EN,
   A_LANG_ES,
   A_CLOCK,
+  A_CLOCK_SYNC,
   A_LOCKPIN,
   A_KOSYNC,
   A_WIFI,

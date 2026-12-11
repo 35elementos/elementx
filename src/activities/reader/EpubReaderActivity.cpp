@@ -1812,6 +1812,9 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     loadFailurePopup.processRender(renderer, mappedInput);
     return;
   }
+  // Girar just changed the orientation: leave the screen as it is (the quick bar with Girar inked) until loop()
+  // has applied the new frame; it requests the next render itself. Drawing now would flash the old layout.
+  if (epub && appliedOrientation != SETTINGS.orientation) return;
   ReaderActivity::render(std::move(lock));
 }
 

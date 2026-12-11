@@ -66,7 +66,7 @@ class ClipSelectionActivity final : public Activity {
 
   // What the ElementX selection card offers. Extend returns to the selection so the range can be stretched
   // from the single word the card was opened on.
-  enum class CardChoice : uint8_t { Lookup, Highlight, Copy, Bookmark, Extend };
+  enum class CardChoice : uint8_t { Lookup, Highlight, Copy, Extend };
 
   bool extractWords();
   size_t pageCount() const { return borrowedPages.empty() ? pages.size() : borrowedPages.size(); }

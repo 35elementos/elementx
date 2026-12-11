@@ -456,7 +456,7 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   finish();
 }
 
-// The ElementX selection card: Destacar / Dicionario / Copiar / Marcador (or Estender for a single word) in one
+// The ElementX selection card: Destacar / Dicionario / Copiar (or Estender for a single word) in one
 // floating card above (or below) the passage, with the passage preview and the word count. The handles stay
 // live underneath: dismissing the card (Back, the close button, or a tap outside it) returns to the selection,
 // so the range can still be stretched by touch. One long-press flow covers the dictionary too: a word opens
@@ -505,7 +505,6 @@ void ClipSelectionActivity::showSelectionCard() {
   } else {
     add(CardChoice::Highlight, "Destacar trecho");
     add(CardChoice::Copy, "Copiar");
-    add(CardChoice::Bookmark, "Marcador");
     if (lookupAvailable) add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
   }
   // Confirm-Confirm keeps working: the first button is the primary one (Dicionario in lookup flows).
@@ -534,9 +533,6 @@ void ClipSelectionActivity::runCardChoice(const int index) {
       break;
     case CardChoice::Copy:
       confirmCopy();
-      break;
-    case CardChoice::Bookmark:
-      confirmSelection(ClippingResult::Action::Bookmark);
       break;
     case CardChoice::Extend:
       // Stay in the selection, anchored at this word, so the range can be stretched with the handles or a drag.

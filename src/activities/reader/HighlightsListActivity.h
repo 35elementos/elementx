@@ -1,32 +1,33 @@
 #pragma once
 
-#include <array>
+#include <algorithm>
 #include <string>
 #include <vector>
 
 #include "ClippingStore.h"
-#include "activities/UiListActivity.h"
-#include "clippings/ClippingPreview.h"
+#include "activities/Activity.h"
 #include "components/OptionPopup.h"
+#include "components/elementx/ExUi.h"
 
-// Highlights browser: every saved highlight on the card, grouped by book.
-// Books mode lists the books that have highlights (alphabetical); tapping a
-// book opens its highlights in save order. Tapping a highlight reads the
-// full text; long-press offers export (Markdown) and delete.
+// ElementX Destaques: every saved highlight on the card, grouped by book. Books mode lists the books that
+// have highlights (alphabetical, five per page); tapping a book opens its highlights in save order (four
+// per page, excerpt + chapter + page). Both lists use full-page paging ("x/y" pager, swipe / arrows / page
+// keys), never scrolling.
 //
-// The list reads the per-book stores (/.crosspoint/clippings/epub_<hash>.bin)
-// through ClippingStore::loadForStorePath, one book at a time, and leaves the
-// singleton unloaded on exit, so the reader's own loaded store is never
-// disturbed: this screen only runs from Settings, after the reader finished
-// and unloaded. The store format itself is untouched (versions 1-4 stay
-// readable, no migration), and the export writes Markdown without rewriting
-// any store.
-class HighlightsListActivity final : public UiListActivity {
+// Tapping a highlight reopens the book at the passage. Long-press (or hold Confirm) offers Go to passage /
+// Delete / Export Markdown (this book) / Export Markdown (all books). The export writes to the SD root
+// (/Highlights.md for everything, /Highlights-<book>.md per book) and the result dialog names the file.
+//
+// The list reads the per-book stores (/.crosspoint/clippings/epub_<hash>.bin) through
+// ClippingStore::loadForStorePath, one book at a time, and leaves the singleton unloaded on exit, so the
+// reader's own loaded store is never disturbed. The store format is untouched.
+class HighlightsListActivity final : public Activity {
  public:
   explicit HighlightsListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
   void onEnter() override;
   void onExit() override;
+  void loop() override;
   void render(RenderLock&&) override;
 
  private:
@@ -34,54 +35,52 @@ class HighlightsListActivity final : public UiListActivity {
 
   struct BookRow {
     std::string storePath;
+    std::string bookPath;
     std::string title;
     std::string author;
     uint16_t count = 0;
   };
 
   static constexpr size_t kMaxBooks = 128;
-  static constexpr int ROW_WINDOW = 8;
+  static constexpr int kBookRows = 5;
+  static constexpr int kHighlightRows = 4;
   static constexpr const char* kHighlightsMarkdownPath = "/Highlights.md";
 
-  int listCount() const override;
-  void buildScreen(UiScreen& screen) override;
-  void activateIndex(int index) override;
-  void onRowLongPress(int index) override;
-  bool handleCustomInput() override;
-  bool handleButtons() override;
-  const char* headerTitle() const override;
+  int rowsPerPage() const { return mode == Mode::Books ? kBookRows : kHighlightRows; }
+  int count() const;
+  int pageCount() const { return std::max(1, (count() + rowsPerPage() - 1) / rowsPerPage()); }
+  ex::Box rowBox(int slot) const;
+  void drawBookRow(const BookRow& book, ex::Box box, bool focus) const;
+  void drawHighlightRow(int index, ex::Box box, bool focus) const;
+  void drawPager();
+  void turnPage(int dir);
+  void select(int index);
+  void handleTap(int x, int y);
+  void activate(int index);
 
   bool loadBooks();
-  void rebuildBookRows();
+  bool loadCurrentBookStore();
   void openBook(int index);
   void backToBooks();
-  bool loadCurrentBookStore();
-
-  void rebuildRows();
-  void refreshRowWindow(int start);
-  void openSelected();
-  void readSelected();
+  void goToPassage(int index);
   void showRowActions(int index);
   void showDeleteConfirmation();
   void deleteSelected();
   void exportAll();
   void exportCurrentBook();
-  void showExportResult(StrId message);
+  void showExportResult(bool ok, const std::string& path);
+  void showNotice(const char* title, const std::string& message);
   static std::string markdownPathForBook(const std::string& title);
 
   Mode mode = Mode::Books;
   std::vector<BookRow> books;
-  std::vector<std::string> bookSubtitles;
-  std::vector<freeink::ui::ListItem> bookRowItems;
   int currentBook = -1;
-  bool loadFailed = false;       // the book scan failed, or the open book's store failed to load
-  bool initialListRender = true;
-
-  std::array<std::array<char, clippingPreview::BUFFER_BYTES>, ROW_WINDOW> previews{};
-  std::array<size_t, ROW_WINDOW> previewLengths{};
-  std::array<freeink::ui::ListItem, ROW_WINDOW> rowItems;
-  int windowStart = -1;
-  int windowCount = 0;
+  bool loadFailed = false;
   OptionPopup confirmPopup;
-  bool confirmingDelete = false;
+  std::string resultTitle, resultPath;
+  int pg = 0;
+  int sel = 0;
+  bool focusShown = false;
+  bool lockConfirm = false;
+  ex::Box prevBox{0, 0, 0, 0}, nextBox{0, 0, 0, 0};
 };

@@ -14,10 +14,12 @@
 #include "MappedInputManager.h"
 #include "clippings/ClippingPreview.h"
 #include "components/UITheme.h"
-#include "components/UiAppHelpers.h"
-#include "fontIds.h"
-
-namespace fui = freeink::ui;
+#include "components/elementx/ExFonts.h"
+#include "components/elementx/ExUi.h"
+#include "activities/ActivityManager.h"
+#include "ProgressFile.h"
+#include <Epub.h>
+#include <HalStorage.h>
 
 namespace {
 
@@ -35,24 +37,22 @@ std::string capForDisplay(const std::string& text, const size_t maxBytes) {
 }  // namespace
 
 HighlightsListActivity::HighlightsListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("HighlightsList", renderer, mappedInput, /*wantsTouchLongPress=*/true) {}
+    : Activity("HighlightsList", renderer, mappedInput) {}
 
 void HighlightsListActivity::onEnter() {
-  UiListActivity::onEnter();
+  Activity::onEnter();
   mode = Mode::Books;
   currentBook = -1;
-  windowStart = -1;
-  windowCount = 0;
-  initialListRender = true;
+  pg = sel = 0;
   loadFailed = !loadBooks();
-  rebuildBookRows();
+  requestUpdate();
 }
 
 void HighlightsListActivity::onExit() {
   // Leave the singleton unloaded: the reader reloads its own store when it
   // opens a book, and must never find another book's highlights loaded.
   CLIPPINGS.unload();
-  UiListActivity::onExit();
+  Activity::onExit();
 }
 
 bool HighlightsListActivity::loadBooks() {
@@ -77,6 +77,7 @@ bool HighlightsListActivity::loadBooks() {
     if (CLIPPINGS.clippingCount() > 0) {
       BookRow row;
       row.storePath = storePath;
+      row.bookPath = CLIPPINGS.loadedBookPath();
       row.title = capForDisplay(CLIPPINGS.loadedBookTitle(), 160);
       row.author = capForDisplay(CLIPPINGS.loadedBookAuthor(), 160);
       row.count = static_cast<uint16_t>(CLIPPINGS.clippingCount());
@@ -91,36 +92,10 @@ bool HighlightsListActivity::loadBooks() {
   return true;
 }
 
-void HighlightsListActivity::rebuildBookRows() {
-  bookSubtitles.clear();
-  bookRowItems.clear();
-  bookSubtitles.reserve(books.size());
-  bookRowItems.reserve(books.size());
-  for (const auto& book : books) {
-    std::string subtitle;
-    if (!book.author.empty()) subtitle += book.author + " · ";
-    subtitle += std::to_string(static_cast<unsigned>(book.count)) + " " + tr(STR_HIGHLIGHTS);
-    bookSubtitles.push_back(std::move(subtitle));
 
-    fui::ListItem item;
-    item.label = book.title.empty() ? book.storePath.c_str() : book.title.c_str();
-    item.subtitle = bookSubtitles.back().c_str();
-    item.icon = listIconFor(UIIcon::Bookmark, 32);
-    item.actionValue = static_cast<int16_t>(bookRowItems.size());
-    bookRowItems.push_back(item);
-  }
-}
-
-int HighlightsListActivity::listCount() const {
+int HighlightsListActivity::count() const {
   if (mode == Mode::Books) return static_cast<int>(books.size());
   return CLIPPINGS.isLoaded() ? static_cast<int>(CLIPPINGS.clippingCount()) : 0;
-}
-
-const char* HighlightsListActivity::headerTitle() const {
-  if (mode == Mode::Highlights && currentBook >= 0 && currentBook < static_cast<int>(books.size()) &&
-      !books[static_cast<size_t>(currentBook)].title.empty())
-    return books[static_cast<size_t>(currentBook)].title.c_str();
-  return tr(STR_HIGHLIGHTS);
 }
 
 bool HighlightsListActivity::loadCurrentBookStore() {
@@ -132,120 +107,101 @@ void HighlightsListActivity::openBook(const int index) {
   if (index < 0 || index >= static_cast<int>(books.size())) return;
   currentBook = index;
   mode = Mode::Highlights;
-  windowStart = -1;
-  windowCount = 0;
-  nav.selected = 0;
-  nav.top = 0;
+  pg = sel = 0;
+  focusShown = false;
   loadFailed = !loadCurrentBookStore();
   requestUpdate();
 }
 
 void HighlightsListActivity::backToBooks() {
   CLIPPINGS.unload();
+  const int keep = currentBook;
   mode = Mode::Books;
   currentBook = -1;
-  windowStart = -1;
-  windowCount = 0;
-  nav.selected = 0;
-  nav.top = 0;
   // Counts may have changed after a delete; re-scan rather than showing a stale row.
   loadFailed = !loadBooks();
-  rebuildBookRows();
+  sel = std::clamp(keep, 0, std::max(0, count() - 1));
+  pg = sel / kBookRows;
   requestUpdate();
 }
 
-void HighlightsListActivity::rebuildRows() {
-  windowStart = -1;
-  windowCount = 0;
-}
+// --- actions -------------------------------------------------------------------------------------
 
-void HighlightsListActivity::refreshRowWindow(const int start) {
-  const int total = listCount();
-  int clamped = std::max(0, start);
-  if (clamped > total - ROW_WINDOW) clamped = std::max(0, total - ROW_WINDOW);
-  if (clamped == windowStart) return;
-
-  windowCount = std::min(ROW_WINDOW, total - clamped);
-  for (int slot = 0; slot < windowCount; ++slot) {
-    const size_t clippingIndex = static_cast<size_t>(clamped + slot);
-    const Clipping* clipping = CLIPPINGS.clippingAt(clippingIndex);
-    previewLengths[slot] = 0;
-    previews[slot][0] = '\0';
-    if (!clipping || !CLIPPINGS.readClippingPreview(clippingIndex, previews[slot].data(), previews[slot].size(),
-                                                    previewLengths[slot])) {
-      LOG_ERR("CLIP", "Failed to read clipping %u", static_cast<unsigned>(clippingIndex));
-    }
-
-    fui::ListItem item;
-    item.label = clipping && clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_HIGHLIGHTS);
-    item.subtitle = previews[slot].data();
-    item.icon = listIconFor(UIIcon::Bookmark, 32);
-    item.actionValue = static_cast<int16_t>(clippingIndex);
-    rowItems[slot] = item;
-  }
-  windowStart = clamped;
-}
-
-void HighlightsListActivity::openSelected() {
-  if (confirmPopup.isActive() || nav.selected < 0 || nav.selected >= listCount()) return;
-  readSelected();
-}
-
-void HighlightsListActivity::readSelected() {
-  if (nav.selected < 0 || nav.selected >= listCount()) return;
-  const Clipping* clipping = CLIPPINGS.clippingAt(static_cast<size_t>(nav.selected));
-  std::string text;
-  if (!clipping || !CLIPPINGS.readClippingText(static_cast<size_t>(nav.selected), text)) return;
-  const std::string title = clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_HIGHLIGHTS);
-  auto detail = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, title, std::move(text),
-                                                                /*htmlDefinition=*/false);
-  if (!detail) {
-    LOG_ERR("CLIP", "Failed to allocate highlight detail activity");
+// Reopen the book at the passage: the reader resumes from <cache>/progress.bin (spine, page, chapter page
+// count, visible-text offset), so the saved position is rewritten to the highlight and the reader opened.
+void HighlightsListActivity::goToPassage(const int index) {
+  if (mode != Mode::Highlights || currentBook < 0 || index < 0 || index >= count()) return;
+  const BookRow& book = books[static_cast<size_t>(currentBook)];
+  const Clipping* clipping = CLIPPINGS.clippingAt(static_cast<size_t>(index));
+  if (!clipping || book.bookPath.empty() || !Storage.exists(book.bookPath.c_str())) {
+    showNotice("Livro n\xC3\xA3o encontrado", book.bookPath);
     return;
   }
-  startActivityForResult(std::move(detail), [this](const ActivityResult&) { requestUpdate(); });
+  auto epub = makeUniqueNoThrow<Epub>(book.bookPath, "/.crosspoint");
+  if (!epub) {
+    LOG_ERR("CLIP", "OOM: Epub for highlight jump");
+    return;
+  }
+  uint8_t data[10];
+  data[0] = clipping->spineIndex & 0xFF;
+  data[1] = clipping->spineIndex >> 8;
+  data[2] = clipping->startPage & 0xFF;
+  data[3] = clipping->startPage >> 8;
+  data[4] = clipping->pageCount & 0xFF;
+  data[5] = clipping->pageCount >> 8;
+  size_t len = 6;
+  if (clipping->startOffset != UINT32_MAX) {
+    for (int i = 0; i < 4; ++i) data[6 + i] = static_cast<uint8_t>(clipping->startOffset >> (8 * i));
+    len = 10;
+  }
+  const std::string path = book.bookPath;
+  if (!ProgressFile::writeAtomic(epub->getCachePath(), data, len)) {
+    LOG_ERR("CLIP", "Could not store the jump position");
+    return;
+  }
+  CLIPPINGS.unload();
+  activityManager.goToReader(path);
 }
 
-void HighlightsListActivity::activateIndex(const int index) {
-  if (confirmPopup.isActive() || index < 0 || index >= listCount()) return;
-  app.clearTapFlash();
-  nav.selected = index;
+void HighlightsListActivity::activate(const int index) {
+  if (confirmPopup.isActive() || index < 0 || index >= count()) return;
+  select(index);
   if (mode == Mode::Books) {
     openBook(index);
-    return;
+  } else {
+    goToPassage(index);
   }
-  openSelected();
-}
-
-void HighlightsListActivity::onRowLongPress(const int index) {
-  if (confirmPopup.isActive() || index < 0 || index >= listCount()) return;
-  app.clearTapFlash();
-  nav.selected = index;
-  showRowActions(index);
 }
 
 void HighlightsListActivity::showRowActions(const int index) {
-  if (confirmPopup.isActive()) return;
+  if (confirmPopup.isActive() || index < 0 || index >= count()) return;
+  select(index);
   if (mode == Mode::Books) {
-    if (books.empty()) return;
-    const StrId options[] = {StrId::STR_OPEN, StrId::STR_EXPORT_MARKDOWN};
-    confirmPopup.show(StrId::STR_HIGHLIGHTS, options, 2, 0, [this](const int idx) {
+    const char* options[] = {tr(STR_OPEN), "Exportar este livro", "Exportar todos"};
+    confirmPopup.show(tr(STR_HIGHLIGHTS), options, 3, 0, [this](const int idx) {
       if (idx == 0) {
-        openBook(nav.selected);
+        openBook(sel);
       } else if (idx == 1) {
+        const BookRow book = books[static_cast<size_t>(sel)];
+        const std::string outPath = markdownPathForBook(book.title);
+        const bool ok = ClippingStore::exportHighlightsMarkdown(outPath.c_str(), &book.storePath);
+        showExportResult(ok, outPath);
+      } else if (idx == 2) {
         exportAll();
       }
       requestUpdate();
     });
   } else {
-    const StrId options[] = {StrId::STR_OPEN, StrId::STR_EXPORT_MARKDOWN, StrId::STR_DELETE};
-    confirmPopup.show(StrId::STR_HIGHLIGHTS, options, 3, 0, [this](const int idx) {
+    const char* options[] = {"Ir ao trecho", tr(STR_DELETE), "Exportar este livro", "Exportar todos"};
+    confirmPopup.show(tr(STR_HIGHLIGHTS), options, 4, 0, [this](const int idx) {
       if (idx == 0) {
-        readSelected();
+        goToPassage(sel);
       } else if (idx == 1) {
-        exportCurrentBook();
-      } else if (idx == 2) {
         showDeleteConfirmation();
+      } else if (idx == 2) {
+        exportCurrentBook();
+      } else if (idx == 3) {
+        exportAll();
       }
       requestUpdate();
     });
@@ -254,11 +210,9 @@ void HighlightsListActivity::showRowActions(const int index) {
 }
 
 void HighlightsListActivity::showDeleteConfirmation() {
-  if (mode != Mode::Highlights || listCount() == 0 || confirmPopup.isActive()) return;
-  confirmingDelete = true;
+  if (mode != Mode::Highlights || count() == 0 || confirmPopup.isActive()) return;
   const char* options[] = {tr(STR_CANCEL), tr(STR_DELETE)};
   confirmPopup.show(tr(STR_DELETE_CLIPPING_CONFIRM), options, 2, 0, [this](const int index) {
-    confirmingDelete = false;
     if (index == 1) deleteSelected();
     requestUpdate();
   });
@@ -266,18 +220,16 @@ void HighlightsListActivity::showDeleteConfirmation() {
 }
 
 void HighlightsListActivity::deleteSelected() {
-  if (mode != Mode::Highlights || nav.selected < 0 || nav.selected >= listCount()) return;
-  if (!CLIPPINGS.removeClippingAt(static_cast<size_t>(nav.selected))) {
-    LOG_ERR("CLIP", "Failed to delete highlight %d", static_cast<int>(nav.selected));
+  if (mode != Mode::Highlights || sel < 0 || sel >= count()) return;
+  if (!CLIPPINGS.removeClippingAt(static_cast<size_t>(sel))) {
+    LOG_ERR("CLIP", "Failed to delete highlight %d", sel);
     return;
   }
-  rebuildRows();
-  if (listCount() == 0) {
+  if (count() == 0) {
     backToBooks();
     return;
   }
-  if (nav.selected >= listCount()) nav.selected = listCount() - 1;
-  nav.follow(listCount());
+  select(std::min(sel, count() - 1));
 }
 
 std::string HighlightsListActivity::markdownPathForBook(const std::string& title) {
@@ -297,120 +249,224 @@ std::string HighlightsListActivity::markdownPathForBook(const std::string& title
 
 void HighlightsListActivity::exportAll() {
   const bool ok = ClippingStore::exportHighlightsMarkdown(kHighlightsMarkdownPath);
-  showExportResult(ok ? StrId::STR_HIGHLIGHTS_EXPORTED : StrId::STR_HIGHLIGHTS_EXPORT_FAILED);
+  // The export unloads the singleton; reload the open book so its rows keep working.
+  if (mode == Mode::Highlights) loadFailed = !loadCurrentBookStore();
+  showExportResult(ok, kHighlightsMarkdownPath);
 }
 
 void HighlightsListActivity::exportCurrentBook() {
   if (mode != Mode::Highlights || currentBook < 0 || currentBook >= static_cast<int>(books.size())) return;
   const BookRow book = books[static_cast<size_t>(currentBook)];
   const std::string outPath = markdownPathForBook(book.title);
-  // The export unloads the singleton when it finishes; reload this book so
-  // the highlight rows keep working.
   const bool ok = ClippingStore::exportHighlightsMarkdown(outPath.c_str(), &book.storePath);
   loadFailed = !loadCurrentBookStore();
-  rebuildRows();
-  showExportResult(ok ? StrId::STR_HIGHLIGHTS_EXPORTED : StrId::STR_HIGHLIGHTS_EXPORT_FAILED);
+  showExportResult(ok, outPath);
 }
 
-void HighlightsListActivity::showExportResult(const StrId message) {
+// Confirmation dialog: names the file written on the SD card (empty path: plain failure notice).
+void HighlightsListActivity::showExportResult(const bool ok, const std::string& path) {
+  showNotice(I18N.get(ok ? StrId::STR_HIGHLIGHTS_EXPORTED : StrId::STR_HIGHLIGHTS_EXPORT_FAILED),
+             ok ? path : std::string());
+}
+
+void HighlightsListActivity::showNotice(const char* title, const std::string& message) {
   const char* options[] = {tr(STR_OK_BUTTON)};
-  // tr() takes a literal key; a runtime StrId goes through I18N.get().
-  confirmPopup.showMessage("", I18N.get(message), options, 1, 0, [this](int) { requestUpdate(); });
+  resultTitle = title;
+  resultPath = message;
+  confirmPopup.showMessage(resultTitle.c_str(), resultPath.c_str(), options, 1, 0, [this](int) { requestUpdate(); });
   requestUpdate();
 }
 
-bool HighlightsListActivity::handleCustomInput() {
-  if (confirmPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
-  if (confirmingDelete) {
-    confirmingDelete = false;
-    requestUpdate();
-    return true;
-  }
-  return false;
+// --- paging / selection ----------------------------------------------------------------------------
+
+void HighlightsListActivity::select(const int index) {
+  sel = std::clamp(index, 0, std::max(0, count() - 1));
+  pg = sel / rowsPerPage();
 }
 
-bool HighlightsListActivity::handleButtons() {
-  if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, ENTER_ACTIONS_MODE_MS)) {
-    showRowActions(nav.selected);
-    return true;
-  }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+void HighlightsListActivity::turnPage(const int dir) {
+  const int target = std::clamp(pg + dir, 0, pageCount() - 1);
+  if (target == pg) return;
+  pg = target;
+  sel = pg * rowsPerPage();
+  requestUpdate();
+}
+
+ex::Box HighlightsListActivity::rowBox(const int slot) const {
+  if (mode == Mode::Books) return ex::Box{22, 118 + slot * 114, 436, 106};
+  return ex::Box{22, 118 + slot * 138, 436, 130};
+}
+
+void HighlightsListActivity::handleTap(const int x, const int y) {
+  if (x < 84 && y < 112) {  // back circle
     if (mode == Mode::Highlights) {
       backToBooks();
-      return true;
+    } else {
+      finish();
     }
-    finish();
-    return true;
+    return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    activateIndex(nav.selected);
-    return true;
-  }
-  return false;
-}
-
-void HighlightsListActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  screen.setContentMarginFromScreen(fui::Insets{
-      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
-      static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-
-  if (mode == Mode::Books) {
-    if (books.empty()) {
-      // A failed scan is not an empty library: say so instead of showing the
-      // empty state. (tr() takes a literal key; a runtime StrId goes through
-      // I18N.get().)
-      screen.centeredText(I18N.get(loadFailed ? StrId::STR_HIGHLIGHTS_LOAD_FAILED : StrId::STR_NO_HIGHLIGHTS),
-                          screen.theme().bodyText);
+  if (prevBox.w > 0 && prevBox.contains(x, y)) return turnPage(-1);
+  if (nextBox.w > 0 && nextBox.contains(x, y)) return turnPage(1);
+  for (int slot = 0; slot < rowsPerPage(); ++slot) {
+    const int index = pg * rowsPerPage() + slot;
+    if (index < count() && rowBox(slot).contains(x, y)) {
+      activate(index);
       return;
     }
-    fui::ListProps props;
-    props.items = bookRowItems.data();
-    props.count = static_cast<uint16_t>(bookRowItems.size());
-    props.action = ACTION_ROW;
-    props.inputMask = fui::InputTouch | fui::InputLongPress;
-    syncListViewport(screen, props);
-    screen.list(props);
-    return;
   }
-
-  if (loadFailed) {
-    screen.centeredText(tr(STR_HIGHLIGHTS_LOAD_FAILED), screen.theme().bodyText);
-    return;
-  }
-  if (listCount() == 0) {
-    screen.centeredText(tr(STR_NO_HIGHLIGHTS), screen.theme().bodyText);
-    return;
-  }
-
-  if (!mappedInput.hasTouch()) {
-    const int helpHeight = renderer.getLineHeight(UI_10_FONT_ID);
-    const fui::Rect band = screen.takeBottom(static_cast<int16_t>(helpHeight + metrics.verticalSpacing));
-    GUI.drawHelpText(renderer, Rect{band.x, band.y + metrics.verticalSpacing, band.width, helpHeight},
-                     tr(STR_HOLD_OPEN_FOR_ACTIONS));
-  }
-
-  fui::ListProps props;
-  props.count = static_cast<uint16_t>(listCount());
-  props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch | fui::InputLongPress;
-  syncListViewport(screen, props);
-  refreshRowWindow(nav.top);
-  props.items = rowItems.data();
-  props.itemsWindowFirst = static_cast<uint16_t>(windowStart);
-  props.itemsWindowCount = static_cast<uint16_t>(windowCount);
-  screen.list(props);
 }
 
-void HighlightsListActivity::render(RenderLock&& lock) {
-  if (confirmPopup.processRender(renderer, mappedInput)) return;
-  if (initialListRender && listCount() > 0) {
-    renderer.clearScreen();
-    GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+void HighlightsListActivity::loop() {
+  if (confirmPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  using B = MappedInputManager::Button;
+  if (mappedInput.wasLongPressed(B::Confirm, ENTER_ACTIONS_MODE_MS)) {
+    lockConfirm = true;
+    showRowActions(sel);
+    return;
   }
-  initialListRender = false;
-  UiListActivity::render(std::move(lock));
+  if (mappedInput.wasReleased(B::Back)) {
+    if (mode == Mode::Highlights) {
+      backToBooks();
+    } else {
+      finish();
+    }
+    return;
+  }
+  if (mappedInput.wasReleased(B::Confirm)) {
+    if (lockConfirm) {
+      lockConfirm = false;
+    } else {
+      activate(sel);
+    }
+    return;
+  }
+  int tx = 0, ty = 0;
+  if (mappedInput.wasScreenLongPress(tx, ty)) {
+    for (int slot = 0; slot < rowsPerPage(); ++slot) {
+      const int index = pg * rowsPerPage() + slot;
+      if (index < count() && rowBox(slot).contains(tx, ty)) {
+        showRowActions(index);
+        return;
+      }
+    }
+    return;
+  }
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    handleTap(tx, ty);
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left) return turnPage(1);
+  if (swipe == MappedInputManager::SwipeDir::Down || swipe == MappedInputManager::SwipeDir::Right) return turnPage(-1);
+  if (mappedInput.wasReleased(B::PageForward) || mappedInput.wasReleased(B::Right)) return turnPage(1);
+  if (mappedInput.wasReleased(B::PageBack) || mappedInput.wasReleased(B::Left)) return turnPage(-1);
+  const bool down = mappedInput.wasReleased(B::Down), up = mappedInput.wasReleased(B::Up);
+  if ((down || up) && count() > 0) {
+    focusShown = true;
+    select(sel + (down ? 1 : -1));
+    requestUpdate();
+  }
+}
+
+// --- drawing ---------------------------------------------------------------------------------------
+
+void HighlightsListActivity::drawBookRow(const BookRow& book, const ex::Box box, const bool focus) const {
+  ex::card(renderer, box, 18, focus);
+  const int x = box.x + 16, w = box.w - 32;
+  char countText[24];
+  snprintf(countText, sizeof(countText), "%u", static_cast<unsigned>(book.count));
+  const int countW = renderer.getTextWidth(ex::F_14_SB, countText);
+  ex::iconCenter(renderer, ex::Ic::Highlighter, 20, box.x + box.w - 16 - countW - 18, box.y + 25);
+  ex::textCY(renderer, ex::F_14_SB, box.x + box.w - 16, box.y + 25, countText, ex::Align::Right);
+  const std::string title =
+      ex::fit(renderer, ex::F_20_SB, book.title.empty() ? book.bookPath.c_str() : book.title.c_str(), w - countW - 44);
+  ex::textCY(renderer, ex::F_20_SB, x, box.y + 25, title.c_str());
+  const std::string author = book.author.empty() ? std::string("") : ex::fit(renderer, ex::F_14_MD, book.author.c_str(), w);
+  if (!author.empty()) ex::textCY(renderer, ex::F_14_MD, x, box.y + 57, author.c_str());
+  std::string sub = std::to_string(static_cast<unsigned>(book.count)) + (book.count == 1 ? " destaque" : " destaques");
+  ex::textCY(renderer, ex::F_12_MD, x, box.y + 86, sub.c_str());
+}
+
+void HighlightsListActivity::drawHighlightRow(const int index, const ex::Box box, const bool focus) const {
+  ex::card(renderer, box, 18, focus);
+  const int x = box.x + 16, w = box.w - 32;
+  const Clipping* clipping = CLIPPINGS.clippingAt(static_cast<size_t>(index));
+  char preview[clippingPreview::BUFFER_BYTES];
+  size_t length = 0;
+  preview[0] = '\0';
+  if (!clipping || !CLIPPINGS.readClippingPreview(static_cast<size_t>(index), preview, sizeof(preview), length)) {
+    LOG_ERR("CLIP", "Failed to read clipping %d", index);
+  }
+  for (char* c = preview; *c; ++c) {
+    if (*c == '\n' || *c == '\r') *c = ' ';
+  }
+  // Excerpt: up to three lines, the last one ellipsised (UTF-8 safe through GfxRenderer::wrappedText).
+  const auto lines = renderer.wrappedText(ex::F_14_MD, preview, w, 3);
+  for (size_t i = 0; i < lines.size(); ++i) {
+    ex::textCY(renderer, ex::F_14_MD, x, box.y + 24 + static_cast<int>(i) * 21, lines[i].c_str());
+  }
+  // Meta: chapter and the page the highlight was saved on.
+  std::string meta = clipping && clipping->chapterTitle[0] ? clipping->chapterTitle : "";
+  char pageText[24] = {};
+  if (clipping) snprintf(pageText, sizeof(pageText), "p\xC3\xA1g. %u", static_cast<unsigned>(clipping->startPage + 1));
+  const int pageW = renderer.getTextWidth(ex::F_11_B, pageText);
+  ex::textCY(renderer, ex::F_12_MD, x, box.y + 108, ex::fit(renderer, ex::F_12_MD, meta.c_str(), w - pageW - 12).c_str());
+  ex::textCY(renderer, ex::F_11_B, box.x + box.w - 16, box.y + 108, pageText, ex::Align::Right);
+}
+
+void HighlightsListActivity::drawPager() {
+  prevBox = nextBox = ex::Box{0, 0, 0, 0};
+  const int pages = pageCount();
+  if (pages <= 1) return;
+  const int cy = 712;
+  char t[16];
+  snprintf(t, sizeof(t), "%d/%d", pg + 1, pages);
+  ex::textCY(renderer, ex::F_14_SB, 240, cy, t, ex::Align::Center);
+  if (pg > 0) {
+    ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, 240 - 56, cy);
+    prevBox = ex::Box{240 - 100, cy - 24, 80, 48};
+  }
+  if (pg < pages - 1) {
+    ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, 240 + 56, cy);
+    nextBox = ex::Box{240 + 20, cy - 24, 80, 48};
+  }
+}
+
+void HighlightsListActivity::render(RenderLock&&) {
+  renderer.clearScreen();
+  ex::statusBar(renderer);
+  // Header: back circle + title (the book while inside one).
+  ex::iconCircle(renderer, 41, 77, ex::S(40), ex::Ic::ChevronLeft, 20, false, false);
+  const char* title = tr(STR_HIGHLIGHTS);
+  if (mode == Mode::Highlights && currentBook >= 0 && currentBook < static_cast<int>(books.size()) &&
+      !books[static_cast<size_t>(currentBook)].title.empty())
+    title = books[static_cast<size_t>(currentBook)].title.c_str();
+  ex::textCY(renderer, ex::F_24_SB, 72, 77, ex::fit(renderer, ex::F_24_SB, title, 380).c_str());
+
+  if (count() == 0 || loadFailed) {
+    const ex::Box box{22, 140, 436, 190};
+    ex::card(renderer, box, 22);
+    ex::iconCircle(renderer, 240, 190, ex::S(52), ex::Ic::Highlighter, 24, false);
+    ex::textCY(renderer, ex::F_14_SB, 240, 236,
+               I18N.get(loadFailed ? StrId::STR_HIGHLIGHTS_LOAD_FAILED : StrId::STR_NO_HIGHLIGHTS), ex::Align::Center);
+    if (!loadFailed) {
+      ex::textCY(renderer, ex::F_12_MD, 240, 266, "Segure uma palavra no texto e", ex::Align::Center);
+      ex::textCY(renderer, ex::F_12_MD, 240, 286, "toque em Destacar.", ex::Align::Center);
+    }
+  } else {
+    for (int slot = 0; slot < rowsPerPage(); ++slot) {
+      const int index = pg * rowsPerPage() + slot;
+      if (index >= count()) break;
+      const bool focus = focusShown && index == sel;
+      if (mode == Mode::Books) {
+        drawBookRow(books[static_cast<size_t>(index)], rowBox(slot), focus);
+      } else {
+        drawHighlightRow(index, rowBox(slot), focus);
+      }
+    }
+  }
+  drawPager();
+  if (confirmPopup.processRender(renderer, mappedInput)) return;
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

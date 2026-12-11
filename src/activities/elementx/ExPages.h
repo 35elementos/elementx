@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <string>
 
 #include "components/elementx/ExPage.h"
 
@@ -15,17 +16,40 @@ enum PageId : int {
   P_SOON_HIGHLIGHTS,
   P_SOON_TEST1,
   P_WALLPAPERS,
+  P_WP_LOCK,
   P_SET_ROOT,  // every id from here on is an Ajustes page (dock = Ajustes)
   P_CONTA,
+  P_CONTA_SYNC,
   P_GERAL,
+  P_GERAL_LOCK,
   P_SETUP,
   P_AVANCADO,
+  P_ADV_TIMES,
+  P_ADV_STOCK,
   P_TELA,
+  P_TELA_LIGHT,
+  P_TELA_REFRESH,
+  P_TELA_CLOCK,
   P_CENTRAL,
   P_REDE,
+  P_REDE_LINK,
+  P_REDE_SERV,
   P_BOTOES,
+  P_BTN_SIDE,
+  P_BTN_SIDE_L,
+  P_BTN_SIDE_R,
+  P_BTN_HOME,
+  P_BTN_TOUCH,
+  P_BTN_LIGHT,
+  P_BTN_EDGE,
+  P_BTN_POWER,
   P_LEITURA,
+  P_LEIT_LAYOUT,
+  P_LEIT_TOOLS,
   P_SOBRE,
+  P_SOBRE_INFO,
+  P_SOBRE_DEV,
+  P_SOBRE_SYS,
   P_CREDITOS,
   P_COUNT
 };
@@ -68,6 +92,10 @@ struct Env {
   std::function<void(int act)> launch;  // run an external activity / action
   bool hasBle = true;
   bool hasUsb = true;
+  bool hasHomeKey = true;
+  bool hasTouch = true;
+  bool hasLight = true;
+  std::function<std::string(int)> hw;  // About hardware facts: 0 device,1 firmware,2 chip,3 flash,4 display,5 resolution,6 touch,7 frontlight,8 rtc,9 imu,10 mac
 };
 
 // Fills p with the page's blocks. Re-run (keeping p.scroll) after structural changes.

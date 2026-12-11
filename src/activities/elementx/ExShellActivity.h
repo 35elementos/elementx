@@ -28,6 +28,7 @@ class ExShellActivity final : public Activity {
   void dockAction(int index);
   void handleTap(int x, int y);
   void focusMove(int dir);
+  void turnedPage();
   int currentDock() const;
 
   std::vector<Frame> stack_;

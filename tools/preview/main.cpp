@@ -39,8 +39,8 @@ static EpdFont n12r(&notosans_12_regular), n12b(&notosans_12_bold), n12i(&notosa
 static EpdFont n14r(&notosans_14_regular), n14b(&notosans_14_bold), n14i(&notosans_14_italic), n14bi(&notosans_14_bolditalic);
 static EpdFont n16r(&notosans_16_regular), n16b(&notosans_16_bold), n16i(&notosans_16_italic), n16bi(&notosans_16_bolditalic);
 static EpdFont n18r(&notosans_18_regular), n18b(&notosans_18_bold), n18i(&notosans_18_italic), n18bi(&notosans_18_bolditalic);
-static EpdFont smallFont(&ubuntu_8_regular);
-static EpdFont u10r(&ubuntu_10_regular), u10b(&ubuntu_10_bold), u12r(&ubuntu_12_regular), u12b(&ubuntu_12_bold);
+static EpdFont smallFont(&montserrat_8_regular);
+static EpdFont u10r(&montserrat_10_regular), u10b(&montserrat_10_bold), u12r(&montserrat_12_regular), u12b(&montserrat_12_bold);
 static EpdFontFamily f12(12, &n12r, &n12b, &n12i, &n12bi), f14(14, &n14r, &n14b, &n14i, &n14bi),
     f16(16, &n16r, &n16b, &n16i, &n16bi), f18(18, &n18r, &n18b, &n18i, &n18bi), fSmall(8, &smallFont),
     fUi10(10, &u10r, &u10b), fUi12(12, &u12r, &u12b);

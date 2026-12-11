@@ -7,9 +7,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 
 #include "CrossPointSettings.h"
+#include "HomeButtonSettings.h"
+#include "SettingsList.h"
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExWallpaper.h"
 
@@ -184,12 +187,6 @@ Row rotateRow(const char* t, const char* d) {
   return r;
 }
 
-std::vector<std::string> homeActionLabels() {
-  // Order of HomeButtonAction.
-  return {"In\xC3\xAD""cio", "Ignorar", "Virar p\xC3\xA1gina", "Atualizar tela", "Notas de rodap\xC3\xA9", "Confirmar",
-          "Sincronizar", "Marcador", "Dicion\xC3\xA1rio", "Menu de leitura", "Alternar luz", "Salvar trecho"};
-}
-
 // ---- logo (Sobre / Créditos): rounded square with an X and a dot
 void drawLogo(const GfxRenderer& r, int x, int y) {
   const int s = 54;
@@ -305,19 +302,75 @@ void buildSoon(ex::Page& p, const char* title, Ic icon, const char* what) {
   p.blocks.push_back(empty(icon, "Em breve", what));
 }
 
+// Navigation row that opens another Ajustes page.
+Row navTo(const Env& e, const char* t, const char* d, PageId pg, Ic ic = Ic::Count) {
+  return nav(t, d, [&e, pg] { e.push(pg); }, ic);
+}
+
+// Row for one shared-list setting (muse subsets): toggles -> switch, enums -> select, 0-255 values -> slider.
+Row rowFromSetting(const SettingInfo& s) {
+  const char* title = I18N.get(s.nameId);
+  if (s.type == SettingType::TOGGLE && s.valuePtr) {
+    auto p = s.valuePtr;
+    return sw(title, "", [p] { return SETTINGS.*p != 0; }, [p](bool v) { SETTINGS.*p = v ? 1 : 0; save(); });
+  }
+  if (s.type == SettingType::ENUM) {
+    std::vector<std::string> labels;
+    if (!s.enumStringValues.empty()) labels = s.enumStringValues;
+    else
+      for (StrId id : s.enumLabels()) labels.emplace_back(I18N.get(id));
+    const int n = static_cast<int>(labels.size());
+    const auto p = s.valuePtr;
+    const auto g = s.valueGetter;
+    const auto st = s.valueSetter;
+    auto get = [p, g, n]() { return std::min<int>(p ? SETTINGS.*p : (g ? g() : 0), std::max(0, n - 1)); };
+    auto set = [p, st](int i) {
+      if (p) SETTINGS.*p = static_cast<uint8_t>(i);
+      else if (st) st(static_cast<uint8_t>(i));
+      save();
+    };
+    if (n == 2 && s.enumStringValues.empty() && s.enumLabels()[0] == StrId::STR_STATE_OFF)
+      return sw(title, "", [get] { return get() != 0; }, [set](bool v) { set(v ? 1 : 0); });
+    return sel(title, "", std::move(labels), get, set);
+  }
+  if (s.type == SettingType::VALUE && s.valuePtr) {
+    auto p = s.valuePtr;
+    return slider(title, s.valueRange.min, s.valueRange.max, std::max<int>(1, s.valueRange.step), [p] { return static_cast<int>(SETTINGS.*p); },
+                  [p](int v) { SETTINGS.*p = static_cast<uint8_t>(v); save(); }, [p] { return std::to_string(static_cast<int>(SETTINGS.*p)); });
+  }
+  return mk(Row::Info, title, "");
+}
+
+// A page made of the shared-list rows whose key is in `keys` (rows absent on this board are skipped).
+void buildSubset(ex::Page& p, const char* title, std::initializer_list<const char*> keys, const char* intro = nullptr) {
+  p.title = title;
+  if (intro) p.blocks.push_back(note(intro));
+  const auto all = getSettingsList();
+  std::vector<Row> rows;
+  for (const char* key : keys) {
+    for (const auto& s : all) {
+      if (s.key && std::strcmp(s.key, key) == 0) {
+        rows.push_back(rowFromSetting(s));
+        break;
+      }
+    }
+  }
+  if (rows.empty()) rows.push_back(mk(Row::Info, "Sem op\xC3\xA7\xC3\xB5""es neste aparelho", ""));
+  p.blocks.push_back(card(std::move(rows)));
+}
+
 void buildSettingsRoot(ex::Page& p, const Env& e) {
   p.root = true;
   p.title = "Ajustes";
   p.subtitle = "Toque em um item para abrir os ajustes dele.";
   p.bottomPad = 123;
-  auto n = [&e](const char* t, const char* d, Ic ic, PageId pg) { return nav(t, d, [&e, pg] { e.push(pg); }, ic); };
-  p.blocks.push_back(card({n("Conta", "Vincular / sincronizar dados", Ic::User, P_CONTA),
-                           n("Geral", "Data e hora, idioma, bloqueio", Ic::Globe, P_GERAL),
-                           n("Tela", "Luz, atualiza\xC3\xA7\xC3\xA3o, rota\xC3\xA7\xC3\xA3o, rel\xC3\xB3gio", Ic::Monitor, P_TELA),
-                           n("Rede", "Wi-Fi, Bluetooth, Link", Ic::Wifi, P_REDE),
-                           n("Bot\xC3\xB5""es", "Teclas laterais, gestos", Ic::Smartphone, P_BOTOES),
-                           n("Leitura", "Layout, estilo de leitura", Ic::BookOpen, P_LEITURA),
-                           n("Sobre", "Atualiza\xC3\xA7\xC3\xA3o, informa\xC3\xA7\xC3\xB5""es", Ic::Info, P_SOBRE)},
+  p.blocks.push_back(card({navTo(e, "Conta", "Vincular / sincronizar dados", P_CONTA, Ic::User),
+                           navTo(e, "Geral", "Data e hora, idioma, bloqueio", P_GERAL, Ic::Globe),
+                           navTo(e, "Tela", "Luz, atualiza\xC3\xA7\xC3\xA3o, rota\xC3\xA7\xC3\xA3o, rel\xC3\xB3gio", P_TELA, Ic::Monitor),
+                           navTo(e, "Rede", "Wi-Fi, Bluetooth, Link", P_REDE, Ic::Wifi),
+                           navTo(e, "Bot\xC3\xB5""es", "Teclas laterais, gestos", P_BOTOES, Ic::Smartphone),
+                           navTo(e, "Leitura", "Layout, estilo de leitura", P_LEITURA, Ic::BookOpen),
+                           navTo(e, "Sobre", "Atualiza\xC3\xA7\xC3\xA3o, informa\xC3\xA7\xC3\xB5""es", P_SOBRE, Ic::Info)},
                           6));
 }
 
@@ -328,24 +381,33 @@ void buildConta(ex::Page& p, const Env& e) {
   who.avatar = std::string(1, static_cast<char>(toupper(static_cast<unsigned char>(nm[0]))));
   who.go = [&e] { e.launch(A_EDIT_NAME); };
   p.blocks.push_back(card({who, soonSw("Sincroniza\xC3\xA7\xC3\xA3o autom\xC3\xA1tica", "Progresso, marcadores e destaques", true),
-                           soonInfo("\xC3\x9Altima sincroniza\xC3\xA7\xC3\xA3o", "Hoje, \xC3\xA0s 03:12 \xC2\xB7 tudo em dia")}));
-  p.blocks.push_back(sec("SINCRONIZA\xC3\x87\xC3\x83O DE PROGRESSO"));
-  p.blocks.push_back(note("Estilo CrossPoint Sync / KOReader: o progresso viaja entre aparelhos com a sua chave. O que voc\xC3\xAA l\xC3\xAA aqui continua no outro aparelho, na mesma p\xC3\xA1gina."));
-  p.blocks.push_back(card({soonInfo("Chave de sincroniza\xC3\xA7\xC3\xA3o", "caju-8f3k-29qx \xC2\xB7 toque em Copiar para usar no outro aparelho"),
+                           navTo(e, "Sincroniza\xC3\xA7\xC3\xA3o de progresso", "Chave, KOReader e CrossPoint Sync", P_CONTA_SYNC)}));
+  p.blocks.push_back(buttons({btn("Sincronizar agora", true, {}, true), btn("Vincular aparelho", false, [&e] { e.launch(A_KOSYNC); })}));
+}
+
+void buildContaSync(ex::Page& p, const Env&) {
+  p.title = "Sincroniza\xC3\xA7\xC3\xA3o";
+  p.blocks.push_back(note("Estilo CrossPoint Sync / KOReader: o progresso viaja entre aparelhos com a sua chave e continua na mesma p\xC3\xA1gina."));
+  p.blocks.push_back(card({soonInfo("\xC3\x9Altima sincroniza\xC3\xA7\xC3\xA3o", "Hoje, \xC3\xA0s 03:12 \xC2\xB7 tudo em dia"),
+                           soonInfo("Chave de sincroniza\xC3\xA7\xC3\xA3o", "caju-8f3k-29qx"),
                            soonInfo("Neste aparelho", "Dom Casmurro \xC2\xB7 64% \xC2\xB7 p\xC3\xA1gina 42"),
                            soonInfo("Na nuvem", "Dom Casmurro \xC2\xB7 64% \xC2\xB7 sincronizado")}));
-  p.blocks.push_back(buttons({btn("Sincronizar agora", true, {}, true), btn("Vincular aparelho", false, [&e] { e.launch(A_KOSYNC); })}));
 }
 
 void buildGeral(ex::Page& p, const Env& e) {
   p.title = "Geral";
-  Row dt = nav("Data e hora autom\xC3\xA1ticas", "Usa a rede para acertar o rel\xC3\xB3gio", [&e] { e.launch(A_CLOCK); });
+  Row dt = nav("Data e hora", "Fuso, rel\xC3\xB3gio e sincroniza\xC3\xA7\xC3\xA3o", [&e] { e.launch(A_CLOCK); });
   Row fmt = sw("Formato de 24 horas", "", [] { return SETTINGS.clockFormat == 0; },
                [](bool v) { SETTINGS.clockFormat = v ? 0 : 1; save(); });
   Row lang = nav("Idioma", "Idioma da interface", [&e] { e.launch(A_LANGUAGE); });
   lang.value = [] { return std::string(I18N.getLanguageName(I18N.getLanguage())); };
-  p.blocks.push_back(card({dt, fmt, lang}));
-  p.blocks.push_back(sec("BLOQUEAR E DESBLOQUEAR"));
+  p.blocks.push_back(card({dt, fmt, lang, navTo(e, "Bloqueio e senha", "Tempo at\xC3\xA9 bloquear e PIN", P_GERAL_LOCK),
+                           nav("Configura\xC3\xA7\xC3\xA3o inicial", "Idioma, luz e gestos em 3 passos", [&e] { g_setupStep = 0; e.push(P_SETUP); }),
+                           navTo(e, "Avan\xC3\xA7""ado", "Tempos de toque e ajustes do sistema", P_AVANCADO)}));
+}
+
+void buildGeralLock(ex::Page& p, const Env& e) {
+  p.title = "Bloqueio e senha";
   static const int kTimes[] = {1, 5, 15, CrossPointSettings::SLEEP_TIMEOUT_NEVER_MINUTES};
   Row auto_ = sel("Bloqueio autom\xC3\xA1tico", "Tempo at\xC3\xA9 a tela de bloqueio", {"1 minuto", "5 minutos", "15 minutos", "Nunca"},
                   [] {
@@ -367,9 +429,6 @@ void buildGeral(ex::Page& p, const Env& e) {
   Row pin = sw("Senha de bloqueio", "PIN de 4 d\xC3\xADgitos ao desbloquear", [] { return SETTINGS.lockPinEnabled != 0; },
                [&e](bool) { e.launch(A_LOCKPIN); });
   p.blocks.push_back(card({auto_, pin}));
-  p.blocks.push_back(card({nav("Configura\xC3\xA7\xC3\xA3o inicial", "Idioma, luz e gestos em 3 passos", [&e] { g_setupStep = 0; e.push(P_SETUP); }),
-                           nav("Avan\xC3\xA7""ado", "Resposta dos bot\xC3\xB5""es, tempos de toque", [&e] { e.push(P_AVANCADO); })},
-                          6));
 }
 
 void buildSetup(ex::Page& p, const Env& e) {
@@ -394,10 +453,10 @@ void buildSetup(ex::Page& p, const Env& e) {
   } else if (g_setupStep == 1) {
     p.blocks.push_back(card({brightnessSlider(), warmthSlider()}));
     p.blocks.push_back(card({lightSwitch(), darkSwitch("P\xC3\xA1gina escura com texto claro")}));
-    p.blocks.push_back(note("Na leitura, arrastar a borda da p\xC3\xA1gina ajusta brilho e temperatura sem sair do livro."));
+    p.blocks.push_back(note("Na leitura, arrastar a borda da p\xC3\xA1gina ajusta brilho e temperatura."));
   } else {
-    p.blocks.push_back(card({soonSw("Modo canhoto", "Inverte p\xC3\xA1ginas, bordas de luz e o canto do marcador")}));
-    p.blocks.push_back(note("Laterais viram a p\xC3\xA1gina, o centro abre a barra de ferramentas, tocar embaixo abre as fontes, segurar uma palavra abre o dicion\xC3\xA1rio e segurar e arrastar sobre o texto seleciona um trecho. Tudo ajust\xC3\xA1vel em Ajustes > Bot\xC3\xB5""es."));
+    p.blocks.push_back(card({soonSw("Modo canhoto", "Inverte p\xC3\xA1ginas, bordas de luz e marcador")}));
+    p.blocks.push_back(note("Laterais viram a p\xC3\xA1gina, o centro abre a barra de ferramentas, tocar embaixo abre as fontes e segurar uma palavra abre o dicion\xC3\xA1rio. Tudo ajust\xC3\xA1vel em Ajustes > Bot\xC3\xB5""es."));
   }
   auto next = [&e] {
     if (g_setupStep >= 2) e.back();
@@ -411,39 +470,61 @@ void buildSetup(ex::Page& p, const Env& e) {
 
 void buildAvancado(ex::Page& p, const Env& e) {
   p.title = "Avan\xC3\xA7""ado";
+  p.blocks.push_back(card({navTo(e, "Tempos de toque", "Resposta, segurar e toque duplo", P_ADV_TIMES),
+                           navTo(e, "Ajustes do sistema", "Todas as se\xC3\xA7\xC3\xB5""es originais", P_ADV_STOCK)}));
+}
+
+void buildAdvTimes(ex::Page& p, const Env&) {
+  p.title = "Tempos de toque";
   p.blocks.push_back(card({soonSel("Resposta do bot\xC3\xA3o", "Velocidade de rea\xC3\xA7\xC3\xA3o das teclas", {"R\xC3\xA1pida", "Padr\xC3\xA3o"}, 0),
-                           soonSel("Tempo de segurar o bot\xC3\xA3o", "At\xC3\xA9 o gesto \xE2\x80\x9Csegurar\xE2\x80\x9D valer", {"Curto", "Padr\xC3\xA3o", "Longo"}, 1),
-                           soonSel("Velocidade do toque duplo", "Janela entre os dois toques", {"Curta", "Padr\xC3\xA3o", "Longa"}, 1),
-                           soonSel("Tempo de toque longo", "Vale para o dicion\xC3\xA1rio e atalhos", {"Curto", "Padr\xC3\xA3o", "Longo"}, 1)}));
-  p.blocks.push_back(sec("MAIS AJUSTES"));
-  p.blocks.push_back(card({nav("Sistema", "Idioma, teclado, rel\xC3\xB3gio, atualiza\xC3\xA7\xC3\xB5""es, sono", [&e] { e.launch(A_STOCK_GENERAL); }),
-                           nav("Biblioteca", "\xC3\x8Dndice, arquivos ocultos, livros lidos", [&e] { e.launch(A_STOCK_LIBRARY); })},
-                          6));
+                           soonSel("Tempo de segurar", "At\xC3\xA9 o gesto \xE2\x80\x9Csegurar\xE2\x80\x9D valer", {"Curto", "Padr\xC3\xA3o", "Longo"}, 1),
+                           soonSel("Toque duplo", "Janela entre os dois toques", {"Curta", "Padr\xC3\xA3o", "Longa"}, 1),
+                           soonSel("Toque longo", "Vale para o dicion\xC3\xA1rio e atalhos", {"Curto", "Padr\xC3\xA3o", "Longo"}, 1)}));
+}
+
+// The original settings sections, kept reachable (each opens its own screen).
+void buildAdvStock(ex::Page& p, const Env& e) {
+  p.title = "Ajustes do sistema";
+  p.blocks.push_back(card({nav("Sistema", "Idioma, teclado, sono, atualiza\xC3\xA7\xC3\xB5""es", [&e] { e.launch(A_STOCK_GENERAL); }),
+                           nav("Biblioteca", "\xC3\x8Dndice, arquivos ocultos, lidos", [&e] { e.launch(A_STOCK_LIBRARY); }),
+                           nav("Tela", "Capa, filtro, retomada r\xC3\xA1pida", [&e] { e.launch(A_STOCK_DISPLAY); }),
+                           nav("Leitura", "Texto, imagens, barra de status", [&e] { e.launch(A_STOCK_READER); }),
+                           nav("Rede", "Wi-Fi, plugins, OPDS", [&e] { e.launch(A_STOCK_NETWORK); }),
+                           nav("Controles", "Teclas e gestos originais", [&e] { e.launch(A_STOCK_CONTROLS); })}));
 }
 
 void buildTela(ex::Page& p, const Env& e) {
   p.title = "Tela";
-  p.blocks.push_back(sec("LUZ FRONTAL"));
-  p.blocks.push_back(card({lightSwitch(), darkSwitch("P\xC3\xA1gina escura com texto claro; interface escurecida"),
-                           soonSw("Night Shift", "Luz mais quente ao anoitecer"), brightnessSlider(), warmthSlider()}));
-  p.blocks.push_back(sec("TELA E ATUALIZA\xC3\x87\xC3\x83O"));
-  p.blocks.push_back(card({soonSel("Modo de atualiza\xC3\xA7\xC3\xA3o", "Equil\xC3\xAD""brio entre nitidez e velocidade do e-ink", {"R\xC3\xA1pido", "Equilibrado", "Suave"}, 1),
-                           selU8("Limpeza anti-ghosting", "Atualiza\xC3\xA7\xC3\xA3o completa da tela e-ink", &CrossPointSettings::refreshFrequency,
+  p.blocks.push_back(card({navTo(e, "Luz frontal", "Luz, modo escuro, brilho e temperatura", P_TELA_LIGHT),
+                           navTo(e, "Tela e atualiza\xC3\xA7\xC3\xA3o", "Atualiza\xC3\xA7\xC3\xA3o, fonte e bateria", P_TELA_REFRESH),
+                           rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio"),
+                           navTo(e, "Rel\xC3\xB3gio do Desktop", "Estilo e tamanho do rel\xC3\xB3gio", P_TELA_CLOCK),
+                           navTo(e, "Central de Controle", "Itens ao deslizar de cima", P_CENTRAL)}));
+}
+
+void buildTelaLight(ex::Page& p, const Env&) {
+  p.title = "Luz frontal";
+  p.blocks.push_back(card({lightSwitch(), darkSwitch("P\xC3\xA1gina escura com texto claro"), soonSw("Night Shift", "Luz mais quente ao anoitecer"),
+                           brightnessSlider(), warmthSlider()}));
+}
+
+void buildTelaRefresh(ex::Page& p, const Env&) {
+  p.title = "Tela e atualiza\xC3\xA7\xC3\xA3o";
+  p.blocks.push_back(card({soonSel("Modo de atualiza\xC3\xA7\xC3\xA3o", "Nitidez ou velocidade do e-ink", {"R\xC3\xA1pido", "Equilibrado", "Suave"}, 1),
+                           selU8("Limpeza anti-ghosting", "Atualiza\xC3\xA7\xC3\xA3o completa da tela", &CrossPointSettings::refreshFrequency,
                                  {"A cada p\xC3\xA1gina", "A cada 5 p\xC3\xA1ginas", "A cada 10 p\xC3\xA1ginas", "A cada 15 p\xC3\xA1ginas", "A cada 30 p\xC3\xA1ginas", "Nunca"}),
                            soonSw("Melhoria de tela", "Contraste e nitidez adaptativos", true),
                            soonSel("Fonte do sistema", "Fonte da interface ElementX", {"Montserrat", "Sistema"}, 0),
-                           selU8("Porcentagem da bateria", "Onde o n\xC3\xBA""mero aparece na barra", &CrossPointSettings::hideBatteryPercentage,
+                           selU8("Porcentagem da bateria", "Onde o n\xC3\xBA""mero aparece", &CrossPointSettings::hideBatteryPercentage,
                                  {"Externa", "Interna", "Ocultar"})}));
-  p.blocks.push_back(sec("ROTA\xC3\x87\xC3\x83O"));
-  p.blocks.push_back(card({rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio")}));
-  p.blocks.push_back(sec("REL\xC3\x93GIO DO DESKTOP"));
+}
+
+void buildTelaClock(ex::Page& p, const Env& e) {
+  p.title = "Rel\xC3\xB3gio do Desktop";
   Row clk = nav("Estilo do rel\xC3\xB3gio", "7 estilos \xC2\xB7 tamb\xC3\xA9m segurando o rel\xC3\xB3gio no Desktop", [&e] { e.launch(A_CLOCK); });
   Row csz = mk(Row::Slider, "Tamanho do rel\xC3\xB3gio", "");
   csz.soon = true;
   p.blocks.push_back(card({clk, csz}));
-  p.blocks.push_back(sec("CENTRAL DE CONTROLE"));
-  p.blocks.push_back(card({nav("Itens da Central", "Escolha os itens que aparecem ao deslizar de cima", [&e] { e.push(P_CENTRAL); })}, 6));
-  p.blocks.push_back(card({nav("Mais ajustes de tela", "Capa, filtro, retomada r\xC3\xA1pida, tema", [&e] { e.launch(A_STOCK_DISPLAY); })}, 6));
 }
 
 void buildWallpapers(ex::Page& p, const Env& e) {
@@ -526,9 +607,21 @@ void buildWallpapers(ex::Page& p, const Env& e) {
   p.blocks.push_back(buttons({btn("Bloquear tela agora", true, [&e] { e.launch(A_LOCK_NOW); })}));
 }
 
+void buildWpLock(ex::Page& p, const Env& e) {
+  p.title = "Tela de bloqueio";
+  const std::vector<std::string> sl = {"Escuro", "Claro", "Papel de parede", "Capa", "Capa + papel de parede", "Nenhuma",
+                                       "Retomada r\xC3\xA1pida", "Transparente", "Capa transparente"};
+  p.blocks.push_back(card({selU8("Tela de bloqueio", "Papel de parede \xC3\xA9 o padr\xC3\xA3o", &CrossPointSettings::sleepScreen, sl),
+                           swU8("Trocar a cada bloqueio", "Desligado: mant\xC3\xA9m a imagem atual", &CrossPointSettings::wallpaperRotate),
+                           mk(Row::Info, "Sobre o wallpaper", "S\xC3\xB3 a imagem aparece, sem rel\xC3\xB3gio, progresso ou bateria")}));
+  p.blocks.push_back(buttons({btn("Pr\xC3\xA9-visualizar", false, [&e] { e.launch(A_WALLPAPER_PREVIEW); }),
+                              btn("Bloquear agora", true, [&e] { e.launch(A_LOCK_NOW); })}));
+  p.blocks.push_back(buttons({btn("Adicionar do aparelho", false, [&e] { e.launch(A_WALLPAPER_ADD); })}));
+}
+
 void buildCentral(ex::Page& p, const Env&) {
   p.title = "Itens da Central";
-  p.blocks.push_back(note("Os itens ligados aparecem na Central de Controle ao deslizar de cima para baixo."));
+  p.blocks.push_back(note("Os itens ligados aparecem ao deslizar de cima para baixo."));
   p.blocks.push_back(card({soonSw("Brilho", "Controle deslizante de brilho", true), soonSw("Temperatura", "Controle deslizante de temperatura", true),
                            soonSw("Wi-Fi", "Bot\xC3\xA3o liga/desliga", true), soonSw("Bluetooth", "Bot\xC3\xA3o liga/desliga", true),
                            soonSw("Modo escuro", "Bot\xC3\xA3o liga/desliga", true), soonSw("Luz frontal", "Bot\xC3\xA3o liga/desliga", true)}));
@@ -539,93 +632,175 @@ void buildRede(ex::Page& p, const Env& e) {
   Row ble = nav("Bluetooth", "Para fones e controles de p\xC3\xA1gina", [&e] { e.launch(A_BLE); });
   ble.soon = !e.hasBle;
   p.blocks.push_back(card({nav("WLAN 2.4G", "Redes salvas e conex\xC3\xA3o", [&e] { e.launch(A_WIFI); }), ble,
-                           soonSw("Interconex\xC3\xA3o (Beta)", "Parear com o celular Android"), soonSw("Modo avi\xC3\xA3o", "Desliga todas as conex\xC3\xB5""es")}));
-  p.blocks.push_back(sec("LINK \xC2\xB7 RECEBER ARQUIVOS"));
+                           soonSw("Interconex\xC3\xA3o (Beta)", "Parear com o celular Android"), soonSw("Modo avi\xC3\xA3o", "Desliga todas as conex\xC3\xB5""es"),
+                           navTo(e, "Link \xC2\xB7 receber arquivos", "Enviar livros e fontes pelo celular", P_REDE_LINK),
+                           navTo(e, "Servi\xC3\xA7os de terceiros", "OPDS, Calibre, KOReader", P_REDE_SERV)}));
+}
+
+void buildRedeLink(ex::Page& p, const Env& e) {
+  p.title = "Link \xC2\xB7 receber arquivos";
   p.blocks.push_back(note("Abra a p\xC3\xA1gina de envio e, no celular, aponte a c\xC3\xA2mera para o endere\xC3\xA7o mostrado para enviar livros, fontes e wallpapers \xE2\x80\x94 sem instalar nada."));
   p.blocks.push_back(buttons({btn("Abrir p\xC3\xA1gina de envio", true, [&e] { e.launch(A_WEB_TRANSFER); })}));
-  p.blocks.push_back(sec("SERVI\xC3\x87OS DE TERCEIROS"));
+}
+
+void buildRedeServ(ex::Page& p, const Env& e) {
+  p.title = "Servi\xC3\xA7os de terceiros";
   p.blocks.push_back(card({nav("Cat\xC3\xA1logos OPDS", "Servidores de livros \xC2\xB7 buscar e baixar", [&e] { e.launch(A_OPDS); }, Ic::BookText),
                            nav("Calibre", "Enviar e receber da sua biblioteca no PC", [&e] { e.launch(A_CALIBRE); }, Ic::Book),
-                           nav("KOReader / CrossPoint Sync", "Sincroniza\xC3\xA7\xC3\xA3o de progresso com chave", [&e] { e.launch(A_KOSYNC); }, Ic::Refresh)},
+                           nav("KOReader / CrossPoint Sync", "Sincroniza\xC3\xA7\xC3\xA3o de progresso", [&e] { e.launch(A_KOSYNC); }, Ic::Refresh)},
                           6));
-  p.blocks.push_back(card({nav("Mais ajustes de rede", "Wi-Fi, Bluetooth, plugins, OPDS", [&e] { e.launch(A_STOCK_NETWORK); })}, 6));
+}
+
+std::vector<std::string> homeActionOptions() {
+  std::vector<std::string> v;
+  for (StrId id : home_button::ACTION_LABELS) v.emplace_back(I18N.get(id));
+  return v;
 }
 
 void buildBotoes(ex::Page& p, const Env& e) {
   p.title = "Bot\xC3\xB5""es";
-  const std::vector<std::string> pageAct = {"Pr\xC3\xB3xima p\xC3\xA1gina", "P\xC3\xA1gina anterior", "Sem a\xC3\xA7\xC3\xA3o"};
-  const std::vector<std::string> fontAct = {"Texto maior", "Texto menor", "Sem a\xC3\xA7\xC3\xA3o"};
-  p.blocks.push_back(sec("TECLAS LATERAIS"));
-  p.blocks.push_back(card({soonSel("E \xC2\xB7 toque", "Bot\xC3\xA3o esquerdo, toque curto", pageAct, 0),
-                           soonSel("E \xC2\xB7 segurar", "Bot\xC3\xA3o esquerdo, toque longo", fontAct, 0),
-                           soonSel("D \xC2\xB7 toque", "Bot\xC3\xA3o direito, toque curto", {"P\xC3\xA1gina anterior", "Pr\xC3\xB3xima p\xC3\xA1gina", "Sem a\xC3\xA7\xC3\xA3o"}, 0),
-                           soonSel("D \xC2\xB7 segurar", "Bot\xC3\xA3o direito, toque longo", {"Texto menor", "Texto maior", "Sem a\xC3\xA7\xC3\xA3o"}, 0)}));
-  p.blocks.push_back(sec("\xC3\x81REA DE TOQUE INFERIOR"));
-  const auto acts = homeActionLabels();
-  p.blocks.push_back(card({selU8("Toque", "Bot\xC3\xA3o f\xC3\xADsico inferior", &CrossPointSettings::homeButtonTapAction, acts),
-                           selU8("Toque duplo", "Dois toques seguidos", &CrossPointSettings::homeButtonDoubleTapAction, acts),
-                           selU8("Segurar", "Toque longo no bot\xC3\xA3o", &CrossPointSettings::homeButtonLongPressAction, acts)}));
-  p.blocks.push_back(sec("POWER DUAS VEZES"));
-  p.blocks.push_back(card({soonSel("A\xC3\xA7\xC3\xA3o do duplo Power", "Pressionar o Power duas vezes seguidas", {"Sem a\xC3\xA7\xC3\xA3o", "Atualizar", "Alternar escuro", "Suaviza\xC3\xA7\xC3\xA3o", "Barra de status", "Luz", "Nuvem"}, 5)}));
-  p.blocks.push_back(sec("ATALHOS DE LUZ FRONTAL"));
-  p.blocks.push_back(note("As tr\xC3\xAAs formas podem ficar ativas ao mesmo tempo. Cada uma tem sua pr\xC3\xB3pria chave."));
-  p.blocks.push_back(card({soonSw("E + D juntos", "Alternar a luz em todas as telas", true),
-                           swU8("Power duas vezes", "Duplo toque no bot\xC3\xA3o Power", &CrossPointSettings::doubleClickPwrLight),
-                           soonSw("Segurar Home", "Pressionar e segurar o Home por 1 segundo", true)}));
-  p.blocks.push_back(sec("FONTE E GESTOS DE BORDA"));
-  p.blocks.push_back(card({soonSw("Segurar bot\xC3\xA3o de p\xC3\xA1gina muda a fonte", "Segurar pr\xC3\xB3xima p\xC3\xA1gina aumenta; anterior diminui", true),
-                           soonSw("Borda direita \xC2\xB7 brilho", "Arrastar na borda direita durante a leitura", true),
-                           soonSw("Borda esquerda \xC2\xB7 temperatura", "Arrastar na borda esquerda durante a leitura", true),
-                           soonSw("Inverter os lados", "Brilho \xC3\xA0 esquerda, temperatura \xC3\xA0 direita"),
-                           soonSw("Modo canhoto", "Inverte de uma vez: p\xC3\xA1ginas, bordas de luz e o canto do marcador")}));
-  p.blocks.push_back(sec("MAPA DE TOQUES \xC2\xB7 LEITURA"));
-  p.blocks.push_back(note("O mapa de toques e as zonas de toque (Cl\xC3\xA1ssico, Inferior, Livro, Deslizar) chegam em breve."));
-  p.blocks.push_back(card({nav("Avan\xC3\xA7""ado", "Resposta do bot\xC3\xA3o, tempos de segurar e de toque", [&e] { e.push(P_AVANCADO); }),
-                           nav("Mais ajustes de bot\xC3\xB5""es", "Teclas laterais, gestos, vibra\xC3\xA7\xC3\xA3o", [&e] { e.launch(A_STOCK_CONTROLS); })},
-                          6));
+  std::vector<Row> rows;
+  rows.push_back(navTo(e, "Teclas laterais", "Bot\xC3\xA3o esquerdo, direito e juntos", P_BTN_SIDE));
+  if (e.hasHomeKey) rows.push_back(navTo(e, "Bot\xC3\xA3o Home", "Toque, toque duplo e segurar", P_BTN_HOME));
+  if (e.hasTouch) rows.push_back(navTo(e, "Toque na leitura", "Gestos e zonas de toque", P_BTN_TOUCH));
+  if (e.hasLight) rows.push_back(navTo(e, "Atalhos de luz", "Formas de ligar a luz frontal", P_BTN_LIGHT));
+  rows.push_back(navTo(e, "Gestos de borda", "Brilho e temperatura na borda", P_BTN_EDGE));
+  rows.push_back(navTo(e, "Bot\xC3\xA3o Power", "Duplo toque e toque curto", P_BTN_POWER));
+  p.blocks.push_back(card(std::move(rows)));
+}
+
+void buildBtnSide(ex::Page& p, const Env& e) {
+  p.title = "Teclas laterais";
+  Row chord;
+  const auto all = getSettingsList();
+  for (const auto& s : all)
+    if (s.key && std::strcmp(s.key, "sideChordAction") == 0) chord = rowFromSetting(s);
+  p.blocks.push_back(card({navTo(e, "Bot\xC3\xA3o esquerdo", "Toque, toque duplo e segurar", P_BTN_SIDE_L),
+                           navTo(e, "Bot\xC3\xA3o direito", "Toque, toque duplo e segurar", P_BTN_SIDE_R),
+                           chord.title.empty() ? mk(Row::Info, "E + D juntos", "") : chord}));
+  if (chord.title.empty()) p.blocks.back().rows.pop_back();
+}
+
+void buildBtnHome(ex::Page& p, const Env&) {
+  p.title = "Bot\xC3\xA3o Home";
+  const auto acts = homeActionOptions();
+  std::vector<Row> rows;
+  for (int i = 0; i < 3; ++i) {
+    auto f = home_button::FIELDS[i];
+    rows.push_back(sel(I18N.get(home_button::GESTURE_LABELS[i]), "", acts,
+                       [f] { return std::min<int>(SETTINGS.*f, static_cast<int>(HomeButtonAction::Count) - 1); },
+                       [f](int v) { SETTINGS.*f = static_cast<uint8_t>(v); save(); }));
+  }
+  p.blocks.push_back(card(std::move(rows)));
+}
+
+// Frontlight shortcuts hub (muse LightShortcutsActivity): a switch per gesture, disabled when the gesture is bound to
+// another action.
+void buildBtnLight(ex::Page& p, const Env&) {
+  p.title = "Atalhos de luz";
+  p.blocks.push_back(note("As formas podem ficar ativas ao mesmo tempo; cada uma tem a sua chave."));
+  struct Item {
+    StrId label;
+    uint8_t CrossPointSettings::* field;
+  };
+  static const Item items[] = {{StrId::STR_BTN_BOTH_TOGETHER, &CrossPointSettings::lightShortcutChordEnabled},
+                               {StrId::STR_DBL_CLICK_PWR_LIGHT, &CrossPointSettings::doubleClickPwrLight},
+                               {StrId::STR_LIGHT_SHORTCUT_HOME_HOLD, &CrossPointSettings::lightShortcutHomeHoldEnabled}};
+  std::vector<Row> rows;
+  for (int i = 0; i < 3; ++i) {
+    bool applicable = true;
+    uint8_t raw = 0;
+    if (i == 0) {
+      applicable = SETTINGS.sideChordAction == static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
+      raw = SETTINGS.sideChordAction;
+    } else if (i == 2) {
+      const auto c = static_cast<HomeButtonAction>(SETTINGS.homeButtonLongPressAction);
+      applicable = c == HomeButtonAction::Ignore || c == HomeButtonAction::ToggleFrontlight;
+      raw = SETTINGS.homeButtonLongPressAction;
+    }
+    if (applicable) {
+      rows.push_back(swU8(I18N.get(items[i].label), "", items[i].field));
+    } else {
+      const size_t a = raw < static_cast<uint8_t>(HomeButtonAction::Count) ? raw : static_cast<size_t>(HomeButtonAction::Ignore);
+      rows.push_back(mk(Row::Info, I18N.get(items[i].label), (std::string("Atribu\xC3\xAD""do a: ") + I18N.get(home_button::ACTION_LABELS[a])).c_str()));
+    }
+  }
+  p.blocks.push_back(card(std::move(rows)));
 }
 
 void buildLeitura(ex::Page& p, const Env& e) {
   p.title = "Leitura";
-  p.blocks.push_back(sec("FONTE PADR\xC3\x83O"));
-  Row font = nav("Fonte do livro", "Fam\xC3\xADlia, tamanho e espa\xC3\xA7""amento do texto", [&e] { e.launch(A_STOCK_READER); });
-  Row size = mk(Row::Slider, "Tamanho da fonte", "");
-  size.soon = true;
-  p.blocks.push_back(card({font, size}));
-  p.blocks.push_back(sec("LAYOUT E ESTILO"));
+  p.blocks.push_back(card({nav("Texto e fontes", "Fonte, tamanho, espa\xC3\xA7""amento e estilo", [&e] { e.launch(A_STOCK_READER); }),
+                           navTo(e, "Layout e estilo", "Alinhamento, margens e rota\xC3\xA7\xC3\xA3o", P_LEIT_LAYOUT),
+                           navTo(e, "Ferramentas de leitura", "Leitura bi\xC3\xB4nica, dicion\xC3\xA1rio, marcador", P_LEIT_TOOLS),
+                           navTo(e, "Estat\xC3\xADsticas de leitura", "Tempo e ritmo de leitura", P_SOON_STATS)}));
+}
+
+void buildLeitLayout(ex::Page& p, const Env&) {
+  p.title = "Layout e estilo";
   Row marg = sel("Margens", "Largura do texto na p\xC3\xA1gina", {"Estreitas", "M\xC3\xA9""dias", "Largas"},
                  [] { const int m = SETTINGS.screenMargin; return m <= 10 ? 0 : (m <= 20 ? 1 : 2); },
                  [](int i) { SETTINGS.screenMargin = rs::marginSetting(i); save(); });
-  p.blocks.push_back(card({selU8("Alinhamento", "Como o texto se distribui na p\xC3\xA1gina", &CrossPointSettings::paragraphAlignment,
+  p.blocks.push_back(card({selU8("Alinhamento", "Como o texto se distribui", &CrossPointSettings::paragraphAlignment,
                                  {"Justificado", "\xC3\x80 esquerda", "Centralizado", "\xC3\x80 direita", "Estilo do livro"}),
-                           rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio"),
-                           marg, soonSw("Rodap\xC3\xA9 da leitura", "S\xC3\xB3 cap\xC3\xADtulo, hor\xC3\xA1rio e bateria \xE2\x80\x94 sem o nome do livro nas p\xC3\xA1ginas", true)}));
-  p.blocks.push_back(sec("FERRAMENTAS DE LEITURA"));
-  p.blocks.push_back(card({swU8("Leitura bi\xC3\xB4nica", "Primeiras letras de cada palavra em negrito para guiar o olhar", &CrossPointSettings::focusReadingEnabled),
-                           soonSw("Dicion\xC3\xA1rio", "Segurar uma palavra abre o verbete em portugu\xC3\xAAs", true),
+                           marg, rotateRow("Girar a tela", "Cada toque gira 90\xC2\xB0 no sentido hor\xC3\xA1rio"),
+                           soonSw("Rodap\xC3\xA9 da leitura", "Cap\xC3\xADtulo, hor\xC3\xA1rio e bateria", true)}));
+}
+
+// Bionic reading and Focus reading are the same effect (bold word starts); the Fonte sheet's bionic switch clears
+// focusReadingEnabled. Focus reading therefore stays out of the UI and this switch drives bionicReadingEnabled.
+void buildLeitTools(ex::Page& p, const Env&) {
+  p.title = "Ferramentas de leitura";
+  p.blocks.push_back(card({sw("Leitura bi\xC3\xB4nica", "Primeiras letras em negrito guiam o olhar",
+                              [] { return SETTINGS.bionicReadingEnabled != 0 || SETTINGS.focusReadingEnabled != 0; },
+                              [](bool v) {
+                                SETTINGS.bionicReadingEnabled = v ? 1 : 0;
+                                SETTINGS.focusReadingEnabled = 0;
+                                save();
+                              }),
+                           soonSw("Dicion\xC3\xA1rio", "Segurar uma palavra abre o verbete", true),
                            soonSw("Destacar trechos", "Marcar trechos e palavras", true),
-                           soonSw("Marcador estilo Kindle", "Toque no canto superior cria a fitinha \xC2\xB7 o lado segue o modo canhoto", true),
-                           soonSw("Estat\xC3\xADsticas de leitura", "Tempo e ritmo registrados neste aparelho", true)}));
-  p.blocks.push_back(buttons({btn("Ver estat\xC3\xADsticas de leitura", false, [&e] { e.push(P_SOON_STATS); })}));
-  p.blocks.push_back(card({nav("Mais ajustes de leitura", "Texto, imagens, barra de status, cache", [&e] { e.launch(A_STOCK_READER); })}, 6));
+                           soonSw("Marcador estilo Kindle", "Toque no canto superior cria a fitinha", true),
+                           soonSw("Estat\xC3\xADsticas de leitura", "Tempo e ritmo neste aparelho", true)}));
 }
 
 void buildSobre(ex::Page& p, const Env& e) {
   p.title = "Sobre";
   p.blocks.push_back(aboutLogoCard());
-  Row bat = mk(Row::Info, "Bateria", "");
-  char bd[64];
-  snprintf(bd, sizeof(bd), "%d%%", static_cast<int>(powerManager.getBatteryPercentage()));
-  bat.desc = bd;
   p.blocks.push_back(card({nav("Atualiza\xC3\xA7\xC3\xA3o do sistema", "ElementX \xC2\xB7 base CrossPoint 2.0.0", [&e] { e.launch(A_OTA); }),
-                           mk(Row::Info, "Nome do aparelho", "Meu X4 Pro"), mk(Row::Info, "Modelo", "Xteink X4 Pro"),
-                           mk(Row::Info, "Armazenamento", "Cart\xC3\xA3o microSD"), bat}));
-  p.blocks.push_back(card({nav("Cr\xC3\xA9""ditos", "Quem criou o ElementX", [&e] { e.push(P_CREDITOS); }),
-                           nav("Informa\xC3\xA7\xC3\xB5""es do sistema", "Vers\xC3\xA3o, mem\xC3\xB3ria, armazenamento", [&e] { e.launch(A_ABOUT); })},
-                          6));
-  p.blocks.push_back(buttons({btn("Vers\xC3\xA3o de teste 1 \xC2\xB7 ver pr\xC3\xA9via clic\xC3\xA1vel", true, [&e] { e.push(P_SOON_TEST1); })}));
-  p.blocks.push_back(buttons({btn("Verificar atualiza\xC3\xA7\xC3\xA3o", false, [&e] { e.launch(A_OTA); })}));
+                           navTo(e, "Sobre o aparelho", "Nome, modelo, hardware e sistema", P_SOBRE_INFO),
+                           navTo(e, "Cr\xC3\xA9""ditos", "Quem criou o ElementX", P_CREDITOS)}));
+  p.blocks.push_back(buttons({btn("Vers\xC3\xA3o de teste 1 \xC2\xB7 ver pr\xC3\xA9via", true, [&e] { e.push(P_SOON_TEST1); })}));
   p.blocks.push_back(buttons({btn("Redefinir de f\xC3\xA1""brica", false, {}, true)}));
+}
+
+void buildSobreInfo(ex::Page& p, const Env& e) {
+  p.title = "Sobre o aparelho";
+  Row bat = mk(Row::Info, "Bateria", "");
+  bat.value = [] {
+    char bd[24];
+    snprintf(bd, sizeof(bd), "%d%%", static_cast<int>(powerManager.getBatteryPercentage()));
+    return std::string(bd);
+  };
+  Row nm = mk(Row::Info, "Nome do aparelho", "");
+  nm.value = [] { return std::string(SETTINGS.userName[0] ? SETTINGS.userName : "Meu X4 Pro"); };
+  Row mod = mk(Row::Info, "Modelo", "");
+  mod.value = [] { return std::string("Xteink X4 Pro"); };
+  p.blocks.push_back(card({nm, mod, bat, navTo(e, "Dispositivo", "Chip, mem\xC3\xB3ria, tela e toque", P_SOBRE_DEV),
+                           navTo(e, "Sistema", "Firmware, luz, rel\xC3\xB3gio e rede", P_SOBRE_SYS)}));
+}
+
+// Hardware facts, as in the original About screens (labels stay English on purpose: support reads screenshots).
+void buildSobreHw(ex::Page& p, const Env& e, const char* title, std::initializer_list<std::pair<int, const char*>> items) {
+  p.title = title;
+  std::vector<Row> rows;
+  for (const auto& it : items) {
+    Row r = mk(Row::Info, it.second, "");
+    const int id = it.first;
+    r.value = [&e, id] { return e.hw ? e.hw(id) : std::string("-"); };
+    rows.push_back(std::move(r));
+  }
+  p.blocks.push_back(card(std::move(rows)));
 }
 
 }  // namespace
@@ -643,9 +818,10 @@ void resetState() {
 }
 
 void build(int page, ex::Page& p, const Env& e) {
-  const int keep = p.scroll;
+  const int keep = p.scroll, keepPg = p.pagerPg;
   p = ex::Page{};
   p.scroll = keep;
+  p.pagerPg = keepPg;
   switch (page) {
     case P_TOOLS: buildTools(p, e); break;
     case P_TRANSFER: buildTransfer(p, e); break;
@@ -653,17 +829,46 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_SOON_HIGHLIGHTS: buildSoon(p, "Destaques e vocabul\xC3\xA1rio", ex::Ic::Bookmark, "Os destaques e o vocabul\xC3\xA1rio chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_SOON_TEST1: buildSoon(p, "Vers\xC3\xA3o de teste 1", ex::Ic::Check, "A pr\xC3\xA9via clic\xC3\xA1vel da vers\xC3\xA3o de teste chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_WALLPAPERS: buildWallpapers(p, e); break;
+    case P_WP_LOCK: buildWpLock(p, e); break;
     case P_SET_ROOT: buildSettingsRoot(p, e); break;
     case P_CONTA: buildConta(p, e); break;
+    case P_CONTA_SYNC: buildContaSync(p, e); break;
     case P_GERAL: buildGeral(p, e); break;
+    case P_GERAL_LOCK: buildGeralLock(p, e); break;
     case P_SETUP: buildSetup(p, e); break;
     case P_AVANCADO: buildAvancado(p, e); break;
+    case P_ADV_TIMES: buildAdvTimes(p, e); break;
+    case P_ADV_STOCK: buildAdvStock(p, e); break;
     case P_TELA: buildTela(p, e); break;
+    case P_TELA_LIGHT: buildTelaLight(p, e); break;
+    case P_TELA_REFRESH: buildTelaRefresh(p, e); break;
+    case P_TELA_CLOCK: buildTelaClock(p, e); break;
     case P_CENTRAL: buildCentral(p, e); break;
     case P_REDE: buildRede(p, e); break;
+    case P_REDE_LINK: buildRedeLink(p, e); break;
+    case P_REDE_SERV: buildRedeServ(p, e); break;
     case P_BOTOES: buildBotoes(p, e); break;
+    case P_BTN_SIDE: buildBtnSide(p, e); break;
+    case P_BTN_SIDE_L: buildSubset(p, "Bot\xC3\xA3o esquerdo", {"sideLeftTapAction", "sideLeftDoubleTapAction", "sideLeftHoldAction"}); break;
+    case P_BTN_SIDE_R: buildSubset(p, "Bot\xC3\xA3o direito", {"sideRightTapAction", "sideRightDoubleTapAction", "sideRightHoldAction"}); break;
+    case P_BTN_HOME: buildBtnHome(p, e); break;
+    case P_BTN_TOUCH:
+      buildSubset(p, "Toque na leitura", {"touchReaderControls", "pageTurnGesture", "previousPageGesture", "tapForReaderMenu", "longPressMenuFunction"});
+      break;
+    case P_BTN_LIGHT: buildBtnLight(p, e); break;
+    case P_BTN_EDGE: buildSubset(p, "Gestos de borda", {"edgeBrightnessEnabled", "edgeWarmthEnabled", "edgeGesturesSwapped"}); break;
+    case P_BTN_POWER: buildSubset(p, "Bot\xC3\xA3o Power", {"doubleClickPwrLight", "shortPwrBtn"}); break;
     case P_LEITURA: buildLeitura(p, e); break;
+    case P_LEIT_LAYOUT: buildLeitLayout(p, e); break;
+    case P_LEIT_TOOLS: buildLeitTools(p, e); break;
     case P_SOBRE: buildSobre(p, e); break;
+    case P_SOBRE_INFO: buildSobreInfo(p, e); break;
+    case P_SOBRE_DEV:
+      buildSobreHw(p, e, "Dispositivo", {{0, "Device"}, {2, "Chip"}, {3, "Flash"}, {4, "Display Controller"}, {5, "Resolution"}, {6, "Touch"}});
+      break;
+    case P_SOBRE_SYS:
+      buildSobreHw(p, e, "Sistema", {{1, "Firmware"}, {7, "Frontlight"}, {8, "RTC"}, {9, "Tilt Sensor (IMU)"}, {10, "MAC Address"}});
+      break;
     case P_CREDITOS:
       p.title = "Cr\xC3\xA9""ditos";
       p.blocks.push_back(creditsCard());

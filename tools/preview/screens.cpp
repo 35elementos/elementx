@@ -217,12 +217,14 @@ static void renderShell(GfxRenderer& renderer) {
   env.back = [] {};
   env.rebuild = [] {};
   env.launch = [](int) {};
+  env.hw = [](int i) { static const char* const v[] = {"Xteink X4 Pro", "2.0.0", "ESP32-S3 rev 0", "16 MB", "SSD1677", "480x800", "GT911", "Yes", "Yes", "No", "AA:BB:CC:DD:EE:FF"}; return std::string(v[i % 11]); };
   ex::Page page;
   page.scroll = g_host.shScroll;
   expages::build(g_host.shPage, page, env);
+  page.pagerPg = g_host.shScroll;
   page.layout(renderer);
   page.scroll = 0;
-  page.scrollBy(g_host.shScroll);
+  if (!page.fits()) fprintf(stderr, "OVERFLOW page %d: content ends at %d (limit 700)\n", g_host.shPage, page.totalHeight() - page.bottomPad);
   if (g_host.shPopup >= 0) page.activate(g_host.shPopup, -1);
   page.render(renderer, expages::dockFor(g_host.shPage), g_host.shFocus);
 }

@@ -2,6 +2,10 @@
 
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
+#include <HalClock.h>
+#include <HalFrontlight.h>
+#include <HalTiltSensor.h>
+#include <esp_mac.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -45,6 +49,61 @@ void ExShellActivity::onEnter() {
   env_.rebuild = [this] { rebuild(); };
   env_.launch = [this](int a) { launch(a); };
   env_.hasBle = bleturner::status().compiledIn;
+  env_.hasHomeKey = BoardConfig::hasHomeKey();
+  env_.hasTouch = BoardConfig::hasTouch();
+  env_.hasLight = false;
+#if FREEINK_CAP_FRONTLIGHT
+  env_.hasLight = BoardConfig::isX4Pro();
+#endif
+  env_.hw = [](int item) -> std::string {
+    char buf[40];
+    switch (item) {
+      case 0: return BoardConfig::ACTIVE.name;
+      case 1: return CROSSPOINT_VERSION;
+      case 2:
+        snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
+        return buf;
+      case 3:
+        snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));
+        return buf;
+      case 4:
+        switch (BoardConfig::ACTIVE.displayController) {
+          case BoardConfig::DisplayController::SSD1677: return "SSD1677";
+          case BoardConfig::DisplayController::UC8253: return "UC8253";
+          case BoardConfig::DisplayController::ED2208: return "ED2208";
+          case BoardConfig::DisplayController::LgfxEpd: return "LovyanGFX EPD";
+          case BoardConfig::DisplayController::IT8951: return "IT8951";
+          case BoardConfig::DisplayController::UC8279: return "UC8279";
+          case BoardConfig::DisplayController::UC8179: return "UC8179";
+          case BoardConfig::DisplayController::UC8279C: return "UC8279C";
+        }
+        return "?";
+      case 5:
+        snprintf(buf, sizeof(buf), "%ux%u", static_cast<unsigned>(BoardConfig::ACTIVE.displayWidth),
+                 static_cast<unsigned>(BoardConfig::ACTIVE.displayHeight));
+        return buf;
+      case 6:
+        switch (BoardConfig::ACTIVE.touch.controller) {
+          case BoardConfig::TouchController::None: return "No";
+          case BoardConfig::TouchController::Chsc6x: return "CHSC6X";
+          case BoardConfig::TouchController::Gt911: return "GT911";
+          case BoardConfig::TouchController::Ft5x06: return "FT5x06";
+          case BoardConfig::TouchController::Ft6336u: return "FT6336U";
+          case BoardConfig::TouchController::Gslx680: return "GSLX680";
+        }
+        return "No";
+      case 7: return Frontlight.present() ? "Yes" : "No";
+      case 8: return halClock.isAvailable() ? "Yes" : "No";
+      case 9: return halTiltSensor.isAvailable() ? "Yes" : "No";
+      case 10: {
+        uint8_t mac[6] = {0};
+        esp_read_mac(mac, ESP_MAC_WIFI_STA);
+        snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        return buf;
+      }
+    }
+    return "";
+  };
 #if FREEINK_CAP_USB_MSC
   env_.hasUsb = true;
 #else
@@ -74,6 +133,7 @@ void ExShellActivity::push(int page) {
   stack_.push_back({page, 0, -1});
   focus_ = -1;
   page_.scroll = 0;
+  page_.pagerPg = 0;
   rebuild();
   requestUpdate();
 }
@@ -85,6 +145,7 @@ void ExShellActivity::pop() {
   }
   stack_.pop_back();
   page_.scroll = stack_.back().scroll;
+  page_.pagerPg = 0;
   focus_ = stack_.back().focus;
   rebuild();
   requestUpdate();
@@ -107,6 +168,12 @@ void ExShellActivity::dockAction(int index) {
     case ex::DOCK_SETTINGS: activityManager.goToSettings(); break;
     default: break;
   }
+}
+
+void ExShellActivity::turnedPage() {
+  focus_ = -1;
+  page_.layout(renderer);
+  requestUpdate();
 }
 
 void ExShellActivity::focusMove(int dir) {
@@ -173,15 +240,16 @@ void ExShellActivity::loop() {
     return;
   }
   heldTarget_ = -2;
+  // No scrolling anywhere: a swipe turns the whole page of a paged block (or popup), otherwise it does nothing.
   const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Up && !page_.popupOpen()) {
-    page_.scrollBy(440);
-    requestUpdate();
-    return;
-  }
-  if (swipe == MappedInputManager::SwipeDir::Down && !page_.popupOpen()) {
-    page_.scrollBy(-440);
-    requestUpdate();
+  if (swipe != MappedInputManager::SwipeDir::None) {
+    const int dir = (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left) ? 1 : -1;
+    if (page_.popupOpen()) {
+      page_.popupPage(dir);
+      requestUpdate();
+    } else if (page_.pageBy(dir)) {
+      turnedPage();
+    }
     return;
   }
   const bool up = mappedInput.wasReleased(B::Up), down = mappedInput.wasReleased(B::Down);
@@ -194,11 +262,20 @@ void ExShellActivity::loop() {
     if (up || down || left || right || ok) requestUpdate();
     return;
   }
-  if (up) focusMove(-1);
-  else if (down) focusMove(1);
+  const bool pgBack = mappedInput.wasReleased(B::PageBack), pgFwd = mappedInput.wasReleased(B::PageForward);
+  if ((pgBack || pgFwd) && page_.hasPager()) {
+    if (page_.pageBy(pgFwd ? 1 : -1)) turnedPage();
+    return;
+  }
+  if (up || pgBack) focusMove(-1);
+  else if (down || pgFwd) focusMove(1);
   else if (left || right) {
     if (focus_ >= 0 && page_.adjust(focus_, left ? -1 : 1)) requestUpdate();
-    else focusMove(left ? -1 : 1);
+    else if (page_.hasPager()) {
+      if (page_.pageBy(left ? -1 : 1)) turnedPage();
+    } else {
+      focusMove(left ? -1 : 1);
+    }
   } else if (ok) {
     if (focus_ < 0) {
       focusMove(1);

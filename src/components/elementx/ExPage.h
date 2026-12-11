@@ -68,6 +68,10 @@ struct Block {
   std::function<void(int)> choose;
   int customH = 0;
   std::function<void(const GfxRenderer&, int y)> draw;  // Custom: y = block top in screen coordinates
+  // Whole-page paging (no scrolling): Card rows / photo Tiles beyond perPage go to further pages, a pager row
+  // "<  x/y  >" follows the block. pg is the current page.
+  int perPage = 0;
+  int pg = 0;
 };
 
 class Page {
@@ -75,13 +79,19 @@ class Page {
   std::string title, subtitle;
   bool root = false;  // h1 header without back button
   std::vector<Block> blocks;
-  int scroll = 0;
-  int bottomPad = 123;  // keeps the last block above the dock at max scroll
+  int pagerPg = 0;      // current page of the (single) paged block; survives build()
+  int scroll = 0;       // always 0: menus never scroll (owner rule); kept so shells can restore state
+  int bottomPad = 123;  // space reserved for the dock
 
   // Measures text and positions every block; call before draw()/hit()/activate().
   void layout(const GfxRenderer& r);
   int totalHeight() const { return total_; }
+  // True when the laid-out content ends above the dock (no scrolling needed).
+  bool fits() const { return total_ - bottomPad <= 700; }
   int maxScroll() const;
+  // Pager: turns the page of the first paged block. Returns true when the page changed (caller re-lays out).
+  bool hasPager() const;
+  bool pageBy(int dir);
   void scrollBy(int dy);
   // Scrolls so the focus target is fully visible between the status bar and the dock.
   void reveal(int target);
@@ -106,6 +116,7 @@ class Page {
   // Select popup (modal).
   bool popupOpen() const { return popup_.open; }
   void popupMove(int dir);
+  void popupPage(int dir);  // whole popup page (swipe)
   bool popupConfirm();
   void popupClose() { popup_.open = false; }
   bool popupTap(int x, int y);  // true if handled (inside or outside closes)
@@ -116,18 +127,21 @@ class Page {
 
  private:
   struct Target {
-    enum Kind : uint8_t { Back, RowT, BtnT, TileT, SegT } kind;
+    enum Kind : uint8_t { Back, RowT, BtnT, TileT, SegT, PageT } kind;
     int block, row;
     Box box;  // content coordinates
   };
   struct BlockLay {
     int y = 0, h = 0;
     std::vector<int> rowY, rowH;  // within the block (relative to block top)
+    int pagerY = -1;              // pager row top (relative to block top), -1 = none
+    int pages = 1;
   };
   struct Popup {
     bool open = false;
     int block = 0, row = 0, sel = 0;
   };
+  static constexpr int kPopupPer = 6;  // options per popup page
 
   Row& rowAt(int block, int row) { return blocks[block].rows[row]; }
   const Row& rowAt(int block, int row) const { return blocks[block].rows[row]; }
@@ -139,6 +153,7 @@ class Page {
   int total_ = 0;
   Popup popup_;
   mutable std::vector<Box> popupBoxes_;
+  mutable Box popupPrev_{0, 0, 0, 0}, popupNext_{0, 0, 0, 0};
 };
 
 // Word wrap to maxW; honours '\n'.

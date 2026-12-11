@@ -73,6 +73,8 @@ HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMod
 
 // ---------------------------------------------------------------- clock
 HalClock halClock;
+#include <HalTiltSensor.h>
+HalTiltSensor halTiltSensor;
 void HalClock::begin() { _available = true; }
 void HalClock::setTimezone(const char*) {}
 bool HalClock::localTime(struct tm& out) const {
@@ -95,6 +97,7 @@ bool HalClock::syncFromNTP() { return false; }
 // ---------------------------------------------------------------- gpio / power
 HalGPIO gpio;
 bool HalGPIO::hasTouch() const { return true; }
+bool HalGPIO::hasToggleSwitch() const { return false; }
 bool HalGPIO::hasEdgeSideButtons() const { return false; }
 bool HalGPIO::isUsbConnected() const { return false; }
 HalPowerManager powerManager;

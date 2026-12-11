@@ -10,7 +10,22 @@ namespace {
 constexpr int kX = 22, kW = 436;  // card column
 constexpr int kGap = 16;
 constexpr int kSwitchW = 54, kSwitchH = 30;
-constexpr int kPillH = 34;
+constexpr int kPillH = 38;
+// Owner rule (menus sem rolagem): row titles 17-18 px, descriptions 13-14 px. The nearest Montserrat faces we ship
+// are 20 / 14 px (no new faces: flash is 88.7%).
+constexpr int kTitleF = F_20_SB, kDescF = F_14_MD, kValF = F_14_SB, kNoteF = F_13_MD;
+constexpr int kDescLH = 18, kNoteLH = 18;
+constexpr int kPagerH = 46;
+
+void visRange(const Block& b, size_t n, size_t& a, size_t& z) {
+  a = 0;
+  z = n;
+  if (b.perPage > 0 && n > static_cast<size_t>(b.perPage)) {
+    a = static_cast<size_t>(b.pg) * b.perPage;
+    z = std::min(n, a + b.perPage);
+  }
+}
+size_t blockItems(const Block& b) { return b.kind == Block::Tiles ? b.tiles.size() : b.rows.size(); }
 
 // Select label currently shown in the pill.
 std::string selLabel(const Row& r) {
@@ -21,7 +36,7 @@ std::string selLabel(const Row& r) {
 
 int pillWidth(const GfxRenderer& g, const Row& r) {
   const std::string s = selLabel(r);
-  return std::min(150, g.getTextWidth(F_13_SB, s.c_str()) + 42);
+  return std::min(170, g.getTextWidth(kValF, s.c_str()) + 46);
 }
 
 constexpr int kSoonW = 68;
@@ -32,8 +47,8 @@ int controlWidth(const GfxRenderer& g, const Row& r, bool inset) {
     case Row::Switch: return kSwitchW + 14;
     case Row::Select: return pillWidth(g, r) + 12;
     case Row::Radio: return 40;
-    case Row::Nav: return (inset ? 52 : 34) + (r.value ? g.getTextWidth(F_13_SB, r.value().c_str()) + 8 : 0);
-    case Row::Info: return r.value ? g.getTextWidth(F_13_SB, r.value().c_str()) + 20 : 0;
+    case Row::Nav: return (inset ? 52 : 34) + (r.value ? g.getTextWidth(kValF, r.value().c_str()) + 8 : 0);
+    case Row::Info: return r.value ? g.getTextWidth(kValF, r.value().c_str()) + 20 : 0;
     default: return 0;
   }
 }
@@ -79,9 +94,27 @@ std::vector<std::string> wrapLines(const GfxRenderer& r, int fontId, const std::
   return out;
 }
 
-int Page::maxScroll() const { return std::max(0, total_ - 800); }
+int Page::maxScroll() const { return 0; }
 
-void Page::scrollBy(int dy) { scroll = std::clamp(scroll + dy, 0, maxScroll()); }
+void Page::scrollBy(int) { scroll = 0; }
+
+bool Page::hasPager() const {
+  for (size_t i = 0; i < lay_.size() && i < blocks.size(); ++i)
+    if (lay_[i].pagerY >= 0) return true;
+  return false;
+}
+
+bool Page::pageBy(int dir) {
+  for (size_t i = 0; i < blocks.size() && i < lay_.size(); ++i) {
+    if (lay_[i].pagerY < 0) continue;
+    const int np = std::clamp(blocks[i].pg + dir, 0, lay_[i].pages - 1);
+    if (np == blocks[i].pg) return false;
+    blocks[i].pg = np;
+    pagerPg = np;
+    return true;
+  }
+  return false;
+}
 
 void Page::layout(const GfxRenderer& g) {
   targets_.clear();
@@ -100,6 +133,11 @@ void Page::layout(const GfxRenderer& g) {
     if (bi > 0 && !afterSec) y += kGap;
     afterSec = false;
     L.y = y;
+    if (b.perPage > 0 && (b.kind == Block::Card || b.kind == Block::Tiles) && blockItems(b) > 0) {
+      const int np = static_cast<int>((blockItems(b) + b.perPage - 1) / b.perPage);
+      b.pg = std::clamp(pagerPg, 0, np - 1);
+      pagerPg = b.pg;
+    }
     switch (b.kind) {
       case Block::Sec:
         y += 22;
@@ -108,8 +146,8 @@ void Page::layout(const GfxRenderer& g) {
         L.h = 22;
         continue;
       case Block::Note: {
-        const auto lines = wrapLines(g, F_12_MD, b.text, kW - 8);
-        L.h = static_cast<int>(lines.size()) * 17 + 2;
+        const auto lines = wrapLines(g, kNoteF, b.text, kW - 8);
+        L.h = static_cast<int>(lines.size()) * kNoteLH + 2;
         break;
       }
       case Block::Seg: {
@@ -128,19 +166,22 @@ void Page::layout(const GfxRenderer& g) {
       case Block::Card: {
         int cy = b.pad;
         const bool inset = b.pad > 0;
-        for (size_t ri = 0; ri < b.rows.size(); ++ri) {
+        L.rowY.assign(b.rows.size(), 0);
+        L.rowH.assign(b.rows.size(), 0);
+        size_t ra, rz;
+        visRange(b, b.rows.size(), ra, rz);
+        for (size_t ri = ra; ri < rz; ++ri) {
           const Row& r = b.rows[ri];
           int h;
           const int lead = textLeft(r, inset);
           const int textW = kW - lead - controlWidth(g, r, inset) - 6;
-          const int dl = r.desc.empty() ? 0 : static_cast<int>(wrapLines(g, F_12_MD, r.desc, textW).size());
-          if (r.kind == Row::Slider) h = 70 + (dl ? 16 * dl : 0);
-          else if (!r.avatar.empty() || r.icon != Ic::Count) h = std::max(67, 51 + 16 * dl);
-          else if (inset) h = dl ? 44 + 16 * dl : 54;
-          else if (r.kind == Row::Radio) h = 48 + 16 * dl + (dl ? 4 : 0);
-          else h = dl ? 47 + 16 * dl : 54;
-          L.rowY.push_back(cy);
-          L.rowH.push_back(h);
+          const int dl = r.desc.empty() ? 0 : static_cast<int>(wrapLines(g, kDescF, r.desc, textW).size());
+          const int content = 24 + (dl ? 2 + dl * kDescLH : 0);
+          const bool lead_ = !r.avatar.empty() || r.icon != Ic::Count;
+          if (r.kind == Row::Slider) h = 78 + dl * kDescLH;
+          else h = std::max(lead_ ? 72 : 60, content + 30);
+          L.rowY[ri] = cy;
+          L.rowH[ri] = h;
           if (!r.soon && r.kind != Row::Info)
             targets_.push_back({Target::RowT, static_cast<int>(bi), static_cast<int>(ri), Box{kX, y + cy, kW, h}});
           cy += h;
@@ -157,15 +198,19 @@ void Page::layout(const GfxRenderer& g) {
         L.rowY.assign(b.tiles.size(), 0);
         L.rowH.assign(b.tiles.size(), 0);
         if (!b.tiles.empty() && b.tiles[0].photo) {
-          // Album grid: 3 portrait cells per row (3:5 picture, label underneath).
-          const int cw = (kW - 20) / 3, ph = (cw - 16) * 5 / 3, h = 8 + ph + 8 + 18 + 4;
-          for (size_t k = 0; k < b.tiles.size(); ++k) {
-            const int c = static_cast<int>(k % 3), rr = static_cast<int>(k / 3);
+          // Album grid: 4 portrait cells per row (3:5 picture, label underneath), paged.
+          const int cw = (kW - 30) / 4, ph = (cw - 12) * 5 / 3, h = 6 + ph + 6 + 18 + 4;
+          size_t ta, tz;
+          visRange(b, b.tiles.size(), ta, tz);
+          for (size_t k = ta; k < tz; ++k) {
+            const int j = static_cast<int>(k - ta);
+            const int c = j % 4, rr = j / 4;
             L.rowY[k] = rr * (h + 10);
             L.rowH[k] = h;
             targets_.push_back({Target::TileT, static_cast<int>(bi), static_cast<int>(k), Box{kX + c * (cw + 10), y + rr * (h + 10), cw, h}});
           }
-          L.h = static_cast<int>((b.tiles.size() + 2) / 3) * (h + 10) - 10;
+          const int rows = static_cast<int>((tz - ta + 3) / 4);
+          L.h = rows * (h + 10) - 10;
           break;
         }
         auto tileH = [&](const Tile& t) {
@@ -206,6 +251,14 @@ void Page::layout(const GfxRenderer& g) {
         break;
       }
       case Block::Custom: L.h = b.customH; break;
+    }
+    if (b.perPage > 0 && (b.kind == Block::Card || b.kind == Block::Tiles) && blockItems(b) > static_cast<size_t>(b.perPage)) {
+      L.pages = static_cast<int>((blockItems(b) + b.perPage - 1) / b.perPage);
+      L.pagerY = L.h + 8;
+      L.h += 8 + kPagerH;
+      const int py = y + L.pagerY;
+      if (b.pg > 0) targets_.push_back({Target::PageT, static_cast<int>(bi), 0, Box{240 - 100, py, 64, kPagerH}});
+      if (b.pg < L.pages - 1) targets_.push_back({Target::PageT, static_cast<int>(bi), 1, Box{240 + 36, py, 64, kPagerH}});
     }
     y += L.h;
   }
@@ -304,6 +357,7 @@ bool Page::activate(int t, int x) {
       if (b.choose) b.choose(idx);
       return true;
     }
+    case Target::PageT: pageBy(tg.row == 0 ? -1 : 1); return true;
     case Target::BtnT: {
       const Btn& bt = blocks[tg.block].btns[tg.row];
       if (bt.go) bt.go();
@@ -345,6 +399,12 @@ void Page::popupMove(int dir) {
   popup_.sel = std::clamp(popup_.sel + dir, 0, n - 1);
 }
 
+void Page::popupPage(int dir) {
+  if (!popup_.open) return;
+  const int n = static_cast<int>(rowAt(popup_.block, popup_.row).options.size());
+  popup_.sel = std::clamp((popup_.sel / kPopupPer + dir) * kPopupPer, 0, n - 1);
+}
+
 void Page::applyPopupChoice() {
   Row& r = rowAt(popup_.block, popup_.row);
   if (r.choose) r.choose(popup_.sel);
@@ -359,8 +419,17 @@ bool Page::popupConfirm() {
 
 bool Page::popupTap(int x, int y) {
   if (!popup_.open) return false;
+  const int n = static_cast<int>(rowAt(popup_.block, popup_.row).options.size());
+  if (popupPrev_.w > 0 && popupPrev_.contains(x, y)) {
+    popup_.sel = std::max(0, (popup_.sel / kPopupPer - 1) * kPopupPer);
+    return true;
+  }
+  if (popupNext_.w > 0 && popupNext_.contains(x, y)) {
+    popup_.sel = std::min(n - 1, (popup_.sel / kPopupPer + 1) * kPopupPer);
+    return true;
+  }
   for (size_t i = 0; i < popupBoxes_.size(); ++i) {
-    if (popupBoxes_[i].contains(x, y)) {
+    if (popupBoxes_[i].w > 0 && popupBoxes_[i].contains(x, y)) {
       popup_.sel = static_cast<int>(i);
       applyPopupChoice();
       return true;
@@ -393,7 +462,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
     if (!subtitle.empty()) textCY(r, F_12_MD, X(20), 100 + oy, subtitle.c_str());
   } else {
     iconCircle(r, 41, 77 + oy, S(40), Ic::ChevronLeft, 20, false, focus == 0);
-    textCY(r, F_20_SB, 72, 77 + oy, title.c_str());
+    textCY(r, F_24_SB, 72, 77 + oy, title.c_str());
   }
 
   // Which target index each row/btn/tile owns (for focus rings).
@@ -413,8 +482,8 @@ void Page::draw(const GfxRenderer& r, int focus) const {
         textCY(r, F_11_B, kX + 4, by + 11, b.text.c_str());
         break;
       case Block::Note: {
-        const auto lines = wrapLines(r, F_12_MD, b.text, kW - 8);
-        for (size_t i = 0; i < lines.size(); ++i) textCY(r, F_12_MD, kX + 4, by + 8 + static_cast<int>(i) * 17, lines[i].c_str());
+        const auto lines = wrapLines(r, kNoteF, b.text, kW - 8);
+        for (size_t i = 0; i < lines.size(); ++i) textCY(r, kNoteF, kX + 4, by + 9 + static_cast<int>(i) * kNoteLH, lines[i].c_str());
         break;
       }
       case Block::Seg: {
@@ -451,28 +520,30 @@ void Page::draw(const GfxRenderer& r, int focus) const {
       case Block::Card: {
         const bool inset = b.pad > 0;
         card(r, Box{kX, by, kW, L.h}, 22, false);
-        for (size_t ri = 0; ri < b.rows.size(); ++ri) {
+        size_t ra, rz;
+        visRange(b, b.rows.size(), ra, rz);
+        for (size_t ri = ra; ri < rz; ++ri) {
           const Row& row = b.rows[ri];
           const int ry = by + L.rowY[ri], rh = L.rowH[ri];
           const int cy = ry + rh / 2;
           const int rx = kX, rw = kW;
-          if (ri > 0) r.fillRect(rx + 15, ry, rw - 30, 1, true);
+          if (ri > ra) r.fillRect(rx + 15, ry, rw - 30, 1, true);
           const bool lead = !row.avatar.empty() || row.icon != Ic::Count;
           const int tx = rx + textLeft(row, inset);
           const int ctrl = controlWidth(r, row, inset);
           const int textW = rw - textLeft(row, inset) - ctrl - 6;
-          const auto dlines = row.desc.empty() ? std::vector<std::string>{} : wrapLines(r, F_12_MD, row.desc, textW);
+          const auto dlines = row.desc.empty() ? std::vector<std::string>{} : wrapLines(r, kDescF, row.desc, textW);
           const int right = rx + rw - 16;
           const bool hasDesc = !dlines.empty();
           int titleCY = cy;
           if (hasDesc) {
-            const int blockH = 18 + static_cast<int>(dlines.size()) * 16;
-            titleCY = cy - blockH / 2 + 9;
-            if (row.kind == Row::Slider) titleCY = ry + 24;
+            const int blockH = 26 + static_cast<int>(dlines.size()) * kDescLH;
+            titleCY = cy - blockH / 2 + 12;
+            if (row.kind == Row::Slider) titleCY = ry + 26;
             for (size_t i = 0; i < dlines.size(); ++i)
-              textCY(r, F_12_MD, tx, titleCY + 18 + static_cast<int>(i) * 16, dlines[i].c_str());
+              textCY(r, kDescF, tx, titleCY + 24 + static_cast<int>(i) * kDescLH, dlines[i].c_str());
           }
-          if (row.kind == Row::Slider) titleCY = ry + 24;
+          if (row.kind == Row::Slider) titleCY = ry + 26;
           // Leading icon / avatar.
           if (!row.avatar.empty()) {
             disc(r, rx + 37, cy, S(40), true);
@@ -481,8 +552,8 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             iconCircle(r, rx + 37, cy, S(40), row.icon, 20, false);
           }
           (void)lead;
-          const std::string titleFit = fit(r, F_14_SB, row.title.c_str(), textW);
-          textCY(r, F_14_SB, tx, titleCY, titleFit.c_str());
+          const std::string titleFit = fit(r, kTitleF, row.title.c_str(), textW);
+          textCY(r, kTitleF, tx, titleCY, titleFit.c_str());
           // Control.
           if (row.soon) {
             const Box pb{right - kSoonW, cy - 11, kSoonW, 22};
@@ -495,8 +566,8 @@ void Page::draw(const GfxRenderer& r, int focus) const {
                 const int pw = pillWidth(r, row);
                 const Box pb{right - pw, cy - kPillH / 2, pw, kPillH};
                 roundBox(r, pb, kPillH / 2, true, 1, 3);
-                const std::string s = fit(r, F_13_SB, selLabel(row).c_str(), pw - 40);
-                textCY(r, F_13_SB, pb.x + 15, cy, s.c_str());
+                const std::string s = fit(r, kValF, selLabel(row).c_str(), pw - 44);
+                textCY(r, kValF, pb.x + 15, cy, s.c_str());
                 chevronDown(r, pb.x + pb.w - 17, cy);
                 break;
               }
@@ -511,14 +582,14 @@ void Page::draw(const GfxRenderer& r, int focus) const {
                 const int chev = 18;
                 const int ccx = inset ? rx + rw - 35 : rx + rw - 15 - chev / 2;
                 iconCenter(r, row.rotateIcon ? Ic::Rotate : Ic::ChevronRight, chev, ccx, cy);
-                if (row.value) textCY(r, F_13_SB, ccx - chev / 2 - 8, cy, row.value().c_str(), Align::Right);
+                if (row.value) textCY(r, kValF, ccx - chev / 2 - 8, cy, row.value().c_str(), Align::Right);
                 break;
               }
               case Row::Info:
-                if (row.value) textCY(r, F_13_SB, right, cy, row.value().c_str(), Align::Right);
+                if (row.value) textCY(r, kValF, right, cy, row.value().c_str(), Align::Right);
                 break;
               case Row::Slider: {
-                const int x0 = rx + 15, x1 = rx + rw - 15, ty = ry + rh - 22;
+                const int x0 = rx + 15, x1 = rx + rw - 15, ty = ry + rh - 24;
                 const int permille = (row.max > row.min && row.get) ? (row.get() - row.min) * 1000 / (row.max - row.min) : 0;
                 constexpr int kThumb = 26;
                 const int px = x0 + kThumb / 2 + (x1 - x0 - kThumb) * std::clamp(permille, 0, 1000) / 1000;
@@ -526,7 +597,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
                 if (px > x0 + 4) r.fillRoundedRect(x0, ty - 4, px - x0, 8, 4, Color::Black);
                 disc(r, px, ty, kThumb, true);
                 disc(r, px, ty, kThumb - 4, false);
-                if (row.value) textCY(r, F_13_SB, right, titleCY, row.value().c_str(), Align::Right);
+                if (row.value) textCY(r, kValF, right, titleCY, row.value().c_str(), Align::Right);
                 break;
               }
             }
@@ -538,7 +609,9 @@ void Page::draw(const GfxRenderer& r, int focus) const {
       }
       case Block::Tiles: {
         const int colW = 212;
-        for (size_t i = 0; i < b.tiles.size(); ++i) {
+        size_t ta, tz;
+        visRange(b, b.tiles.size(), ta, tz);
+        for (size_t i = ta; i < tz; ++i) {
           const Tile& t = b.tiles[i];
           const int ty = by + L.rowY[i], th = L.rowH[i];
           // Column: x of this tile's target box.
@@ -547,14 +620,14 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const Box tb{bx.x, ty, bx.w, th};
           card(r, tb, 22, ti == focus && ti >= 0);
           if (t.photo) {
-            const Box ph{tb.x + 8, ty + 8, tb.w - 16, (tb.w - 16) * 5 / 3};
+            const Box ph{tb.x + 6, ty + 6, tb.w - 12, (tb.w - 12) * 5 / 3};
             t.photo(r, ph.x, ph.y, ph.w, ph.h);
             r.drawRect(ph.x, ph.y, ph.w, ph.h);
-            textCY(r, F_12_MD, tb.x + 8, ty + 8 + ph.h + 8 + 9, fit(r, F_12_MD, t.title.c_str(), tb.w - 16).c_str());
+            textCY(r, F_12_MD, tb.x + 6, ty + 6 + ph.h + 6 + 9, fit(r, F_12_MD, t.title.c_str(), tb.w - 12).c_str());
             if (t.selected && t.selected()) {
               r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
-              disc(r, tb.x + tb.w - 22, ty + 22, 26, true);
-              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 18, tb.x + tb.w - 22, ty + 22, false);
+              disc(r, tb.x + tb.w - 20, ty + 20, 24, true);
+              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 18, tb.x + tb.w - 20, ty + 20, false);
             }
             continue;
           }
@@ -593,28 +666,61 @@ void Page::draw(const GfxRenderer& r, int focus) const {
         if (b.draw) b.draw(r, by);
         break;
     }
+    if (L.pagerY >= 0) {
+      const int py = by + L.pagerY, pcy = py + kPagerH / 2;
+      char pgs[16];
+      snprintf(pgs, sizeof(pgs), "%d/%d", b.pg + 1, L.pages);
+      textCY(r, F_14_SB, 240, pcy, pgs, Align::Center);
+      const int fp = [&] {
+        for (int i = 0; i < targetCount(); ++i)
+          if (targets_[i].kind == Target::PageT && targets_[i].block == static_cast<int>(bi) && i == focus) return targets_[i].row;
+        return -1;
+      }();
+      if (b.pg > 0) iconCircle(r, 240 - 68, pcy, S(40), Ic::ChevronLeft, 20, false, fp == 0);
+      if (b.pg < L.pages - 1) iconCircle(r, 240 + 68, pcy, S(40), Ic::ChevronRight, 20, false, fp == 1);
+    }
   }
   r.setClipRect(oldClip[0], oldClip[1], oldClip[2], oldClip[3]);
 }
 
 void Page::drawPopup(const GfxRenderer& r) const {
   popupBoxes_.clear();
+  popupPrev_ = popupNext_ = Box{0, 0, 0, 0};
   if (!popup_.open) return;
   const Row& row = rowAt(popup_.block, popup_.row);
   const int n = static_cast<int>(row.options.size());
-  const int rowH = 46;
-  const int w = 340, h = 56 + n * rowH + 14;
-  const Box pb{(480 - w) / 2, std::max(60, (800 - h) / 2 - 20), w, h};
+  const int pages = (n + kPopupPer - 1) / kPopupPer;
+  const int page = std::clamp(popup_.sel, 0, n - 1) / kPopupPer;
+  const int first = page * kPopupPer, last = std::min(n, first + kPopupPer);
+  const int rowH = 54;
+  const int w = 380, h = 62 + (last - first) * rowH + (pages > 1 ? 56 : 12);
+  const Box pb{(480 - w) / 2, std::max(60, (700 - h) / 2), w, h};
   card(r, pb, 22, false, true);
-  textCY(r, F_14_SB, pb.x + 22, pb.y + 28, fit(r, F_14_SB, row.title.c_str(), w - 44).c_str());
-  r.fillRect(pb.x + 14, pb.y + 50, pb.w - 28, 1, true);
-  for (int i = 0; i < n; ++i) {
-    const Box ob{pb.x + 10, pb.y + 56 + i * rowH, pb.w - 20, rowH - 4};
-    popupBoxes_.push_back(ob);
+  textCY(r, kTitleF, pb.x + 22, pb.y + 30, fit(r, kTitleF, row.title.c_str(), w - 44).c_str());
+  r.fillRect(pb.x + 14, pb.y + 54, pb.w - 28, 1, true);
+  // popupBoxes_ is indexed by absolute option number (empty boxes for options on other pages).
+  popupBoxes_.assign(n, Box{0, 0, 0, 0});
+  for (int i = first; i < last; ++i) {
+    const Box ob{pb.x + 10, pb.y + 60 + (i - first) * rowH, pb.w - 20, rowH - 4};
+    popupBoxes_[i] = ob;
     const bool sel = i == popup_.sel;
     if (sel) r.fillRoundedRect(ob.x, ob.y, ob.w, ob.h, 14, Color::Black);
-    textCY(r, F_14_SB, ob.x + 14, ob.y + ob.h / 2, fit(r, F_14_SB, row.options[i].c_str(), ob.w - 60).c_str(), Align::Left, !sel);
+    textCY(r, kValF, ob.x + 14, ob.y + ob.h / 2, fit(r, kValF, row.options[i].c_str(), ob.w - 60).c_str(), Align::Left, !sel);
     if (row.index && row.index() == i) iconCenter(r, Ic::Check, 18, ob.x + ob.w - 22, ob.y + ob.h / 2, !sel);
+  }
+  if (pages > 1) {
+    const int py = pb.y + pb.h - 48, pcy = py + 22;
+    char pgs[16];
+    snprintf(pgs, sizeof(pgs), "%d/%d", page + 1, pages);
+    textCY(r, F_14_SB, 240, pcy, pgs, Align::Center);
+    if (page > 0) {
+      iconCircle(r, 240 - 68, pcy, S(40), Ic::ChevronLeft, 20, false);
+      popupPrev_ = Box{240 - 100, py, 64, 44};
+    }
+    if (page < pages - 1) {
+      iconCircle(r, 240 + 68, pcy, S(40), Ic::ChevronRight, 20, false);
+      popupNext_ = Box{240 + 36, py, 64, 44};
+    }
   }
 }
 

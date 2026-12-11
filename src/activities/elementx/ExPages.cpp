@@ -257,12 +257,12 @@ void buildTools(ex::Page& p, const Env& e) {
     x.go = std::move(go);
     b.tiles.push_back(std::move(x));
   };
-  tile(Ic::Folder, "Arquivos", "Cart\xC3\xA3o microSD", [&e] { e.launch(A_FILES); });
-  tile(Ic::Transfer, "Transfer\xC3\xAAncia", "Wi-Fi e USB", [&e] { e.push(P_TRANSFER); });
-  tile(Ic::Chart, "Estat\xC3\xADsticas", "Tempo de leitura", [&e] { e.push(P_SOON_STATS); });
-  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "Trechos e palavras", [&e] { e.push(P_HIGHLIGHTS); });
-  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "Tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
-  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "Pr\xC3\xA9via clic\xC3\xA1vel do que vai para o aparelho", [&e] { e.push(P_SOON_TEST1); }, true);
+  tile(Ic::Folder, "Arquivos", "", [&e] { e.launch(A_FILES); });
+  tile(Ic::Transfer, "Transfer\xC3\xAAncia", "", [&e] { e.push(P_TRANSFER); });
+  tile(Ic::Chart, "Estat\xC3\xADsticas", "", [&e] { e.push(P_SOON_STATS); });
+  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "", [&e] { e.push(P_HIGHLIGHTS); });
+  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "", [&e] { e.push(P_WALLPAPERS); });
+  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "", [&e] { e.push(P_SOON_TEST1); }, true);
   p.blocks.push_back(std::move(b));
 }
 

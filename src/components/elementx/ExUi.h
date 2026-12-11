@@ -18,7 +18,7 @@ int X(float css);
 int Y(float css);
 int S(float css);
 
-// ElementX scale (B12): text 14 / 17 / 20 / 28, icons 20 / 24 / 32 (28 only for the dock), spacing in multiples of 8
+// ElementX scale (B12): text 14 / 17 / 20 / 28, icons 20 / 24 / 32 (32 for the dock), spacing in multiples of 8
 // (4 for hairline tweaks), touch targets >= 52 (aim 56). New code uses these; older screens are being swept over.
 constexpr int kTextS = 14, kTextM = 17, kTextL = 20, kTextXL = 28;
 constexpr int kIconS = 20, kIconM = 24, kIconL = 32;
@@ -78,7 +78,7 @@ enum Dock : int { DOCK_HOME = 0, DOCK_LIBRARY, DOCK_READING, DOCK_TOOLS, DOCK_SE
 Box dockBox();
 Box dockButton(int index);  // touch/visual box of one round button
 void dock(const GfxRenderer& r, int active, int focus = -1);
-// Dock button under a touch point (index, or -1). The hit area is the whole 56 px column across the dock height.
+// Dock button under a touch point (index, or -1). The hit area is the whole button column (64 px + 4 px each side) across the dock height.
 int dockIndexAt(int x, int y);
 // Pressed-state geometry for the dock button under (x, y).
 bool dockPress(int x, int y, Box& b, int& rad);

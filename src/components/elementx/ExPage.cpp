@@ -217,6 +217,10 @@ void Page::layout(const GfxRenderer& g) {
         auto tileH = [&](const Tile& t) {
           if (t.photo) return 154;
           // Compact horizontal tile (Caixa de ferramentas fits one screen): icon circle left, text right.
+          if (t.sub.empty()) {  // title-only tile: larger title, centred
+            const int tl = static_cast<int>(wrapLines(g, F_17_SB, t.title, kTileTextW).size());
+            return std::max(84, 28 + tl * 22);
+          }
           const int tl = static_cast<int>(wrapLines(g, F_14_SB, t.title, kTileTextW).size());
           const int sl = static_cast<int>(wrapLines(g, F_14_SB, t.sub, kTileTextW).size());
           return std::max(84, 22 + tl * 18 + 3 + sl * 16);
@@ -224,7 +228,7 @@ void Page::layout(const GfxRenderer& g) {
         while (i < b.tiles.size()) {
           const Tile& t = b.tiles[i];
           if (t.wide) {
-            const int sl = static_cast<int>(wrapLines(g, F_14_SB, t.sub, kW - 100).size());
+            const int sl = t.sub.empty() ? 0 : static_cast<int>(wrapLines(g, F_14_SB, t.sub, kW - 100).size());
             const int h = std::max(64, 30 + 17 + 4 + sl * 16 + 14);
             L.rowY[i] = ty - y;
             L.rowH[i] = h;
@@ -665,6 +669,11 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           if (t.wide) {
             iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);
             const int tw = tb.w - 100;
+            if (t.sub.empty()) {
+              textCY(r, F_17_SB, tb.x + 62, ty + th / 2, fit(r, F_17_SB, t.title.c_str(), tw).c_str());
+              iconCenter(r, Ic::ChevronRight, 20, tb.x + tb.w - 24, ty + th / 2);
+              continue;
+            }
             const auto sl = wrapLines(r, F_14_SB, t.sub, tw);
             const int blockH = 17 + 4 + static_cast<int>(sl.size()) * 16;
             int cy0 = ty + th / 2 - blockH / 2 + 9;
@@ -674,6 +683,13 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             continue;
           }
           iconCircle(r, tb.x + 14 + 23, ty + th / 2, S(44), t.icon, 24, false);
+          if (t.sub.empty()) {
+            const auto tl = wrapLines(r, F_17_SB, t.title, kTileTextW);
+            const int n = static_cast<int>(tl.size());
+            const int tx = tb.x + 14 + 46 + 10;
+            for (int k = 0; k < n; ++k) textCY(r, F_17_SB, tx, ty + th / 2 + (2 * k - (n - 1)) * 11, tl[k].c_str());
+            continue;
+          }
           const auto tl = wrapLines(r, F_14_SB, t.title, kTileTextW);
           const auto sl = wrapLines(r, F_14_SB, t.sub, kTileTextW);
           const int blockH = static_cast<int>(tl.size()) * 18 + 3 + static_cast<int>(sl.size()) * 16;

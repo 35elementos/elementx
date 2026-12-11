@@ -32,7 +32,11 @@ void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, bool /*opds*/
 void CoverGridHomeUi::screenFn(UiScreen& screen, void* user) { static_cast<CoverGridHomeUi*>(user)->draw(screen); }
 
 Box CoverGridHomeUi::clockZone() { return Box{X(40), Y(78), 480 - 2 * X(40), Y(215) - Y(78)}; }
-Box CoverGridHomeUi::cardBox() { return Box{X(20), Y(582), X(414), Y(74)}; }
+Box CoverGridHomeUi::cardBox() {
+  // Same width and centre line as the dock, with a clear gap above it.
+  const Box d = dockBox();
+  return Box{d.x, d.y - Y(28) - Y(74), d.w, Y(74)};
+}
 
 int CoverGridHomeUi::selectedAction(const MappedInputManager& input) {
   const auto touch = routeTouch(input, /*withLongPress=*/true);
@@ -40,11 +44,8 @@ int CoverGridHomeUi::selectedAction(const MappedInputManager& input) {
   const int tx = touch.snap.touchX, ty = touch.snap.touchY;
   const Box d = dockBox();
   if (ty >= d.y - 4 && ty < d.y + d.h + 4) {
-    for (int i = 0; i < DOCK_COUNT; i++) {
-      const Box b = dockButton(i);
-      if (tx >= b.x - X(3) && tx < b.x + X(55) - X(3)) return i;
-    }
-    return HIT_NONE;
+    const int i = dockIndexAt(tx, ty);
+    return i >= 0 ? i : HIT_NONE;
   }
   if (cardBox().contains(tx, ty)) return HIT_CARD;
   if (touch.snap.longPress && clockZone().contains(tx, ty)) return HIT_CLOCK_LONG;

@@ -212,15 +212,15 @@ void setStatusBarContext(const void* activity) { statusBarContext = activity; }
 bool statusBarShownBy(const void* activity) { return activity != nullptr && statusBarOwner == activity; }
 
 Box dockBox() {
-  const int w = X(332), h = Y(80);  // B10: +18 % height, finger-sized buttons
-  return Box{(480 - w) / 2, Y(678), w, h};
+  const int w = X(380), h = Y(92);  // owner: bigger dock (64 px buttons, 32 px icons)
+  return Box{(480 - w) / 2, Y(676), w, h};
 }
 
 Box dockButton(int i) {
   const Box d = dockBox();
-  const int bd = S(56);
-  const int step = X(62);
-  const int x0 = d.x + X(12);
+  const int bd = S(64);
+  const int step = X(72);
+  const int x0 = d.x + X(14);
   return Box{x0 + i * step, d.y + (d.h - bd) / 2, bd, bd};
 }
 
@@ -229,7 +229,7 @@ int dockIndexAt(int x, int y) {
   if (y < d.y - 4 || y >= d.y + d.h + 4) return -1;
   for (int i = 0; i < DOCK_COUNT; i++) {
     const Box b = dockButton(i);
-    if (x >= b.x - X(3) && x < b.x + X(55) - X(3)) return i;
+    if (x >= b.x - X(4) && x < b.x + b.w + X(4)) return i;
   }
   return -1;
 }
@@ -250,7 +250,7 @@ void dock(const GfxRenderer& r, int active, int focus) {
   for (int i = 0; i < DOCK_COUNT; i++) {
     const Box b = dockButton(i);
     const int cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    iconCircle(r, cx, cy, b.w, kIc[i], 28, i == active, i == focus);
+    iconCircle(r, cx, cy, b.w, kIc[i], 32, i == active, i == focus);
     if (i == active) disc(r, cx, b.y + b.h - S(8), 4, false);
   }
 }

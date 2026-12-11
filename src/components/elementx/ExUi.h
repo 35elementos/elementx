@@ -18,6 +18,13 @@ int X(float css);
 int Y(float css);
 int S(float css);
 
+// ElementX scale (B12): text 14 / 17 / 20 / 28, icons 20 / 24 / 32 (28 only for the dock), spacing in multiples of 8
+// (4 for hairline tweaks), touch targets >= 52 (aim 56). New code uses these; older screens are being swept over.
+constexpr int kTextS = 14, kTextM = 17, kTextL = 20, kTextXL = 28;
+constexpr int kIconS = 20, kIconM = 24, kIconL = 32;
+constexpr int kSp1 = 8, kSp2 = 16, kSp3 = 24, kSp4 = 32;
+constexpr int kTouchMin = 52, kTouchGoal = 56;
+
 struct Box {
   int x, y, w, h;
   bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
@@ -59,6 +66,12 @@ void progress(const GfxRenderer& r, Box b, int percent);
 
 // Status bar: time left, Wi-Fi + battery glyph + % right (y 0-36).
 void statusBar(const GfxRenderer& r);
+// Radio icon state (Wi-Fi / Bluetooth) and a signature that changes whenever either icon changes.
+int radioIconSignature();
+// The manager names the foreground activity; statusBar() remembers who drew it so a state change repaints only
+// screens that actually show the bar.
+void setStatusBarContext(const void* activity);
+bool statusBarShownBy(const void* activity);
 
 // Floating dock.
 enum Dock : int { DOCK_HOME = 0, DOCK_LIBRARY, DOCK_READING, DOCK_TOOLS, DOCK_SETTINGS, DOCK_COUNT };

@@ -42,6 +42,8 @@ class ActivityManager {
   MappedInputManager& mappedInput;
   std::vector<std::unique_ptr<Activity>> stackActivities;
   std::unique_ptr<Activity> currentActivity;
+  uint32_t lastRadioPollMs = 0;
+  int lastRadioSig = -1;
 
   void exitActivity(const RenderLock& lock);
 

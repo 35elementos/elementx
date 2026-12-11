@@ -349,3 +349,9 @@ void HalFrontlight::begin(uint8_t b, uint8_t, bool on) { lastBrightness = b; lit
 void HalFrontlight::setBrightness(uint8_t p) { lastBrightness = p; }
 void HalFrontlight::setWarmth(uint8_t) {}
 void HalFrontlight::setOn(bool on) { lit = on; }
+
+// Preview: the status bar asks the page-turner radio for its state; show it as on and linked.
+#include <BlePageTurner.h>
+namespace bleturner {
+Status status() { return Status{true, true, false, false, false, true, false, false, false}; }
+}  // namespace bleturner

@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalPowerManager.h>
+#include <BlePageTurner.h>
 #include <WiFi.h>
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cstdio>
 
 #include "CrossPointSettings.h"
+#include "StatusIcons.h"
 
 namespace ex {
 namespace {
@@ -87,7 +89,13 @@ void icon(const GfxRenderer& r, Ic id, int size, int x, int y, bool ink) {
 }
 
 void iconCenter(const GfxRenderer& r, Ic id, int size, int cx, int cy, bool ink) {
-  icon(r, id, size, cx - size / 2, cy - size / 2, ink);
+  // Centre the bitmap that is really drawn (the nearest size <= requested), never the requested box, so a size
+  // without its own bitmap does not land half a pixel off.
+  const IconBitmap& ib = kIcons[static_cast<int>(id)];
+  int sz = ib.s[0].size;
+  for (const auto& s : ib.s)
+    if (s.size <= size) sz = s.size;
+  icon(r, id, sz, cx - sz / 2, cy - sz / 2, ink);
 }
 
 void disc(const GfxRenderer& r, int cx, int cy, int d, bool black) {
@@ -144,6 +152,14 @@ void progress(const GfxRenderer& r, Box b, int percent) {
   if (fw > 0) r.fillRoundedRect(b.x, b.y, std::max(fw, b.h), b.h, b.h / 2, Color::Black);
 }
 
+RadioIcon currentWifiIcon();
+RadioIcon currentBleIcon();
+
+namespace {
+const void* statusBarContext = nullptr;
+const void* statusBarOwner = nullptr;
+}  // namespace
+
 void statusBar(const GfxRenderer& r) {
   const int cy = 23;  // text centre (device px, measured on the prototype screenshot)
   struct tm t{};
@@ -167,22 +183,50 @@ void statusBar(const GfxRenderer& r) {
   const int fillW = (body - 4) * level / 100;
   if (fillW > 0) r.fillRoundedRect(bx + 2, by + 2, std::max(fillW, 2), bh - 4, 1, Color::Black);
   r.fillRect(bx + body, by + bh / 2 - 2, 2, 4, true);
-  if (WiFi.status() == WL_CONNECTED) {
-    const int wsz = 16;
-    icon(r, Ic::Wifi, wsz, bx - S(8) - wsz, cy - wsz / 2, true);
+  // Radio icons, right to left of the battery. Wi-Fi shows whenever the radio is on: weak (inner arc and dot
+  // cleared) while it is not linked yet, full when linked. Bluetooth likewise, with a dot when a remote is linked.
+  statusBarOwner = statusBarContext;
+  int ix = bx - S(8);
+  const int isz = 16;
+  const RadioIcon w = currentWifiIcon();
+  if (w != RadioIcon::Hidden) {
+    ix -= isz;
+    icon(r, Ic::Wifi, isz, ix, cy - isz / 2, true);
+    if (w == RadioIcon::Searching) r.fillRect(ix + isz / 4, cy - isz / 2 + isz * 9 / 16, isz / 2, isz - isz * 9 / 16, false);
+    ix -= S(6);
+  }
+  const RadioIcon b = currentBleIcon();
+  if (b != RadioIcon::Hidden) {
+    ix -= isz;
+    icon(r, Ic::Bluetooth, isz, ix, cy - isz / 2, true);
+    if (b == RadioIcon::Linked) r.fillRect(ix + isz - 3, cy + isz / 2 - 4, 3, 3, true);
   }
 }
 
+RadioIcon currentWifiIcon() {
+  return wifiIconState(WiFi.getMode() != WIFI_OFF, WiFi.status() == WL_CONNECTED);
+}
+
+RadioIcon currentBleIcon() {
+  const auto st = bleturner::status();
+  return bleIconState(SETTINGS.ble.enabled != 0 && st.compiledIn, st.running, st.starting, st.connected);
+}
+
+int radioIconSignature() { return radioSignature(currentWifiIcon(), currentBleIcon()); }
+
+void setStatusBarContext(const void* activity) { statusBarContext = activity; }
+bool statusBarShownBy(const void* activity) { return activity != nullptr && statusBarOwner == activity; }
+
 Box dockBox() {
-  const int w = X(292), h = Y(68);
-  return Box{(480 - w) / 2, Y(690), w, h};
+  const int w = X(332), h = Y(80);  // B10: +18 % height, finger-sized buttons
+  return Box{(480 - w) / 2, Y(678), w, h};
 }
 
 Box dockButton(int i) {
   const Box d = dockBox();
-  const int bd = S(48);
-  const int step = X(55);
-  const int x0 = d.x + X(11);
+  const int bd = S(56);
+  const int step = X(62);
+  const int x0 = d.x + X(12);
   return Box{x0 + i * step, d.y + (d.h - bd) / 2, bd, bd};
 }
 
@@ -194,8 +238,8 @@ void dock(const GfxRenderer& r, int active, int focus) {
   for (int i = 0; i < DOCK_COUNT; i++) {
     const Box b = dockButton(i);
     const int cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    iconCircle(r, cx, cy, b.w, kIc[i], 24, i == active, i == focus);
-    if (i == active) disc(r, cx, b.y + b.h - S(7), 4, false);
+    iconCircle(r, cx, cy, b.w, kIc[i], 28, i == active, i == focus);
+    if (i == active) disc(r, cx, b.y + b.h - S(8), 4, false);
   }
 }
 

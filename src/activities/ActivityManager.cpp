@@ -1,4 +1,5 @@
 #include "ActivityManager.h"
+#include "components/elementx/ExUi.h"
 
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
@@ -115,6 +116,21 @@ void ActivityManager::loop() {
       xTaskNotify(renderTaskHandle, 1, eIncrement);
     }
     return;
+  }
+
+  if (currentActivity) {
+    // Wi-Fi / Bluetooth status icons: when either radio icon changes state, repaint the screen that shows the bar
+    // (its normal FAST update). Polled at 400 ms; the reader draws its own header and is left alone.
+    ex::setStatusBarContext(currentActivity.get());
+    const uint32_t nowMs = millis();
+    if (nowMs - lastRadioPollMs >= 400) {
+      lastRadioPollMs = nowMs;
+      const int sig = ex::radioIconSignature();
+      if (sig != lastRadioSig) {
+        lastRadioSig = sig;
+        if (ex::statusBarShownBy(currentActivity.get())) requestUpdate();
+      }
+    }
   }
 
   if (currentActivity) {

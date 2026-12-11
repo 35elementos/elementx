@@ -1,4 +1,5 @@
 #include "ExPages.h"
+#include "components/elementx/ExLogo.h"
 
 #include <GfxRenderer.h>
 #include <HalFrontlight.h>
@@ -188,14 +189,8 @@ Row rotateRow(const char* t, const char* d) {
   return r;
 }
 
-// ---- logo (Sobre / Créditos): rounded square with an X and a dot
-void drawLogo(const GfxRenderer& r, int x, int y) {
-  const int s = 54;
-  r.fillRoundedRect(x, y, s, s, 14, Color::Black);
-  r.drawLine(x + 15, y + 15, x + s - 15, y + s - 15, 4, false);
-  r.drawLine(x + s - 15, y + 15, x + 15, y + s - 15, 4, false);
-  disc(r, x + s - 12, y + 12, 8, false);
-}
+// ---- logo (Sobre / Créditos): the official mark redrawn for e-ink (tools/logo/gen_logo.py)
+void drawLogo(const GfxRenderer& r, int x, int y) { ex::drawLogoMark(r, x, y); }
 
 Block aboutLogoCard() {
   Block b;
@@ -203,11 +198,11 @@ Block aboutLogoCard() {
   b.customH = 96;
   b.draw = [](const GfxRenderer& r, int y) {
     card(r, Box{22, y, 436, 96}, 22, false);
-    drawLogo(r, 44, y + 21);
-    textCY(r, F_20_SB, 114, y + 34, "ElementX");
+    drawLogo(r, 40, y + 16);
+    ex::drawLogoWord(r, 120, y + 22);
     char v[64];
     snprintf(v, sizeof(v), "Vers\xC3\xA3o %s \xC2\xB7 base CrossPoint", CROSSPOINT_VERSION);
-    textCY(r, F_12_MD, 114, y + 60, v);
+    textCY(r, F_12_MD, 120, y + 66, v);
   };
   return b;
 }
@@ -218,7 +213,7 @@ Block creditsCard() {
   b.customH = 220;
   b.draw = [](const GfxRenderer& r, int y) {
     card(r, Box{22, y, 436, 220}, 22, false);
-    drawLogo(r, 213, y + 28);
+    drawLogo(r, 208, y + 24);
     const char* lines[] = {"ElementX \xE2\x80\x94 criado por", "Wellington Henrique de Freitas"};
     textCY(r, F_14_SB, 240, y + 122, lines[0], Align::Center);
     textCY(r, F_14_SB, 240, y + 144, lines[1], Align::Center);

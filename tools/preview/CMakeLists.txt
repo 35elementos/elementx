@@ -75,6 +75,7 @@ set(SRCS
   ${ROOT}/src/components/UITheme.cpp
   ${ROOT}/src/components/CoverGridHomeUi.cpp
   ${ROOT}/src/components/elementx/ExUi.cpp
+  ${ROOT}/src/components/elementx/ExLogo.cpp
   ${ROOT}/src/components/elementx/ExIcons.cpp
   ${ROOT}/src/components/elementx/ExFonts.cpp
   ${ROOT}/src/components/elementx/ExFontChips.cpp

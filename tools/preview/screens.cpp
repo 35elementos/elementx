@@ -33,6 +33,7 @@
 #include "activities/reader/VocabularyListActivity.h"
 #include "activities/reader/HighlightsListActivity.h"
 #include "activities/reader/ClipSelectionActivity.h"
+#include "activities/util/QuickBarUi.h"
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #undef private
 #undef protected
@@ -154,6 +155,18 @@ static void renderVocab(GfxRenderer& renderer) {
   act.render(RenderLock(RenderLock::Mode::Try));
 }
 
+static void drawFakePage(GfxRenderer& r);
+// Pull-down quick bar over the fake page.
+static void renderQuickBar(GfxRenderer& renderer) {
+  renderer.clearScreen();
+  drawFakePage(renderer);
+  qb::Data d;
+  d.brightness = 62; d.warmth = 40; d.night = false; d.touchOn = true; d.ble = true;
+  d.orientation = g_host.orient;
+  qb::Bar bar;
+  bar.draw(renderer, d);
+}
+
 // DictionaryDefinitionActivity popup card on a blank page; tools/preview/b4.py composites it over the fake page.
 static void renderDict(GfxRenderer& renderer) {
   MappedInputManager input(gpio, renderer);
@@ -161,9 +174,21 @@ static void renderDict(GfxRenderer& renderer) {
   std::string def = "substantivo feminino\nMovimento forte das ondas do mar ao quebrarem na praia.";
   if (lng) def += "\nAgita\xC3\xA7\xC3\xA3o violenta das \xC3\xA1guas, com ondas que avan\xC3\xA7" "am sobre a costa.\nFigurado: perturba\xC3\xA7\xC3\xA3o, turbul\xC3\xAA" "ncia dos sentimentos ou das circunst\xC3\xA2ncias.\nMar\xC3\xA9 alta que invade a orla; ressaca do mar.\nMal-estar f\xC3\xADsico depois de beber \xC3\xA1lcool em excesso; efeito do dia seguinte, com dor de cabe\xC3\xA7" "a e enjoo.\nEstado de abatimento e cansa\xC3\xA7o que se segue a uma emo\xC3\xA7\xC3\xA3o ou esfor\xC3\xA7o intenso.\nExpress\xC3\xA3o: olhos de ressaca \xE2\x80\x94 olhos que arrastam, que puxam para dentro como a mar\xC3\xA9 (Machado de Assis, Dom Casmurro).";
   else def = "substantivo feminino\nMovimento forte das ondas do mar ao quebrarem na praia; agita\xC3\xA7\xC3\xA3o violenta das \xC3\xA1guas.";
+  if (g_host.dNf) def = ex::T("Sem defini\xC3\xA7\xC3\xA3o", "No definition");
   DictionaryDefinitionActivity act(renderer, input, "ressaca", def, false);
   act.enablePopup(std::make_unique<Page>(), 32, 62, SETTINGS.getReaderFontId());
+  if (g_host.dNf) act.setNotFoundCard();
+  // Anchor = the looked-up word (screen rows); dWord > 0 overrides its top row.
+  const int wordTop = g_host.dWord > 0 ? g_host.dWord : 230;
+  act.setAnchor(wordTop, wordTop + 28);
+  {
+    constexpr int kGap = 14;
+    const int h = renderer.getScreenHeight() - 0 - 0;
+    act.popupMaxH = std::max(h - (wordTop + 28 + kGap), wordTop - kGap);
+    act.popupH = act.popupMaxH;
+  }
   act.prepareDefinition(act.content);
+  act.fitPopupHeight();
   act.content.currentPage = std::min(g_host.dPage, act.content.totalPages - 1);
   const Rect c = act.cardRect();
   fprintf(stderr, "CARDBOX %d %d %d %d pages=%d\n", c.x, c.y, c.width, c.height, act.content.totalPages);
@@ -284,7 +309,11 @@ static void renderSelCard(GfxRenderer& renderer) {
   const char* labels1[] = {ex::T("Destacar", "Highlight"), ex::T("Dicion\xC3\xA1rio", "Dictionary"), ex::T("Copiar", "Copy"), ex::T("Estender", "Extend")};
   const char* labels2[] = {ex::T("Destacar trecho", "Highlight passage"), ex::T("Copiar", "Copy"), ex::T("Dicion\xC3\xA1rio", "Dictionary")};
   act.cardCount = one ? 4 : 3;
-  for (int i = 0; i < act.cardCount; ++i) act.cardLabels[i] = one ? labels1[i] : labels2[i];
+  (void)labels1; (void)labels2;
+  using CC = ClipSelectionActivity::CardChoice;
+  static const CC c1[] = {CC::Highlight, CC::Lookup, CC::Copy, CC::Extend};
+  static const CC c2[] = {CC::Highlight, CC::Copy, CC::Lookup};
+  for (int i = 0; i < act.cardCount; ++i) act.cardChoices[i] = one ? c1[i] : c2[i];
   act.cardFocus = act.cardPrimary = 0;
   act.cardOpen = true;
   act.drawCard();
@@ -426,6 +455,7 @@ static const std::vector<PreviewScreen> kScreens = {
     {"highlights", renderHighlights},
     {"selcard", renderSelCard},
     {"dict", renderDict},
+    {"quickbar", renderQuickBar},
 };
 const std::vector<PreviewScreen>& previewScreens() { return kScreens; }
 const PreviewScreen* findScreen(const std::string& name) {

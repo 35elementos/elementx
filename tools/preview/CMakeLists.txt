@@ -65,6 +65,7 @@ set(SRCS
   ${ROOT}/src/MappedInputManager.cpp
   ${ROOT}/src/activities/reader/ReaderToolbarUi.cpp
   ${ROOT}/src/activities/reader/ReaderSheets.cpp
+  ${ROOT}/src/activities/util/QuickBarUi.cpp
   ${ROOT}/src/SettingsList.cpp
   ${ROOT}/lib/EpdFont/SdCardFontRegistry.cpp
   ${ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
@@ -104,7 +105,7 @@ endfunction()
 extract_activity(src/activities/reader/VocabularyListActivity.cpp VocabularyListActivity render,drawRow,drawPager,rowBox,select)
 extract_activity(src/activities/reader/HighlightsListActivity.cpp HighlightsListActivity render,drawBookRow,drawHighlightRow,drawPager,rowBox,count,showNotice,showExportResult)
 extract_activity(src/activities/reader/ClipSelectionActivity.cpp ClipSelectionActivity drawCard,cardBounds,textOffset)
-extract_activity(src/activities/reader/DictionaryDefinitionActivity.cpp DictionaryDefinitionActivity enablePopup,renderPopup,render,drawBody,bodyArea,cardRect,cardFooterButtonRect,prepareDefinition,wrapText,reserveLines,measureSpan)
+extract_activity(src/activities/reader/DictionaryDefinitionActivity.cpp DictionaryDefinitionActivity enablePopup,fitPopupHeight,renderPopup,render,drawBody,bodyArea,cardRect,cardFooterButtonRect,prepareDefinition,wrapText,reserveLines,measureSpan)
 extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActivity render,drawCard,buildAnchors,drawPager)
 
 add_executable(preview ${XSRCS} ${SRCS})

@@ -47,6 +47,7 @@ class LibraryGridActivity final : public Activity {
   };
 
   void rebuild();
+  void buildAnchors();
   bool loadCell(int entry, Cell& out);
   const Cell* cellFor(int entry);
   void loadThumb(Cell& cell);

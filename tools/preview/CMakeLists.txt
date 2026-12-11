@@ -99,7 +99,7 @@ function(extract_activity SRC CLS KEEP)
     DEPENDS ${ROOT}/${SRC} ${CMAKE_CURRENT_SOURCE_DIR}/extract_methods.py)
   set(XSRCS ${XSRCS} ${outf} PARENT_SCOPE)
 endfunction()
-extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActivity render,drawCard)
+extract_activity(src/activities/library/LibraryGridActivity.cpp LibraryGridActivity render,drawCard,buildAnchors,drawPager)
 
 add_executable(preview ${XSRCS} ${SRCS})
 target_include_directories(preview PRIVATE ${INCS})

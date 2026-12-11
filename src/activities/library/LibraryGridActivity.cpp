@@ -32,11 +32,17 @@
 using ex::Box;
 
 namespace {
-constexpr int CARD_W = 210, CARD_X[2] = {22, 248}, ROW_GAP = 16, PAD = 12;
-constexpr int COVER_W = CARD_W - 2 * PAD, COVER_H = 243;
+constexpr int CARD_W = 210, CARD_X[2] = {22, 248}, ROW_GAP = 14, PAD = 12;
+// Compact 2x2 page: cover 3:4 on the left, progress column on the right, title + author below.
+constexpr int COVER_W = 108, COVER_H = 144;
+constexpr int INNER_W = CARD_W - 2 * PAD;  // text width inside a card
+constexpr int CARD_H = 228;                // fixed card height: two rows + gap always fit above the pager
+constexpr int ROWS_PER_PAGE = 2;           // 2 columns x 2 rows = 4 books per page
+constexpr int HEADER_H = 27;               // collection header row
+constexpr int THUMB_W = 186;  // thumbnail request width (cache stays compatible with earlier builds)
 constexpr int THUMB_H = 310;  // thumbnail request height; 186 wide, cropped to the 3:4 slot (object-fit: cover)
 constexpr int CACHE_MAX = 12;
-constexpr int SCROLL_TOP = 52;  // content top on pages after the first (no header)
+constexpr int SCROLL_TOP = 60;  // content top on pages after the first (no header)
 constexpr int kPageBottom = 690;  // content never passes this line; the x/y pager sits below it
 
 bool isPt() {
@@ -96,18 +102,16 @@ int wrapTitle(const GfxRenderer& r, const std::string& t, int w1, int w2, std::s
   return 2;
 }
 
+// Offsets relative to the card top. The title slot is always two lines tall so every card is CARD_H high.
 struct Lay {
-  int title0, authorCy, btnCy, barCy, capCy, h;
+  int title0, authorCy, btnCy, h;
 };
-Lay layoutFor(int lines, bool hasCover) {
+Lay layoutFor(int lines, bool) {
   Lay l{};
-  l.title0 = 273 - 11 + 11;  // relative to card top
-  const int last = l.title0 + 19 * (lines - 1);
-  l.authorCy = last + 20;
-  l.btnCy = hasCover ? -1 : l.authorCy + 28;
-  l.barCy = hasCover ? l.authorCy + 22 : l.btnCy + 29;
-  l.capCy = l.barCy + 14;
-  l.h = l.capCy + 21;
+  l.title0 = 11 + COVER_H + 19;
+  l.authorCy = l.title0 + 19 * (lines - 1) + 19;
+  l.btnCy = 11 + COVER_H - 8;  // "+ Capa" sits at the bottom of the right-hand column
+  l.h = CARD_H;
   return l;
 }
 }  // namespace
@@ -143,6 +147,32 @@ std::string LibraryGridActivity::groupName(const std::string& path, bool pt) con
   const std::string n = path.substr(prev == std::string::npos ? 0 : prev + 1,
                                     last - (prev == std::string::npos ? 0 : prev + 1));
   return n.empty() ? (pt ? "Sem coleção" : "No collection") : n;
+}
+
+// Pages: at most ROWS_PER_PAGE card rows; a group header never ends a page alone. Page 0 loses the
+// header/filter strip (and the search field when open), so it uses the worst-case capacity.
+void LibraryGridActivity::buildAnchors() {
+  anchors.clear();
+  const int cap0 = kPageBottom - (157 + 52), capN = kPageBottom - SCROLL_TOP;
+  int used = 0, nrows = 0, cap = cap0;
+  for (size_t r = 0; r < rows.size(); ++r) {
+    const int need = rows[r].header ? HEADER_H + CARD_H : CARD_H + (nrows > 0 ? ROW_GAP : 0);
+    const bool full = !rows[r].header && nrows >= ROWS_PER_PAGE;
+    if (r > 0 && (full || used + need > cap)) {
+      anchors.push_back(static_cast<uint16_t>(r));
+      used = 0;
+      nrows = 0;
+      cap = capN;
+    } else if (r == 0) {
+      anchors.push_back(0);
+    }
+    if (rows[r].header) {
+      used += HEADER_H;
+    } else {
+      used += CARD_H + (nrows > 0 ? ROW_GAP : 0);
+      ++nrows;
+    }
+  }
 }
 
 void LibraryGridActivity::rebuild() {
@@ -201,9 +231,7 @@ void LibraryGridActivity::rebuild() {
     rows.push_back({static_cast<uint16_t>(i), n, false});
     i += n;
   }
-  for (size_t r = 0; r < rows.size(); ++r) {
-    if (rows[r].header || r == 0 || !rows[r - 1].header) anchors.push_back(static_cast<uint16_t>(r));
-  }
+  buildAnchors();
 }
 
 void LibraryGridActivity::loadThumb(Cell& cell) {
@@ -290,21 +318,24 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
   const int tx = b.x + PAD;
   std::string t[2];
   const int dotIndent = current ? 14 : 0;
-  const int n = wrapTitle(renderer, c.title, COVER_W - dotIndent, COVER_W, t);
+  const int n = wrapTitle(renderer, c.title, INNER_W - dotIndent, INNER_W, t);
   ex::textCY(renderer, ex::F_14_SB, tx + dotIndent, b.y + l.title0, t[0].c_str());
   if (current) ex::disc(renderer, tx + 4, b.y + l.title0, 8, true);
   if (n > 1) ex::textCY(renderer, ex::F_14_SB, tx, b.y + l.title0 + 19, t[1].c_str());
-  ex::textCY(renderer, ex::F_12_MD, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_12_MD, c.author.c_str(), COVER_W).c_str());
-  if (!c.hasCover) {
-    ex::textCY(renderer, ex::F_11_B, tx, b.y + l.btnCy, pt ? "+ Adicionar capa" : "+ Add cover");
-  }
+  ex::textCY(renderer, ex::F_12_MD, tx, b.y + l.authorCy, ex::fit(renderer, ex::F_12_MD, c.author.c_str(), INNER_W).c_str());
+  // Right-hand column next to the cover: big percentage, bar, status caption, "+ Capa" when there is no cover.
+  const int colX = cover.x + cover.w + 10, colW = b.x + b.w - PAD - colX;
   const int pct = c.pct < 0 ? 0 : c.pct;
-  ex::progress(renderer, Box{tx, b.y + l.barCy - 2, COVER_W, 5}, pct);
+  char big[8];
+  snprintf(big, sizeof(big), "%d%%", pct);
+  ex::textCY(renderer, ex::F_20_SB, colX, cover.y + 18, big);
+  ex::progress(renderer, Box{colX, cover.y + 40, colW, 5}, pct);
   char cap[24];
   if (pct >= 100) snprintf(cap, sizeof(cap), "%s", pt ? "Conclu\xC3\xAD" "do" : "Completed");
   else if (pct == 0) snprintf(cap, sizeof(cap), "%s", pt ? "Novo" : "New");
-  else snprintf(cap, sizeof(cap), pt ? "%d%% lido" : "%d%% read", pct);
-  ex::textCY(renderer, ex::F_11_B, tx, b.y + l.capCy, cap);
+  else snprintf(cap, sizeof(cap), "%s", pt ? "lido" : "read");
+  ex::textCY(renderer, ex::F_11_B, colX, cover.y + 58, cap);
+  if (!c.hasCover) ex::textCY(renderer, ex::F_11_B, colX, b.y + l.btnCy, pt ? "+ Capa" : "+ Cover");
 }
 
 void LibraryGridActivity::render(RenderLock&&) {
@@ -315,7 +346,7 @@ void LibraryGridActivity::render(RenderLock&&) {
   // Prefetch visible cards before painting so a cover-generation popup does not land mid-frame.
   if (!rows.empty()) {
     int e0 = rows[startRow].header ? rows[std::min<size_t>(startRow + 1, rows.size() - 1)].first : rows[startRow].first;
-    for (int i = e0; i < e0 + 6 && i < static_cast<int>(entries.size()); ++i) cellFor(i);
+    for (int i = e0; i < e0 + 4 && i < static_cast<int>(entries.size()); ++i) cellFor(i);
   }
 
   renderer.clearScreen();
@@ -372,7 +403,8 @@ void LibraryGridActivity::render(RenderLock&&) {
   } else {
     bool firstRow = true;
     size_t r = startRow;
-    for (; r < rows.size() && y < renderer.getScreenHeight(); ++r) {
+    const size_t endRow = anchor + 1 < static_cast<int>(anchors.size()) ? anchors[anchor + 1] : rows.size();
+    for (; r < endRow; ++r) {
       const Row& row = rows[r];
       if (row.header) {
         if (firstRow && page0) y -= 7;
@@ -391,11 +423,9 @@ void LibraryGridActivity::render(RenderLock&&) {
         cs[k] = cellFor(row.first + k);
         if (!cs[k]) continue;
         const bool cur = !RECENT_BOOKS.getBooks().empty() && RECENT_BOOKS.getBooks().front().path == cs[k]->path;
-        lines[k] = wrapTitle(renderer, cs[k]->title, COVER_W - (cur ? 14 : 0), COVER_W, tt[k]);
+        lines[k] = wrapTitle(renderer, cs[k]->title, INNER_W - (cur ? 14 : 0), INNER_W, tt[k]);
         h = std::max(h, layoutFor(lines[k], cs[k]->hasCover).h);
       }
-      // Whole pages only (no partial row under the dock): a row that does not fit waits for the next page.
-      if (y + h > kPageBottom && !hits.empty()) break;
       for (int k = 0; k < row.count; ++k) {
         if (!cs[k]) continue;
         const Box b{CARD_X[k], y, CARD_W, h};
@@ -409,8 +439,8 @@ void LibraryGridActivity::render(RenderLock&&) {
     if (r >= rows.size()) y += 0;  // y already includes the trailing gap
   }
   // Footer note (shown once the last row is on screen, and on empty states).
-  if (rows.empty() || (!rows.empty() && hits.size() && hits.back().entry == static_cast<int>(entries.size()) - 1) ||
-      (!rows.empty() && !hits.empty() && hits.back().entry + 1 >= static_cast<int>(entries.size()))) {
+  if (rows.empty() || (y + 8 + 30 <= kPageBottom && !hits.empty() &&
+                       hits.back().entry + 1 >= static_cast<int>(entries.size()))) {
     char note[160];
     if (pt) {
       snprintf(note, sizeof(note), "%d %s \xC2\xB7 toque na capa para abrir \xC2\xB7 segure a capa para adicionar ou trocar a capa", total,
@@ -516,8 +546,8 @@ void LibraryGridActivity::openCoverPicker(const Cell& c) {
         bool ok = false;
         if (Storage.openFileForRead("LIB", p->path, in) && Storage.openFileForWrite("LIB", thumb, out)) {
           ok = FsHelpers::hasPngExtension(p->path)
-                   ? PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(in, out, COVER_W, THUMB_H)
-                   : JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(in, out, COVER_W, THUMB_H);
+                   ? PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(in, out, THUMB_W, THUMB_H)
+                   : JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(in, out, THUMB_W, THUMB_H);
         }
         in.close();
         out.close();

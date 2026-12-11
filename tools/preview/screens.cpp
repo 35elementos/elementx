@@ -113,8 +113,7 @@ static void renderLibrary(GfxRenderer& renderer) {
     act.rows.push_back({(uint16_t)i, n, false});
     i += n;
   }
-  for (size_t r = 0; r < act.rows.size(); ++r)
-    if (act.rows[r].header || r == 0 || !act.rows[r - 1].header) act.anchors.push_back((uint16_t)r);
+  act.buildAnchors();
   act.total = N;
   act.filter = g_host.libFilter; act.sort = g_host.libSort;
   act.searchOpen = g_host.libSearchOpen; act.query = g_host.libQuery;

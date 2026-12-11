@@ -31,6 +31,8 @@
 #define protected public
 #include "activities/library/LibraryGridActivity.h"
 #include "activities/reader/VocabularyListActivity.h"
+#include "activities/reader/HighlightsListActivity.h"
+#include "activities/reader/ClipSelectionActivity.h"
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #undef private
 #undef protected
@@ -168,7 +170,25 @@ static void renderDict(GfxRenderer& renderer) {
   act.render(RenderLock(RenderLock::Mode::Try));
 }
 
-// The page underneath the reader overlay (reader chrome is painted over a live page).
+// Saved highlight spans on the fake page (paragraph 0): word index ranges.
+struct HlSpan { const char* from; int count; };
+static const HlSpan kSavedHighlights[] = {{"falou", 6}, {"recitando-me", 2}};
+static int g_selTop = 0, g_selBottom = 0, g_selX0 = 0, g_selX1 = 0, g_selY0 = 0, g_selY1 = 0;
+
+static int splitWords(const std::string& line, std::vector<std::string>& out) {
+  out.clear();
+  size_t pos = 0;
+  while (pos <= line.size()) {
+    size_t sp = line.find(' ', pos);
+    out.push_back(line.substr(pos, sp == std::string::npos ? std::string::npos : sp - pos));
+    if (sp == std::string::npos) break;
+    pos = sp + 1;
+  }
+  return static_cast<int>(out.size());
+}
+
+// The page underneath the reader overlay (reader chrome is painted over a live page). Word-level gray fills
+// reproduce the reader's saved highlights (--hl) and the live selection (--sel 1|2: "lua" / "falou da lua ...").
 static void drawFakePage(GfxRenderer& r) {
   const bool pt = I18N.getLanguage() == Language::PT;
   const char* para[] = {
@@ -178,8 +198,24 @@ static void drawFakePage(GfxRenderer& r) {
          : "The journey was short, and the verses seemed to have no end. I gave him the attention that courtesy required, but by the second page I was dozing, until the train stopped and he, offended, fell silent."};
   int y = 62;
   const int w = r.getScreenWidth() - 64;
+  int paraIndex = 0;
   for (const char* p : para) {
     std::string rest = p;
+    std::vector<std::string> all;
+    splitWords(rest, all);
+    std::vector<char> hl(all.size(), 0), selw(all.size(), 0);
+    if (paraIndex == 0 && pt) {
+      for (const auto& span : kSavedHighlights)
+        for (size_t i = 0; i < all.size(); ++i)
+          if (all[i].rfind(span.from, 0) == 0)
+            for (int k = 0; k < span.count && i + k < all.size(); ++k) hl[i + k] = 1;
+      if (!g_host.hlPage) std::fill(hl.begin(), hl.end(), 0);
+      const int n = g_host.sel == 1 ? 1 : (g_host.sel == 2 ? 6 : 0);
+      for (size_t i = 0; i < all.size() && n; ++i)
+        if (all[i].rfind(g_host.sel == 1 ? "lua" : "falou", 0) == 0)
+          for (int k = 0; k < n; ++k) selw[i + k] = 1;
+    }
+    size_t consumed = 0;
     while (!rest.empty()) {
       std::string line;
       size_t pos = 0;
@@ -192,12 +228,104 @@ static void drawFakePage(GfxRenderer& r) {
         pos = sp + 1;
       }
       if (line.empty()) line = rest.substr(0, rest.find(' '));
+      std::vector<std::string> lw;
+      splitWords(line, lw);
+      std::string prefix;
+      for (size_t i = 0; i < lw.size(); ++i) {
+        const int x = 32 + r.getTextWidth(NOTOSANS_12_FONT_ID, prefix.c_str());
+        const int ww = r.getTextWidth(NOTOSANS_12_FONT_ID, (prefix + lw[i]).c_str()) - r.getTextWidth(NOTOSANS_12_FONT_ID, prefix.c_str());
+        const int space = r.getTextWidth(NOTOSANS_12_FONT_ID, (prefix + lw[i] + " ").c_str()) - x + 32 - ww;
+        const bool h = consumed + i < hl.size() && (hl[consumed + i] || selw[consumed + i]);
+        if (h) {
+          const bool next = i + 1 < lw.size() && consumed + i + 1 < hl.size() && (hl[consumed + i + 1] || selw[consumed + i + 1]);
+          r.fillRectDither(x, y, ww + (next ? space : 0), 28, Color::LightGray);
+        }
+        if (consumed + i < selw.size() && selw[consumed + i]) {
+          if (g_selTop == 0) { g_selTop = y; g_selX0 = x; g_selY0 = y; }
+          g_selBottom = y + 28;
+          g_selX1 = x + ww;
+          g_selY1 = y;
+        }
+        prefix += lw[i] + " ";
+      }
       r.drawText(NOTOSANS_12_FONT_ID, 32, y, line.c_str());
+      consumed += lw.size();
       y += 30;
       rest = line.size() >= rest.size() ? "" : rest.substr(line.size() + 1);
     }
     y += 15;
+    ++paraIndex;
   }
+  if (g_host.sel) {
+    GUI.drawSelectionHandle(r, Rect{g_selX0 - 24, g_selY0 + 28, 24, 24}, true);
+    GUI.drawSelectionHandle(r, Rect{g_selX1, g_selY1 + 28, 24, 24}, false);
+  }
+}
+
+// ClipSelectionActivity card over the fake page: --sel 1 (one word) or 2 (passage); --selbelow places the passage near the top.
+static void renderSelCard(GfxRenderer& renderer) {
+  renderer.clearScreen();
+  drawFakePage(renderer);
+  MappedInputManager input(gpio, renderer);
+  ClipSelectionActivity act(renderer, input, {}, 32, 62);
+  act.words = std::make_unique<ClipSelectionActivity::WordBox[]>(2);
+  const bool one = g_host.sel == 1;
+  act.words[0].y = static_cast<int16_t>(g_selTop);
+  act.words[0].height = 28;
+  act.words[1].y = static_cast<int16_t>(g_selBottom - 28);
+  act.words[1].height = 28;
+  act.wordCount = 2;
+  act.rangeStart = 0;
+  act.selected = 1;
+  act.currentPageOffset = 0;
+  act.cardLines = renderer.wrappedText(ex::F_14_MD, one ? "lua" : "falou da lua e dos ministros, e acabou recitando-me versos.", 360, 3);
+  act.cardTitle = one ? "PALAVRA SELECIONADA" : "TRECHO SELECIONADO \xC2\xB7 6 PALAVRAS";
+  const char* labels1[] = {"Destacar", "Dicion\xC3\xA1rio", "Copiar", "Estender"};
+  const char* labels2[] = {"Destacar trecho", "Copiar", "Marcador", "Dicion\xC3\xA1rio"};
+  act.cardCount = 4;
+  for (int i = 0; i < 4; ++i) act.cardLabels[i] = one ? labels1[i] : labels2[i];
+  act.cardFocus = act.cardPrimary = 0;
+  act.cardOpen = true;
+  act.drawCard();
+  const Rect c = act.cardBounds();
+  fprintf(stderr, "CARDBOX %d %d %d %d\n", c.x, c.y, c.width, c.height);
+}
+
+// HighlightsListActivity over a fake store: books page (default) or one book's highlights (--hbook).
+static void previewFakeBooks(HighlightsListActivity& act) {
+  struct B { const char* title; const char* author; int count; };
+  static const B books[] = {{"Dom Casmurro", "Machado de Assis", 7}, {"Mem\xC3\xB3rias P\xC3\xB3" "stumas de Br\xC3\xA1s Cubas", "Machado de Assis", 3},
+                            {"O Alienista", "Machado de Assis", 1}, {"Iracema", "Jos\xC3\xA9 de Alencar", 2}, {"Quincas Borba", "Machado de Assis", 4},
+                            {"Vidas Secas", "Graciliano Ramos", 5}, {"O Corti\xC3\xA7o", "Alu\xC3\xADsio Azevedo", 2}};
+  for (const auto& b : books) {
+    HighlightsListActivity::BookRow row;
+    row.title = b.title; row.author = b.author; row.count = static_cast<uint16_t>(b.count); row.storePath = row.bookPath = "/x";
+    act.books.push_back(std::move(row));
+  }
+}
+void previewAddClipping(const char* chapter, unsigned page, const char* text);
+static void renderHighlights(GfxRenderer& renderer) {
+  MappedInputManager input(gpio, renderer);
+  HighlightsListActivity act(renderer, input);
+  previewFakeBooks(act);
+  static const struct { const char* ch; unsigned pg; const char* text; } clips[] = {
+      {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", 3, "falou da lua e dos ministros, e acabou recitando-me versos."},
+      {"Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", 11, "Os olhos de ressaca de Capitu: n\xC3\xA3o eram de ressaca, mas de cigana oblíqua e dissimulada, que puxavam a gente para dentro como a mar\xC3\xA9 vazante."},
+      {"Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", 15, "Sou eu mesmo o homem da noite, a quem a gente chamava Dom Casmurro."},
+      {"Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", 21, "Tudo o que a vida tem de bom \xC3\xA9 a hora em que se acaba de comer, e o resto \xC3\xA9 conversa para adiar o sono."},
+      {"Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", 28, "Vag\xC3\xB5" "es puxados por uma locomotiva; a viagem era curta, e os versos pareciam n\xC3\xA3o ter fim."},
+      {"Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", 33, "A mem\xC3\xB3ria \xC3\xA9 uma ilha de edi\xC3\xA7\xC3\xA3o."},
+      {"Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", 38, "Ressaca: movimento forte das ondas do mar."}};
+  if (g_host.hBook) {
+    for (const auto& c : clips) previewAddClipping(c.ch, c.pg, c.text);
+    act.mode = HighlightsListActivity::Mode::Highlights;
+    act.currentBook = 0;
+  }
+  act.pg = g_host.hPage;
+  act.sel = g_host.hSel >= 0 ? g_host.hSel : act.pg * act.rowsPerPage();
+  act.focusShown = g_host.hSel >= 0;
+  if (g_host.hNotice) act.showExportResult(true, "/Highlights-Dom_Casmurro.md");
+  act.render(RenderLock(RenderLock::Mode::Try));
 }
 
 // EpubReaderActivity::renderOverlay() toolbar branch over a page.
@@ -291,6 +419,8 @@ static const std::vector<PreviewScreen> kScreens = {
     {"reader-menu", renderReaderMenu},
     {"reader", renderReader},
     {"vocab", renderVocab},
+    {"highlights", renderHighlights},
+    {"selcard", renderSelCard},
     {"dict", renderDict},
 };
 const std::vector<PreviewScreen>& previewScreens() { return kScreens; }

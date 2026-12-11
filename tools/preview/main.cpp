@@ -130,6 +130,13 @@ int main(int argc, char** argv) {
     else if (a == "--dpage") g_host.dPage = atoi(nextArg(i, argc, argv));
     else if (a == "--dword") g_host.dWord = atoi(nextArg(i, argc, argv));
     else if (a == "--dlong") g_host.dLong = true;
+    else if (a == "--hpage") g_host.hPage = atoi(nextArg(i, argc, argv));
+    else if (a == "--hsel") g_host.hSel = atoi(nextArg(i, argc, argv));
+    else if (a == "--hbook") g_host.hBook = true;
+    else if (a == "--hnotice") g_host.hNotice = true;
+    else if (a == "--sel") g_host.sel = atoi(nextArg(i, argc, argv));
+    else if (a == "--selbelow") g_host.selBelow = true;
+    else if (a == "--hl") g_host.hlPage = true;
     else if (a == "--bookmark") g_host.rdBookmark = true;
     else if (a == "--dark") g_host.rdDark = true;
     else if (a[0] != '-') screen = a;

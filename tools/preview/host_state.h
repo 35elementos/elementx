@@ -29,5 +29,8 @@ struct HostState {
   // Vocabulary list: --vpage N --vsel N --vcount N; dictionary card: --dpage N --dlong --dword N
   int vPage = 0, vSel = -1, vCount = 8, dPage = 0, dWord = 0;
   bool dLong = false;
+  // Highlights list: --hpage N --hmode books|book --hsel N --hnotice; reader selection: --sel 1|2 --selbelow --hl
+  int hPage = 0, hSel = -1, sel = 0;
+  bool hBook = false, hNotice = false, selBelow = false, hlPage = false;
 };
 extern HostState g_host;

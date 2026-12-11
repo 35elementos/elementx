@@ -547,9 +547,10 @@ void buildWallpapers(ex::Page& p, const Env& e) {
   };
   if (SETTINGS.wallpaperMode == 0) {
     p.blocks.push_back(sec("IMAGENS PADR\xC3\x83O"));
-    p.blocks.push_back(note("Quatro samambaias que se alternam a cada bloqueio \xE2\x80\x94 s\xC3\xB3 a imagem, sem logo nem informa\xC3\xA7\xC3\xB5""es."));
+    p.blocks.push_back(note("Quatro samambaias que se alternam a cada bloqueio, s\xC3\xB3 a imagem."));
     Block g;
     g.kind = Block::Tiles;
+    g.perPage = 4;
     for (int i = 0; i < wallpaper::kBuiltinCount; ++i) {
       Tile t = photoTile(wallpaper::builtinName(i));
       t.photo = [i](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawBuiltinThumb(r, i, x, y, w, h); };
@@ -565,9 +566,10 @@ void buildWallpapers(ex::Page& p, const Env& e) {
     } else {
       char cnt[96];
       snprintf(cnt, sizeof(cnt), "%d %s \xC2\xB7 a pr\xC3\xB3xima aparece a cada bloqueio", static_cast<int>(sel.size()), sel.size() == 1 ? "imagem" : "imagens");
-      p.blocks.push_back(note(g_wpRemove ? "Toque em uma imagem para remov\xC3\xAA-la da sele\xC3\xA7\xC3\xA3o." : cnt));
+      p.blocks.push_back(note(g_wpRemove ? "Toque em uma imagem para remov\xC3\xAA-la." : cnt));
       Block g;
       g.kind = Block::Tiles;
+      g.perPage = 4;
       for (const auto& path : sel) {
         Tile t = photoTile(wallpaper::baseName(path));
         t.photo = [path](const GfxRenderer& r, int x, int y, int w, int h) { wallpaper::drawThumb(r, path, x, y, w, h); };
@@ -592,16 +594,7 @@ void buildWallpapers(ex::Page& p, const Env& e) {
     }
     p.blocks.push_back(buttons(std::move(bs)));
   }
-  p.blocks.push_back(buttons({btn("Adicionar do aparelho", false, [&e] { e.launch(A_WALLPAPER_ADD); })}));
-  p.blocks.push_back(note("Envia imagens do celular ou do computador por Wi-Fi para a pasta wallpaper do cart\xC3\xA3o; depois escolha-as em Adicionar imagens. Aceita BMP, JPG e PNG."));
-  p.blocks.push_back(sec("TELA DE BLOQUEIO"));
-  const std::vector<std::string> sl = {"Escuro", "Claro", "Papel de parede", "Capa", "Capa + papel de parede", "Nenhuma",
-                                       "Retomada r\xC3\xA1pida", "Transparente", "Capa transparente"};
-  p.blocks.push_back(card({selU8("Tela de bloqueio", "Papel de parede \xC3\xA9 o padr\xC3\xA3o; as demais op\xC3\xA7\xC3\xB5""es s\xC3\xA3o do sistema", &CrossPointSettings::sleepScreen, sl),
-                           swU8("Trocar a cada bloqueio", "Desligado: mant\xC3\xA9m a imagem atual", &CrossPointSettings::wallpaperRotate),
-                           mk(Row::Info, "Sobre o wallpaper", "S\xC3\xB3 a imagem aparece \xE2\x80\x94 sem rel\xC3\xB3gio, progresso ou bateria por cima")}));
-  p.blocks.push_back(buttons({btn("Pr\xC3\xA9-visualizar papel atual", false, [&e] { e.launch(A_WALLPAPER_PREVIEW); })}));
-  p.blocks.push_back(buttons({btn("Bloquear tela agora", true, [&e] { e.launch(A_LOCK_NOW); })}));
+  p.blocks.push_back(card({navTo(e, "Tela de bloqueio", "Modo, troca a cada bloqueio, pr\xC3\xA9via", P_WP_LOCK)}));
 }
 
 void buildWpLock(ex::Page& p, const Env& e) {

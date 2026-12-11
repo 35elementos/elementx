@@ -200,7 +200,7 @@ void Page::layout(const GfxRenderer& g) {
         L.rowH.assign(b.tiles.size(), 0);
         if (!b.tiles.empty() && b.tiles[0].photo) {
           // Album grid: 4 portrait cells per row (3:5 picture, label underneath), paged.
-          const int cw = (kW - 30) / 4, ph = (cw - 12) * 5 / 3, h = 6 + ph + 6 + 18 + 4;
+          const int cw = (kW - 30) / 4, ph = (cw - 12) * 5 / 3, h = 6 + ph + 6 + 24 + 4;
           size_t ta, tz;
           visRange(b, b.tiles.size(), ta, tz);
           for (size_t k = ta; k < tz; ++k) {
@@ -625,7 +625,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             const Box ph{tb.x + 6, ty + 6, tb.w - 12, (tb.w - 12) * 5 / 3};
             t.photo(r, ph.x, ph.y, ph.w, ph.h);
             r.drawRect(ph.x, ph.y, ph.w, ph.h);
-            textCY(r, F_12_MD, tb.x + 6, ty + 6 + ph.h + 6 + 9, fit(r, F_12_MD, t.title.c_str(), tb.w - 12).c_str());
+            textCY(r, F_12_MD, tb.x + 6, ty + 6 + ph.h + 6 + 12, fit(r, F_12_MD, t.title.c_str(), tb.w - 12).c_str());
             if (t.selected && t.selected()) {
               r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
               disc(r, tb.x + tb.w - 20, ty + 20, 24, true);

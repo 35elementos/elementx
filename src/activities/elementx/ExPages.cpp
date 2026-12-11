@@ -258,18 +258,15 @@ void buildTools(ex::Page& p, const Env& e) {
     x.go = std::move(go);
     b.tiles.push_back(std::move(x));
   };
-  tile(Ic::Folder, "Arquivos", "Navegador do cart\xC3\xA3o microSD", [&e] { e.launch(A_FILES); });
+  tile(Ic::Folder, "Arquivos", "Cart\xC3\xA3o microSD", [&e] { e.launch(A_FILES); });
   tile(Ic::Transfer, "Transfer\xC3\xAAncia", "Nuvem e modo USB", [&e] { e.push(P_TRANSFER); });
-  tile(Ic::Chart, "Estat\xC3\xADsticas", "Seu tempo de leitura", [&e] { e.push(P_SOON_STATS); });
-  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "Trechos marcados e palavras salvas",
-       [&e] { e.push(P_SOON_HIGHLIGHTS); });
-  tile(Ic::BookText, "Cat\xC3\xA1logos OPDS", "Baixar livros de servidores", [&e] { e.launch(A_OPDS); });
-  tile(Ic::Book, "Calibre", "Enviar e receber do PC", [&e] { e.launch(A_CALIBRE); });
-  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "\xC3\x81lbum da tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
-  tile(Ic::Refresh, "Sincronizar", "Progresso entre aparelhos", [&e] { e.push(P_CONTA); });
-  tile(Ic::Check, "Vers\xC3\xA3o de teste 1",
-       "Pr\xC3\xA9via clic\xC3\xA1vel do que vai para o aparelho \xC2\xB7 toque em cada item para testar",
-       [&e] { e.push(P_SOON_TEST1); }, true);
+  tile(Ic::Chart, "Estat\xC3\xADsticas", "Tempo de leitura", [&e] { e.push(P_SOON_STATS); });
+  tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "Trechos e palavras", [&e] { e.push(P_SOON_HIGHLIGHTS); });
+  tile(Ic::BookText, "Cat\xC3\xA1logos OPDS", "Baixar livros", [&e] { e.launch(A_OPDS); });
+  tile(Ic::Book, "Calibre", "Enviar e receber", [&e] { e.launch(A_CALIBRE); });
+  tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "Tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
+  tile(Ic::Refresh, "Sincronizar", "Entre aparelhos", [&e] { e.push(P_CONTA_SYNC); });
+  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "Pr\xC3\xA9via clic\xC3\xA1vel do que vai para o aparelho", [&e] { e.push(P_SOON_TEST1); }, true);
   p.blocks.push_back(std::move(b));
 }
 

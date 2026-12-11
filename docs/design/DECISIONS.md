@@ -30,7 +30,7 @@ Lido por todo lote futuro. Onde isto conflitar com `SPEC.md` / `GLOBAL.md`, vale
 
 ## Papéis de parede (tela própria)
 - Papéis de parede: tela própria na Caixa de ferramentas; Ajustes › Tela só com ajustes de tela (sem linha de atalho para os papéis).
-- Papéis de parede padrão: 4 samambaias em silhueta sobre fundo escuro, alternando a cada bloqueio, só imagem (sem logo nem informações). Os modos originais do CrossPoint (logo, capa etc.) ficam só como opção explícita em "Tela de bloqueio".
+- Papéis de parede padrão: 6 imagens próprias do ElementX (Flux, Axis, Contour, Arch, Orbit, Intersections), feitas por IA pelo dono, alternando escuro/claro a cada bloqueio, só imagem (sem logo nem informações). Imagens baixadas da internet não entram no firmware nem no repositório. Os modos originais do CrossPoint (logo, capa etc.) ficam só como opção explícita em "Tela de bloqueio".
 - Dois modos no topo da tela: **Descanso padrão** (as 4 imagens embutidas, padrão de fábrica) e **Descanso personalizado** (imagens do cartão escolhidas em qualquer pasta, seleção múltipla; lista em /.crosspoint/wallpapers.txt). Seleção vazia ou arquivos ausentes: volta ao padrão em silêncio.
 - "Trocar a cada bloqueio" (ligado por padrão) vale para os dois modos: sequencial, próxima imagem a cada bloqueio; desligado mantém a atual. "Sobre o wallpaper": só a imagem, sem relógio/progresso/bateria.
 

@@ -28,9 +28,10 @@ namespace {
 constexpr int kThumbW = 232, kThumbH = 232;
 constexpr char kListFile[] = "/.crosspoint/wallpapers.txt";
 constexpr int kMaxSelection = 60;
-const char* const kNames[kBuiltinCount] = {"Samambaia", "Renda portuguesa", "Fronde", "Cascata"};
+const char* const kNames[kBuiltinCount] = {"Flux", "Axis", "Contour", "Arch", "Orbit", "Intersections"};
+static_assert(kBuiltinWallpapers == kBuiltinCount, "assets/wallpapers count must match kBuiltinCount");
 
-std::string builtinPath(int i) { return std::string("/.crosspoint/wpd_") + std::to_string(i) + ".bmp"; }
+std::string builtinPath(int i) { return std::string("/.crosspoint/wpx_") + std::to_string(i) + ".bmp"; }
 
 uint32_t sizeOf(const std::string& path) {
   HalFile f;

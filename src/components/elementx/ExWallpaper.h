@@ -6,14 +6,14 @@
 class GfxRenderer;
 
 // Lock-screen wallpapers (Ferramentas > Papeis de parede).
-//  - Descanso padrao: 4 built-in ferns embedded in flash (PNG, decoded once into a cached 2-bit BMP on the SD).
+//  - Descanso padrao: 6 built-in wallpapers (Flux, Axis, Contour, Arch, Orbit, Intersections) embedded in flash (PNG, decoded once into a cached 2-bit BMP on the SD).
 //  - Descanso personalizado: the user's own images (BMP/JPG/PNG from any SD folder), kept as a list of paths in
 //    /.crosspoint/wallpapers.txt (one per line). JPG/PNG are converted once into cached BMPs under /.crosspoint.
 // On every sleep/lock the next image of the active list is shown (sequential), or the same one when rotation is off.
 namespace wallpaper {
 
 constexpr const char* kUploadDir = "/wallpaper";  // web-upload target ("Adicionar do aparelho")
-constexpr int kBuiltinCount = 4;
+constexpr int kBuiltinCount = 6;
 
 const char* builtinName(int i);
 // Selected custom images that still exist (missing / unreadable ones are skipped).

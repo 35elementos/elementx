@@ -480,7 +480,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   char dictionaryName[32] = "";
   // Name shown in the Desktop greeting ("Bom dia, <name>"); empty = greeting without a name.
   char userName[24] = "";
-  // Lock-screen wallpapers (Ferramentas > Papeis de parede): 0 = Descanso padrao (4 built-in ferns), 1 = Descanso
+  // Lock-screen wallpapers (Ferramentas > Papeis de parede): 0 = Descanso padrao (6 built-in wallpapers), 1 = Descanso
   // personalizado (own images, list in /.crosspoint/wallpapers.txt). Rotate: next image on every lock. Last = index
   // shown last in the active list.
   uint8_t wallpaperMode = 0;

@@ -47,38 +47,53 @@ Hit Bar::hit(int x, int y) const {
 
 void Bar::draw(const GfxRenderer& r, const Data& d) {
   hits_.clear();
-  const int W = r.getScreenWidth();
-  const int cw = std::min(W - 32, 560);
+  const int W = r.getScreenWidth(), H = r.getScreenHeight();
+  const bool wide = W > H;  // landscape: a compact full-width top strip, the counterpart of the text-sheet bottom strip
+  const int cw = wide ? W - 16 : std::min(W - 32, 560);
   const int cx = (W - cw) / 2;
   const int pad = 24, inner = cw - 2 * pad;
   const int top = 12;
   int y = top + 20;
-  // Layout first (height), then paint.
   const bool light = d.hasLight;
-  const int rows = (light ? 1 : 0) + (light && d.hasWarmth ? 1 : 0);
-  const int h = 20 + rows * 84 + 76 /*buttons*/ + 16 + 56 /*lock*/ + 20 + 14 /*grabber*/;
+  const int sliders = (light ? 1 : 0) + (light && d.hasWarmth ? 1 : 0);
+  // Layout first (height), then paint.
+  const int sliderRows = wide ? (sliders ? 1 : 0) : sliders;
+  const int h = wide ? 20 + sliderRows * 84 + 76 /*buttons + lock in one row*/ + 20 + 14 /*grabber*/
+                     : 20 + sliderRows * 84 + 76 /*buttons*/ + 16 + 56 /*lock*/ + 20 + 14 /*grabber*/;
   panel_ = Box{cx, top, cw, h};
   ex::card(r, panel_, 22, false, true);
   add(panel_, Act::Panel);
 
-  const auto row = [&](const char* label, int value, Act act, bool withToggle) {
-    ex::textCY(r, ex::F_14_SB, cx + pad, y + 12, label, Align::Left);
+  // One labelled slider between x0 and x1 (+ optional toggle button at the right end).
+  const auto row = [&](int x0, int x1, const char* label, int value, Act act, bool withToggle) {
+    ex::textCY(r, ex::F_14_SB, x0, y + 12, label, Align::Left);
     char v[12];
     snprintf(v, sizeof(v), "%d%%", value);
-    ex::textCY(r, ex::F_14_SB, cx + cw - pad - (withToggle ? 64 : 0), y + 12, v, Align::Right);
-    const int trackX1 = cx + cw - pad - (withToggle ? 64 : 0);
-    slider(r, cx + pad, trackX1, y + 52, value * 10);
-    add(Box{cx + pad - 8, y + 28, trackX1 - cx - pad + 16, 56}, act, 8 + kThumb / 2);
+    const int trackX1 = x1 - (withToggle ? 64 : 0);
+    ex::textCY(r, ex::F_14_SB, trackX1, y + 12, v, Align::Right);
+    slider(r, x0, trackX1, y + 52, value * 10);
+    add(Box{x0 - 8, y + 28, trackX1 - x0 + 16, 56}, act, 8 + kThumb / 2);
     if (withToggle) {
-      const Box t{cx + cw - pad - 52, y + 26, 52, 52};
+      const Box t{x1 - 52, y + 26, 52, 52};
       btn(r, t, Ic::Sun, d.lightOn);
       add(t, Act::LightToggle);
     }
-    y += 84;
   };
   if (light) {
-    row(ex::T("Brilho", "Brightness"), d.brightness, Act::Brightness, d.lightToggle);
-    if (d.hasWarmth) row(ex::T("Temperatura", "Temperature"), d.warmth, Act::Warmth, false);
+    if (wide) {
+      const int gap = 32, half = (inner - gap) / 2;
+      row(cx + pad, cx + pad + half, ex::T("Brilho", "Brightness"), d.brightness, Act::Brightness, d.lightToggle);
+      if (d.hasWarmth)
+        row(cx + pad + half + gap, cx + cw - pad, ex::T("Temperatura", "Temperature"), d.warmth, Act::Warmth, false);
+      y += 84;
+    } else {
+      row(cx + pad, cx + cw - pad, ex::T("Brilho", "Brightness"), d.brightness, Act::Brightness, d.lightToggle);
+      y += 84;
+      if (d.hasWarmth) {
+        row(cx + pad, cx + cw - pad, ex::T("Temperatura", "Temperature"), d.warmth, Act::Warmth, false);
+        y += 84;
+      }
+    }
   }
 
   // Quick buttons: night, refresh, rotate (Girar), touch lock, Bluetooth.
@@ -90,20 +105,29 @@ void Bar::draw(const GfxRenderer& r, const Data& d) {
   if (d.bleAvail) tiles.push_back({d.ble ? Ic::Bluetooth : Ic::BluetoothOff, Act::Ble, d.ble});
   const int n = static_cast<int>(tiles.size());
   const int bs = 56;
+  // Portrait: buttons span the card; landscape: they sit in the left part of the same row as "Bloquear tela".
+  const int btnSpan = wide ? std::min(inner / 2, n * 88) : inner;
   for (int i = 0; i < n; i++) {
-    const int bx = cx + pad + (inner - bs) * i / std::max(1, n - 1);
+    const int bx = cx + pad + (btnSpan - bs) * i / std::max(1, n - 1);
     const Box b{bx, y + 6, bs, bs};
     btn(r, b, tiles[i].ic, tiles[i].on);
-    add(Box{bx - 4, y + 2, bs + 8, bs + 8}, tiles[i].act);
+    add(b, tiles[i].act);
   }
-  y += 76 + 16;
-  const Box lock{cx + pad, y, inner, 56};
+  Box lock;
+  if (wide) {
+    const int lx = cx + pad + btnSpan + 32;
+    lock = Box{lx, y + 6, cx + cw - pad - lx, 56};
+    y += 76 + 20;
+  } else {
+    y += 76 + 16;
+    lock = Box{cx + pad, y, inner, 56};
+    y += 56 + 20;
+  }
   ex::roundBox(r, lock, 28, true, 1, 3);
   ex::iconCenter(r, Ic::Lock, 24, lock.x + lock.w / 2 - 66, lock.y + lock.h / 2);
   ex::textCY(r, ex::F_14_SB, lock.x + lock.w / 2 - 44, lock.y + lock.h / 2, ex::T("Bloquear tela", "Lock screen"),
              Align::Left);
   add(lock, Act::Lock);
-  y += 56 + 20;
   r.fillRoundedRect(cx + cw / 2 - 22, y, 44, 4, 2, Color::Black);  // grabber: swipe up closes
 }
 

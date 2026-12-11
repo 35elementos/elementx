@@ -29,6 +29,7 @@
 #include "activities/settings/LanguageSelectActivity.h"
 #include "activities/settings/LockSettingsActivity.h"
 #include "activities/settings/OtaUpdateActivity.h"
+#include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "activities/settings/SettingsActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "WallpaperPreviewActivity.h"
@@ -379,6 +380,7 @@ void ExShellActivity::launch(int act) {
     case A_LOCKPIN: startActivityForResult(std::make_unique<LockSettingsActivity>(renderer, mappedInput), refresh); break;
     case A_KOSYNC: startActivityForResult(std::make_unique<KOReaderSettingsActivity>(renderer, mappedInput), refresh); break;
     case A_BLE: startActivityForResult(std::make_unique<BleSettingsActivity>(renderer, mappedInput), refresh); break;
+    case A_SDFW: startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), refresh); break;
     case A_OTA: startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), refresh); break;
     case A_ABOUT: startActivityForResult(std::make_unique<AboutActivity>(renderer, mappedInput), refresh); break;
     case A_WIFI:

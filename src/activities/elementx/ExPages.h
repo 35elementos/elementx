@@ -51,6 +51,7 @@ enum PageId : int {
   P_SOBRE_DEV,
   P_SOBRE_SYS,
   P_CREDITOS,
+  P_FIRMWARE,
   P_COUNT
 };
 
@@ -72,6 +73,7 @@ enum Act : int {
   A_WIFI,
   A_BLE,
   A_OTA,
+  A_SDFW,
   A_ABOUT,
   A_STOCK_GENERAL,
   A_STOCK_DISPLAY,

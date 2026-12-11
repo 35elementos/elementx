@@ -13,6 +13,10 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/FirmwareFlasher.h"
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
+
+extern HalPowerManager powerManager;
 
 void SdFirmwareUpdateActivity::onEnter() {
   Activity::onEnter();
@@ -25,7 +29,8 @@ void SdFirmwareUpdateActivity::onEnter() {
 void SdFirmwareUpdateActivity::launchPicker() {
   // Reuse the standard file browser, restricted to .bin files only.
   startActivityForResult(
-      std::make_unique<FileBrowserActivity>(renderer, mappedInput, "/", FileBrowserActivity::Mode::PickFirmware),
+      std::make_unique<FileBrowserActivity>(renderer, mappedInput, Storage.exists("/firmware") ? "/firmware" : "/",
+                                            FileBrowserActivity::Mode::PickFirmware),
       [this](const ActivityResult& result) { onPickerResult(result); });
 }
 
@@ -56,6 +61,16 @@ void SdFirmwareUpdateActivity::onPickerResult(const ActivityResult& result) {
   requestUpdateAndWait();
 
   if (!validateFirmware()) {
+    RenderLock lock(*this);
+    state = State::FAILED;
+    requestUpdate();
+    return;
+  }
+
+  // Battery guard: refuse below 20 % unless USB power is present (a brown-out mid-write would brick the slot).
+  if (powerManager.getBatteryPercentage() < 20 && !gpio.isUsbConnected()) {
+    errorMessage = I18N.getLanguage() == Language::EN ? "Battery below 20%. Plug in USB power and try again."
+                                                       : "Bateria abaixo de 20%. Conecte o USB e tente de novo.";
     RenderLock lock(*this);
     state = State::FAILED;
     requestUpdate();
@@ -124,6 +139,11 @@ void SdFirmwareUpdateActivity::promptConfirmation() {
   std::string body = firmwarePath;
   const auto pos = body.find_last_of('/');
   if (pos != std::string::npos) body = body.substr(pos + 1);
+  {
+    char sz[24];
+    snprintf(sz, sizeof(sz), " \xC2\xB7 %.1f MB", static_cast<double>(firmwareSize) / (1024.0 * 1024.0));
+    body += sz;
+  }
 
   startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, heading, body),
                          [this](const ActivityResult& result) { onConfirmationResult(result); });

@@ -779,11 +779,24 @@ void buildLeitTools(ex::Page& p, const Env& e) {
 void buildSobre(ex::Page& p, const Env& e) {
   p.title = "Sobre";
   p.blocks.push_back(aboutLogoCard());
-  p.blocks.push_back(card({nav("Atualiza\xC3\xA7\xC3\xA3o do sistema", "ElementX \xC2\xB7 base CrossPoint 2.0.0", [&e] { e.launch(A_OTA); }),
+  p.blocks.push_back(card({navTo(e, "Atualizar firmware", "Pelo cart\xC3\xA3o SD \xC2\xB7 ElementX \xC2\xB7 base CrossPoint 2.0.0", P_FIRMWARE),
                            navTo(e, "Sobre o aparelho", "Nome, modelo, hardware e sistema", P_SOBRE_INFO),
                            navTo(e, "Cr\xC3\xA9""ditos", "Quem criou o ElementX", P_CREDITOS)}));
   p.blocks.push_back(buttons({btn("Vers\xC3\xA3o de teste 1 \xC2\xB7 ver pr\xC3\xA9via", true, [&e] { e.push(P_SOON_TEST1); })}));
   p.blocks.push_back(buttons({btn("Redefinir de f\xC3\xA1""brica", false, {}, true)}));
+}
+
+// Ajustes > Sobre > Atualizar firmware. The Wi-Fi path (OtaUpdater) fetches upstream CrossPoint releases, which would
+// replace ElementX with stock CrossPoint, so it is NOT offered: "Em breve" until it can point at ElementX releases.
+void buildFirmware(ex::Page& p, const Env& e) {
+  p.title = "Atualizar firmware";
+  Row ver = mk(Row::Info, "Vers\xC3\xA3o atual", "");
+  ver.value = [] { return std::string(CROSSPOINT_VERSION); };
+  Row bld = mk(Row::Info, "Compila\xC3\xA7\xC3\xA3o", "");
+  bld.value = [] { return std::string(__DATE__); };
+  p.blocks.push_back(card({ver, bld,
+                           nav("Pelo cart\xC3\xA3o SD", "Arquivos .bin na raiz ou em /firmware", [&e] { e.launch(A_SDFW); }, Ic::Download),
+                           soonSw("Pela rede (Wi-Fi)", "Em breve \xC2\xB7 releases do ElementX")}));
 }
 
 void buildSobreInfo(ex::Page& p, const Env& e) {
@@ -875,6 +888,7 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_LEIT_TOOLS: buildLeitTools(p, e); break;
     case P_SOBRE: buildSobre(p, e); break;
     case P_SOBRE_INFO: buildSobreInfo(p, e); break;
+    case P_FIRMWARE: buildFirmware(p, e); break;
     case P_SOBRE_DEV:
       buildSobreHw(p, e, "Dispositivo", {{0, "Device"}, {2, "Chip"}, {3, "Flash"}, {4, "Display Controller"}, {5, "Resolution"}, {6, "Touch"}});
       break;

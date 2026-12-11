@@ -34,9 +34,9 @@ void CoverGridHomeUi::screenFn(UiScreen& screen, void* user) { static_cast<Cover
 // The whole free area above the card: the faces differ in height and are centred there.
 Box CoverGridHomeUi::clockZone() { return Box{X(40), 44, 480 - 2 * X(40), cardBox().y - 12 - 44}; }
 Box CoverGridHomeUi::cardBox() {
-  // Same width and centre line as the dock, with a clear gap above it.
+  // Same width and centre line as the dock, with a clear gap above it (raised a little, owner's request).
   const Box d = dockBox();
-  return Box{d.x, d.y - Y(28) - Y(74), d.w, Y(74)};
+  return Box{d.x, d.y - Y(44) - Y(74), d.w, Y(74)};
 }
 
 int CoverGridHomeUi::selectedAction(const MappedInputManager& input) {

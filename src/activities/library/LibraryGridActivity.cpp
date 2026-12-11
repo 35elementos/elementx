@@ -299,7 +299,8 @@ void LibraryGridActivity::drawCard(const Cell& c, Box b, bool pt, bool focus, in
   const Lay l = layoutFor(lines, c.hasCover);
   const Box cover{b.x + PAD, b.y + 11, COVER_W, COVER_H};
   const bool current = !RECENT_BOOKS.getBooks().empty() && RECENT_BOOKS.getBooks().front().path == c.path;
-  if (current) renderer.fillRoundedRect(cover.x - 2, cover.y - 2, cover.w + 4, cover.h + 4, 16, Color::Black);
+  // The current book is marked by the dot before its title. No fill behind the cover: the thumbnail only inks its
+  // dark pixels, so a black backing showed through every light pixel and the whole cover read as a black block.
   bool drawn = false;
   if (c.hasCover) {
     HalFile f;

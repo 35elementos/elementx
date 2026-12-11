@@ -2828,14 +2828,14 @@ void EpubReaderActivity::openOverlay(Overlay target) {
   sheets.scroll = 0;
   sheets.focus = mappedInput.hasTouch() ? -1 : 0;
   sheets.goPct = -1;
-  sheets.resultScroll = 0;
+  sheets.resultPage = 0;
   switch (target) {
     case Overlay::Menu: sheets.kind = rs::Kind::Menu; break;
     case Overlay::Text: sheets.kind = rs::Kind::Text; break;
     case Overlay::Light: sheets.kind = rs::Kind::Light; break;
     case Overlay::Chapters:
       sheets.kind = rs::Kind::Chapters;
-      sheets.chapScroll = std::max(0, currentTocIndex() - 3) * 63;
+      sheets.chapPage = std::max(0, currentTocIndex()) / rs::Sheets::kChapsPerPage;
       break;
     case Overlay::Search: sheets.kind = rs::Kind::Search; break;
     default: sheets.kind = rs::Kind::None; break;
@@ -3032,7 +3032,7 @@ bool EpubReaderActivity::handleReaderGestures() {
 void EpubReaderActivity::runSearch() {
   searchRows.clear();
   searchDone = true;
-  sheets.resultScroll = 0;
+  sheets.resultPage = 0;
   if (!section || searchQuery.empty()) return;
   const std::string q = foldWithMap(searchQuery, nullptr);
   if (q.empty()) return;
@@ -3222,6 +3222,9 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       discardOverlayPage();
       activityManager.goToSettings(SettingsSection::Reader);  // Ajustes > Leitura: rotation, layout, images ...
       return;
+    case Act::ListPage:
+      if (sheets.turnListPage(hit.v, chapterCountForSheet(), static_cast<int>(searchRows.size()))) repaintOverlay();
+      return;
     case Act::ChipPage:
       sheets.chipScroll = std::max(0, sheets.chipScroll + hit.v * rs::Sheets::kChipsPerPage);
       repaintOverlay();
@@ -3360,23 +3363,18 @@ void EpubReaderActivity::handleOverlayInput() {
       applySheetAction(dragHit, dragLastX);
       return;
     }
-    if (std::abs(dy) >= 24 && std::abs(dy) > std::abs(dragLastX - dragStartX)) {
-      if (sheets.kind == rs::Kind::Text) {
-        sheets.scroll = std::clamp(sheets.scroll + dy, 0, sheets.maxScroll());
-        repaintOverlay();
-        return;
-      }
-      if (sheets.kind == rs::Kind::Chapters) {
-        sheets.chapScroll = std::clamp(sheets.chapScroll + dy, 0, sheets.maxScroll());
-        repaintOverlay();
-        return;
-      }
-      if (sheets.kind == rs::Kind::Search) {
-        const int n = static_cast<int>(searchRows.size());
-        sheets.resultScroll = std::clamp(sheets.resultScroll + (dy > 0 ? 1 : -1), 0, std::max(0, n - 4));
-        repaintOverlay();
-        return;
-      }
+    const int dx = dragStartX - dragLastX;
+    const bool listSheet = sheets.kind == rs::Kind::Chapters || sheets.kind == rs::Kind::Search;
+    if (listSheet && ((std::abs(dy) >= 24 && std::abs(dy) > std::abs(dx)) || (std::abs(dx) >= 40 && std::abs(dx) > std::abs(dy)))) {
+      // Whole-page paging: swipe up / left = next page.
+      const int dir = (std::abs(dy) > std::abs(dx) ? dy : dx) > 0 ? 1 : -1;
+      if (sheets.turnListPage(dir, chapterCountForSheet(), static_cast<int>(searchRows.size()))) repaintOverlay();
+      return;
+    }
+    if (std::abs(dy) >= 24 && std::abs(dy) > std::abs(dx) && sheets.kind == rs::Kind::Text) {
+      sheets.scroll = std::clamp(sheets.scroll + dy, 0, sheets.maxScroll());
+      repaintOverlay();
+      return;
     }
     consumed = false;
   }
@@ -3457,14 +3455,16 @@ void EpubReaderActivity::handleOverlayInput() {
       break;
     }
     case rs::Kind::Chapters: {
-      if (up || down) {
-        sheets.chapScroll = std::clamp(sheets.chapScroll + (down ? 63 : -63), 0, sheets.maxScroll());
-        repaintOverlay();
+      if (up || down || left || right) {
+        if (sheets.turnListPage((down || right) ? 1 : -1, chapterCountForSheet(), 0)) repaintOverlay();
       }
       break;
     }
     case rs::Kind::Search:
       if (confirm) openSearchKeyboard();
+      else if (up || down || left || right) {
+        if (sheets.turnListPage((down || right) ? 1 : -1, 0, static_cast<int>(searchRows.size()))) repaintOverlay();
+      }
       break;
     default: break;
   }

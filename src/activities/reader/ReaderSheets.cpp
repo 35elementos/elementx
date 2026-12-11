@@ -409,6 +409,32 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
   }
 }
 
+// "<  x/y  >" row (whole-page paging for Capitulos / Buscar); arrows are touch targets.
+void Sheets::drawListPager(const GfxRenderer& r, int cy, int page, int pages) {
+  char t[16];
+  snprintf(t, sizeof(t), "%d/%d", page + 1, pages);
+  ex::textCY(r, ex::F_14_SB, 240, cy, t, Align::Center);
+  if (page > 0) {
+    ex::iconCircle(r, 240 - 70, cy, ex::S(38), Ic::ChevronLeft, 20, false);
+    add(Box{240 - 100, cy - 22, 60, 44}, Act::ListPage, -1);
+  }
+  if (page < pages - 1) {
+    ex::iconCircle(r, 240 + 70, cy, ex::S(38), Ic::ChevronRight, 20, false);
+    add(Box{240 + 40, cy - 22, 60, 44}, Act::ListPage, 1);
+  }
+}
+
+bool Sheets::turnListPage(int dir, int chapCount, int resultCount) {
+  int& pg = kind == Kind::Chapters ? chapPage : resultPage;
+  const int count = kind == Kind::Chapters ? chapCount : resultCount;
+  const int per = kind == Kind::Chapters ? kChapsPerPage : kResultsPerPage;
+  const int pages = std::max(1, (count + per - 1) / per);
+  const int np = std::clamp(pg + dir, 0, pages - 1);
+  if (np == pg) return false;
+  pg = np;
+  return true;
+}
+
 // ---------------------------------------------------------------- Capitulos
 void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   const int top = 190;
@@ -422,14 +448,12 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
   header(r, T("Cap\xC3\xADtulos", "Chapters"), subF.c_str(), top);
 
   const int listTop = 265, rowH = 56, rowStep = 63;
-  const int viewH = 434;
-  maxScroll_ = std::max(0, d.chapCount * rowStep - viewH);
-  chapScroll = std::clamp(chapScroll, 0, maxScroll_);
-  const auto oldClip = r.getClipRect();
-  r.setClipRect(panel_.x + 1, listTop - 4, panel_.w - 2, viewH + 4);
-  for (int i = 0; i < d.chapCount; i++) {
-    const int y = listTop + i * rowStep - chapScroll;
-    if (y + rowH < listTop - 4 || y > listTop + viewH) continue;
+  const int pages = std::max(1, (d.chapCount + kChapsPerPage - 1) / kChapsPerPage);
+  chapPage = std::clamp(chapPage, 0, pages - 1);
+  maxScroll_ = 0;
+  const int first = chapPage * kChapsPerPage, last = std::min(d.chapCount, first + kChapsPerPage);
+  for (int i = first; i < last; i++) {
+    const int y = listTop + (i - first) * rowStep;
     const ChapRow cr = d.chapRow ? d.chapRow(i) : ChapRow{};
     const bool cur = i == d.chapCur;
     const bool read = i < d.chapCur;
@@ -456,10 +480,9 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
     const int prog = cur ? 42 : (read ? 100 : 0);
     r.fillRect(bx0, y + 40, bx1 - bx0, 1, ink);
     if (prog > 0) r.fillRoundedRect(bx0, y + 38, std::max(4, (bx1 - bx0) * prog / 100), 5, 2, ink ? Color::Black : Color::White);
-    const Box vb{b.x, std::max(b.y, listTop - 4), b.w, b.h};
-    if (y + rowH > listTop && y < listTop + viewH) add(vb, Act::Chapter, i);
+    add(b, Act::Chapter, i);
   }
-  r.setClipRect(oldClip[0], oldClip[1], oldClip[2], oldClip[3]);
+  drawListPager(r, 670, chapPage, pages);
   // Ir para
   r.fillRect(35, 699, 410, 1, true);
   ex::textCY(r, ex::F_13_SB, kPadX, 720, T("Ir para", "Go to"), Align::Left);
@@ -475,10 +498,14 @@ void Sheets::drawChapters(const GfxRenderer& r, const Data& d) {
 
 // ---------------------------------------------------------------- Buscar
 void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
-  const int maxRows = 4;
-  const int nRows = std::min<int>(maxRows, static_cast<int>(d.results.size()) - resultScroll);
+  const int total = static_cast<int>(d.results.size());
+  const int pages = std::max(1, (total + kResultsPerPage - 1) / kResultsPerPage);
+  resultPage = std::clamp(resultPage, 0, pages - 1);
+  const int first = resultPage * kResultsPerPage;
+  const int nRows = std::max(0, std::min(kResultsPerPage, total - first));
   const int rowsH = nRows > 0 ? nRows * 42 + 4 : 0;
-  const int h = 146 + rowsH;
+  const int pagerH = pages > 1 ? 40 : 0;
+  const int h = 146 + rowsH + pagerH;
   const int top = kSheetBottom - h;
   panel_ = Box{kSheetX, top, kSheetW, h};
   ex::card(r, panel_, 22, false, true);
@@ -508,7 +535,7 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
   else snprintf(line, sizeof(line), pt() ? "%d ocorr\xC3\xAAncia(s) neste cap\xC3\xADtulo." : "%d match(es) in this chapter.", n);
   ex::textCY(r, ex::F_12_MD, kPadX, top + 122, line, Align::Left);
   for (int k = 0; k < nRows; k++) {
-    const int i = resultScroll + k;
+    const int i = first + k;
     const int y = top + 138 + k * 42;
     r.fillRect(35, y, 410, 1, true);
     char pg[16];
@@ -518,6 +545,7 @@ void Sheets::drawSearch(const GfxRenderer& r, const Data& d) {
     ex::textCY(r, ex::F_12_MD, 90, y + 21, sn.c_str(), Align::Left);
     add(Box{35, y, 410, 42}, Act::SearchResult, i);
   }
+  if (pages > 1) drawListPager(r, top + 138 + rowsH + 14, resultPage, pages);
 }
 
 // ---------------------------------------------------------------- page chrome

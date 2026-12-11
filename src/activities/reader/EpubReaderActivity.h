@@ -195,6 +195,7 @@ class EpubReaderActivity final : public ReaderActivity {
   std::string currentChapterTitle() const;
   void fillSheetData();
   void repaintOverlay();
+  int chapterCountForSheet() const { return epub ? epub->getTocItemsCount() : 0; }
   void applySheetAction(const rs::Hit& hit, int x);
   void applyTextSettingLive();
   // Fonte sheet: a change updates SETTINGS and the sheet at once; the chapter re-paginates once, kTextApplyDebounceMs

@@ -6,6 +6,7 @@
 
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
+#include "components/elementx/ExUi.h"
 #include "util/ButtonNavigator.h"
 
 // Base for activities hosting a single FreeInkUI list screen. UiAppHost owns
@@ -85,12 +86,16 @@ class UiListActivity : public Activity, protected UiAppHost {
   void syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, int selectionOffset = 0);
   // Move the selection to index and pull the viewport to it.
   void moveSelectionTo(int index);
+  // Whole-page paging (owner rule: lists never scroll row by row).
+  void turnPage(int dir);
+  void drawPager();
 
   // --- shared state ----------------------------------------------------------
   // Selection + viewport (selected/top/visibleRows/followOnBuild). Access via
   // activeNav() in shared code; `nav` is the single-list default storage.
   freeink::ui::ListNav nav;
   ButtonNavigator buttonNavigator;
+  ex::Box pagerBox{0, 0, 0, 0};  // x/y chip hit box (empty when the list fits one page)
 
  private:
   static void screenTrampoline(UiScreen& screen, void* user);

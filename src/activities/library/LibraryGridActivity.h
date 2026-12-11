@@ -10,7 +10,7 @@
 
 // ElementX Biblioteca, identical to the prototype: title + search button, filter chips (Todos / Lendo /
 // Coleções), sort icons (Recentes / Título / Autor), 2-column cards (cover, title, author, "+ Adicionar
-// capa", progress), footer note, dock. Content scrolls in row steps (swipe / side keys). Tap a cover opens
+// capa", progress), footer note, dock. Content pages one whole page at a time with an x/y pager (swipe / arrows / side keys), never scrolls. Tap a cover opens
 // the book, hold a cover picks a cover image, hold elsewhere (title, card text, Confirm) opens Gerenciar
 // (LibraryListActivity: search, delete, rebuild).
 class LibraryGridActivity final : public Activity {
@@ -57,6 +57,7 @@ class LibraryGridActivity final : public Activity {
   void setFilter(int f);
   void setSort(int s);
   void scrollTo(int anchorIdx);
+  void drawPager();
   int anchorOfRow(int row) const;
   void handleTap(int x, int y);
   void handleLong(int x, int y);
@@ -85,4 +86,5 @@ class LibraryGridActivity final : public Activity {
   std::vector<Cell> cache;
   std::vector<Hit> hits;
   int visibleFirstEntry = 0;
+  ex::Box prevBox{0, 0, 0, 0}, nextBox{0, 0, 0, 0};  // x/y pager arrows (touch)
 };

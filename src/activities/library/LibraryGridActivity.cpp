@@ -36,7 +36,8 @@ constexpr int CARD_W = 210, CARD_X[2] = {22, 248}, ROW_GAP = 16, PAD = 12;
 constexpr int COVER_W = CARD_W - 2 * PAD, COVER_H = 243;
 constexpr int THUMB_H = 310;  // thumbnail request height; 186 wide, cropped to the 3:4 slot (object-fit: cover)
 constexpr int CACHE_MAX = 12;
-constexpr int SCROLL_TOP = 52;  // content top when the header has scrolled away
+constexpr int SCROLL_TOP = 52;  // content top on pages after the first (no header)
+constexpr int kPageBottom = 690;  // content never passes this line; the x/y pager sits below it
 
 bool isPt() {
   const auto l = I18n::getInstance().getLanguage();
@@ -393,6 +394,8 @@ void LibraryGridActivity::render(RenderLock&&) {
         lines[k] = wrapTitle(renderer, cs[k]->title, COVER_W - (cur ? 14 : 0), COVER_W, tt[k]);
         h = std::max(h, layoutFor(lines[k], cs[k]->hasCover).h);
       }
+      // Whole pages only (no partial row under the dock): a row that does not fit waits for the next page.
+      if (y + h > kPageBottom && !hits.empty()) break;
       for (int k = 0; k < row.count; ++k) {
         if (!cs[k]) continue;
         const Box b{CARD_X[k], y, CARD_W, h};
@@ -428,12 +431,38 @@ void LibraryGridActivity::render(RenderLock&&) {
       rest = rest.size() > line.size() ? rest.substr(line.size() + 1) : "";
     }
   }
+  drawPager();
   ex::dock(renderer, ex::DOCK_LIBRARY, -1);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
+// "<  x/y  >" between the last card and the dock: whole-page paging, no scrolling.
+void LibraryGridActivity::drawPager() {
+  const int pages = static_cast<int>(anchors.size());
+  prevBox = nextBox = Box{0, 0, 0, 0};
+  if (pages <= 1) return;
+  const int cy = 700;
+  char t[16];
+  snprintf(t, sizeof(t), "%d/%d", std::min(anchor, pages - 1) + 1, pages);
+  ex::textCY(renderer, ex::F_14_SB, 240, cy, t, ex::Align::Center);
+  if (anchor > 0) {
+    ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, 240 - 56, cy);
+    prevBox = Box{240 - 90, cy - 20, 70, 40};
+  }
+  if (anchor < pages - 1) {
+    ex::iconCenter(renderer, ex::Ic::ChevronRight, 20, 240 + 56, cy);
+    nextBox = Box{240 + 20, cy - 20, 70, 40};
+  }
+}
+
 void LibraryGridActivity::scrollTo(int a) {
   anchor = std::clamp(a, 0, std::max(0, static_cast<int>(anchors.size()) - 1));
+  // Selection follows the page: first card of the new page.
+  if (!anchors.empty() && anchors[anchor] < rows.size()) {
+    size_t r = anchors[anchor];
+    if (rows[r].header && r + 1 < rows.size()) ++r;
+    if (!rows[r].header) sel = rows[r].first;
+  }
   requestUpdate();
 }
 
@@ -552,6 +581,8 @@ void LibraryGridActivity::handleTap(int x, int y) {
     }
     return;
   }
+  if (prevBox.w > 0 && prevBox.contains(x, y)) return scrollTo(anchor - 1);
+  if (nextBox.w > 0 && nextBox.contains(x, y)) return scrollTo(anchor + 1);
   const bool page0 = anchor == 0 || anchors.empty();
   if (page0) {
     const int c = ctrlAt(x, y);
@@ -632,12 +663,20 @@ void LibraryGridActivity::loop() {
     handleTap(tx, ty);
     return;
   }
-  const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Up) {
+  if (mappedInput.wasReleased(B::PageForward)) {
     scrollTo(anchor + 1);
     return;
   }
-  if (swipe == MappedInputManager::SwipeDir::Down) {
+  if (mappedInput.wasReleased(B::PageBack)) {
+    scrollTo(anchor - 1);
+    return;
+  }
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left) {
+    scrollTo(anchor + 1);
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Down || swipe == MappedInputManager::SwipeDir::Right) {
     scrollTo(anchor - 1);
     return;
   }

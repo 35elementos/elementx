@@ -51,6 +51,7 @@ enum class Act : uint8_t {
   RotStep,       // Fonte sheet: one button, each tap turns the screen 90 deg clockwise
   More,          // Fonte sheet: "Mais opcoes" -> Ajustes > Leitura
   ChipPage,      // Fonte sheet: font chip row paging, v = -1 / +1
+  ListPage,      // Capitulos / Buscar: whole-page paging, v = -1 / +1
   Panel          // tap on the sheet body that does nothing
 };
 
@@ -101,7 +102,7 @@ class Sheets {
   int focus = -1;     // menu tile focus for physical keys (-1 = none)
   int goPct = -1;     // "Ir para" slider while editing (-1 = current)
   int chipScroll = 0; // first visible font chip (only used when the families do not fit one row)
-  int resultScroll = 0;  // first visible search result
+  int resultPage = 0;  // Buscar: current page of results (kResultsPerPage each)
 
   void draw(const GfxRenderer& r, const Data& d);
   // Topmost hit at (x,y); Act::None when the point is outside every control and the sheet.
@@ -115,7 +116,11 @@ class Sheets {
   static int permille(const Hit& h, int x);
   // Maximum scroll of the Fonte sheet / Capitulos list (valid after a draw).
   int maxScroll() const { return maxScroll_; }
-  int chapScroll = 0;
+  int chapPage = 0;  // Capitulos: current page (kChapsPerPage rows each); lists never scroll
+  static constexpr int kChapsPerPage = 6;
+  static constexpr int kResultsPerPage = 4;
+  // Turns the Capitulos / Buscar page; returns true when it changed.
+  bool turnListPage(int dir, int chapCount, int resultCount);
   // Pixel box of the open sheet / panel (valid after a draw).
   ex::Box panel() const { return panel_; }
   static int chapterListRows();  // rows visible at once
@@ -131,6 +136,7 @@ class Sheets {
   void drawText(const GfxRenderer& r, const Data& d);
   void drawChapters(const GfxRenderer& r, const Data& d);
   void drawSearch(const GfxRenderer& r, const Data& d);
+  void drawListPager(const GfxRenderer& r, int cy, int page, int pages);
   void header(const GfxRenderer& r, const char* title, const char* sub, int top);
 };
 

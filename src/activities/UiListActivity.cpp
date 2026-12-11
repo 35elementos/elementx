@@ -8,6 +8,7 @@
 
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExUi.h"
 #if FREEINK_CAP_TOUCH
 #include "components/UiAppHelpers.h"
 #endif
@@ -172,21 +173,55 @@ void UiListActivity::loop() {
   if (handleSwipeDeleteInput()) return;
 #endif
   if (handleButtons()) return;
+  // x/y pager chip (whole-page paging, no scrolling): tap the left / right half to turn the page.
+  {
+    int tx = 0, ty = 0;
+    if (pagerBox.w > 0 && mappedInput.wasScreenTapped(tx, ty) && pagerBox.contains(tx, ty)) {
+      turnPage(tx < pagerBox.x + pagerBox.w / 2 ? -1 : 1);
+      return;
+    }
+  }
   if (routeListTouch()) return;
 
   // Swipes scroll the viewport; the selection stays put (it may scroll
   // off-screen) and button navigation pulls the view back to it.
   const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
-    auto& n = activeNav();
-    const int delta = swipe == MappedInputManager::SwipeDir::Up ? n.inputPageRows() : -n.inputPageRows();
-    LOG_DBG("LIST", "%s swipe delta=%d count=%d", name.c_str(), delta, listCount());
-    n.requestScroll(delta);
-    requestUpdate();
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down ||
+      swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right) {
+    const bool fwd = swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left;
+    LOG_DBG("LIST", "%s swipe page fwd=%d count=%d", name.c_str(), fwd ? 1 : 0, listCount());
+    turnPage(fwd ? 1 : -1);
     return;
   }
 
   navigateButtons();
+}
+
+void UiListActivity::turnPage(const int dir) {
+  auto& n = activeNav();
+  n.requestScroll(dir * std::max(1, n.inputPageRows()));
+  requestUpdate();
+}
+
+// Floating "< x/y >" chip above the button hints when the list spans more than one page.
+void UiListActivity::drawPager() {
+  const auto& n = activeNav();
+  const int count = listCount();
+  const int pr = n.drawnRows;
+  pagerBox = ex::Box{0, 0, 0, 0};
+  if (pr <= 0 || count <= pr) return;
+  const int pages = (count + pr - 1) / pr;
+  const int cur = std::min(pages, (n.top + pr - 1) / pr + 1);
+  const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  const int w = 132, h = 36;
+  const ex::Box b{(renderer.getScreenWidth() - w) / 2, renderer.getScreenHeight() - hints - h - 6, w, h};
+  pagerBox = b;
+  ex::card(renderer, b, 18, false, true);
+  char t[16];
+  snprintf(t, sizeof(t), "%d/%d", cur, pages);
+  ex::textCY(renderer, ex::F_14_SB, b.x + b.w / 2, b.y + b.h / 2, t, ex::Align::Center);
+  if (cur > 1) ex::iconCenter(renderer, ex::Ic::ChevronLeft, 18, b.x + 20, b.y + b.h / 2);
+  if (cur < pages) ex::iconCenter(renderer, ex::Ic::ChevronRight, 18, b.x + b.w - 20, b.y + b.h / 2);
 }
 
 void UiListActivity::navigateButtons() {
@@ -213,7 +248,7 @@ void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, c
   props.toggleCheckbox = true;
   props.toggleWidth = 28;
   props.toggleHeight = 28;
-  props.partialTrailingRow = true;
+  props.partialTrailingRow = false;  // whole pages: never a half-cut row
   auto& n = activeNav();
   const int prevTop = n.top;
   const bool trusted = n.trusts(listCount());
@@ -260,6 +295,7 @@ void UiListActivity::render(RenderLock&&) {
     drawChrome();
     renderUi();
   }
+  drawPager();
   drawFooter();
   renderer.displayBuffer();
 }

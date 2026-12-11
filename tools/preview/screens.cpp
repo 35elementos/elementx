@@ -201,7 +201,7 @@ static void renderReader(GfxRenderer& renderer) {
   sh.scroll = g_host.rdScroll;
   sh.focus = g_host.rdFocus;
   if (d.fonts.size() > rs::Sheets::kChipsOneRow) sh.chipScroll = (d.fontIdx / rs::Sheets::kChipsPerPage) * rs::Sheets::kChipsPerPage;
-  sh.chapScroll = g_host.rdChap > 5 ? (g_host.rdChap - 3) * 63 : 0;
+  sh.chapPage = g_host.rdChap / rs::Sheets::kChapsPerPage;
   sh.draw(renderer, d);
   if (g_host.rdInd) rs::drawIndicator(renderer, "Brilho 70% \xC2\xB7 Neutra");
 }

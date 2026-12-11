@@ -3481,9 +3481,8 @@ void EpubReaderActivity::handleOverlayInput() {
           {
             int prad = 16;
             const ex::Box pb = rs::pressBoxOf(dragHit, prad);
-            ex::pressFlash(renderer, pb, prad);
+            sheetPressShown = ex::pressFlash(renderer, pb, prad);
           }
-          sheetPressShown = true;
       }
     }
     dragLastX = hx;

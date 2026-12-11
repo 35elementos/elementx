@@ -189,8 +189,7 @@ void FrontlightPanelActivity::loop() {
       // Instant tap feedback on the round buttons and the lock pill (not on sliders or the panel body).
       const auto a = dragHit.act;
       if (a != qb::Act::None && a != qb::Act::Panel && a != qb::Act::Brightness && a != qb::Act::Warmth) {
-        ex::pressFlash(renderer, dragHit.box, dragHit.box.h / 2);
-        pressShown = true;
+        pressShown = ex::pressFlash(renderer, dragHit.box, dragHit.box.h / 2);
       }
     }
     // Slider: the thumb follows the finger live; each repaint is one throttled FAST refresh.

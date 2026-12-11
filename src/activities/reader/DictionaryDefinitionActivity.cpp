@@ -162,44 +162,30 @@ void DictionaryDefinitionActivity::enablePopup(std::unique_ptr<Page> backgroundP
   popupMode = true;
 }
 
-Rect DictionaryDefinitionActivity::cardRect() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto orientation = renderer.getOrientation();
-  const bool isLandscape = orientation == GfxRenderer::Orientation::LandscapeClockwise ||
-                           orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
-  const bool isInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterWidth = isLandscape ? metrics.sideButtonHintsWidth : 0;
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  const int contentLeft =
-      std::max(left, orientation == GfxRenderer::Orientation::LandscapeClockwise ? hintGutterWidth : 0);
-  const int contentRight =
-      std::max(right, orientation == GfxRenderer::Orientation::LandscapeCounterClockwise ? hintGutterWidth : 0);
-  const int viewX = contentLeft;
-  const int viewWidth = renderer.getScreenWidth() - contentLeft - contentRight;
-  const int viewY = std::max(top, isInverted ? metrics.buttonHintsHeight : 0);
-  const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
-  const int width = std::min(viewWidth - 2 * POPUP_CARD_SIDE_MARGIN, POPUP_CARD_MAX_WIDTH);
-  constexpr int kGap = 14;  // between the word and the card
-  const int cardX = viewX + (viewWidth - width) / 2;
-  const int below = viewY + viewHeight - (anchorBottom + kGap);
-  const int above = anchorTop - kGap - viewY;
-  if (anchorTop < 0) {
-    const int h = popupH > 0 ? popupH : viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
-    return Rect(cardX, viewY + (viewHeight - h) / 2, width, h);
-  }
-  const int h = popupH > 0 ? popupH : std::max(below, above);
-  // Below the word when it fits there, above otherwise.
-  if (below >= h) return Rect(cardX, anchorBottom + kGap, width, h);
-  return Rect(cardX, std::max(viewY, anchorTop - kGap - h), width, h);
+// The card is centred on the screen in every orientation (owner, Dec 2026), not placed next to the word.
+static int popupCardHeightPercent(const GfxRenderer& renderer) {
+  const auto o = renderer.getOrientation();
+  const bool landscape =
+      o == GfxRenderer::Orientation::LandscapeClockwise || o == GfxRenderer::Orientation::LandscapeCounterClockwise;
+  return landscape ? 78 : POPUP_CARD_HEIGHT_PERCENT;  // the short landscape screen needs a taller share
 }
 
-// Tallest card the screen allows around the word (the larger of the room above and below it).
-static int popupMaxHeight(const GfxRenderer& renderer, int viewY, int viewHeight, int anchorTop, int anchorBottom) {
-  (void)renderer;
-  if (anchorTop < 0) return viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
-  constexpr int kGap = 14;
-  return std::max(viewY + viewHeight - (anchorBottom + kGap), anchorTop - kGap - viewY);
+Rect DictionaryDefinitionActivity::cardRect() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const int viewX = left;
+  const int viewWidth = renderer.getScreenWidth() - left - right;
+  const int viewY = std::max(top, 0);
+  const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
+  const int width = std::min(viewWidth - 2 * POPUP_CARD_SIDE_MARGIN, POPUP_CARD_MAX_WIDTH);
+  const int h = popupH > 0 ? popupH : viewHeight * popupCardHeightPercent(renderer) / 100;
+  return Rect(viewX + (viewWidth - width) / 2, viewY + (viewHeight - h) / 2, width, h);
+}
+
+// Tallest card allowed (the layout then shrinks it to the definition, fitPopupHeight).
+static int popupMaxHeight(const GfxRenderer& renderer, int viewHeight) {
+  return viewHeight * popupCardHeightPercent(renderer) / 100;
 }
 
 bool DictionaryDefinitionActivity::pointInCard(const int x, const int y) const {
@@ -308,7 +294,7 @@ void DictionaryDefinitionActivity::onEnter() {
     renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
     const int viewY = std::max(top, 0);
     const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
-    popupMaxH = popupMaxHeight(renderer, viewY, viewHeight, anchorTop, anchorBottom);
+    popupMaxH = popupMaxHeight(renderer, viewHeight);
     popupH = popupMaxH;
   }
   initialLayoutFailed = !prepareDefinition(content);

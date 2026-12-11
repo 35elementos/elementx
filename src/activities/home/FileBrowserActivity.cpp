@@ -648,6 +648,8 @@ bool FileBrowserActivity::handleButtons() {
         res.isCancelled = true;
         setResult(std::move(res));
         finish();
+      } else if (fromTools) {
+        activityManager.goToTools();
       } else {
         onGoHome();
       }

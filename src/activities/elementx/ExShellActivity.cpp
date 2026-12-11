@@ -320,7 +320,7 @@ void ExShellActivity::launch(int act) {
     startActivityForResult(std::make_unique<SettingsActivity>(renderer, mappedInput, s), refresh);
   };
   switch (act) {
-    case A_FILES: activityManager.goToFileBrowser(); break;
+    case A_FILES: activityManager.goToFileBrowser({}, /*fromTools=*/true); break;
     case A_WEB_TRANSFER:
     case A_CALIBRE: activityManager.goToFileTransfer(); break;
     case A_WALLPAPER_ADD:

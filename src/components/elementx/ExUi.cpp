@@ -249,19 +249,10 @@ void dock(const GfxRenderer& r, int active, int focus) {
   }
 }
 
-namespace {
-PressGuard gPressGuard = nullptr;
-}  // namespace
-
-void setPressGuard(PressGuard guard) { gPressGuard = guard; }
-
-bool pressFlash(const GfxRenderer& r, Box b, int rad) {
-  if (gPressGuard && !gPressGuard(true)) return false;
-  r.invertRoundedRect(b.x, b.y, b.w, b.h, rad);
-  r.displayBuffer(HalDisplay::FAST_REFRESH);
-  if (gPressGuard) gPressGuard(false);
-  return true;
-}
+// Pressed-state feedback is off (owner, Dec 2026): the extra FAST refresh per tap made navigation slower and could
+// leave black controls behind on quick taps. Kept as a no-op so the call sites stay simple; returns false = nothing
+// drawn, so callers schedule no repaint for it.
+bool pressFlash(const GfxRenderer&, Box, int) { return false; }
 
 void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus) {
   card(r, b, 16, focus);

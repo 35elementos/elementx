@@ -29,6 +29,12 @@ class FileBrowserActivity final : public UiListActivity {
   void toggleAllHere();
   bool isPicker() const { return mode != Mode::Books; }
 
+ public:
+  // Set by ActivityManager::goToFileBrowser: opened from Ferramentas, so Back at the root returns there, not Home.
+  static inline bool fromTools = false;
+
+ private:
+
   // Files state
   std::string basepath = "/";
   std::vector<std::string> files;

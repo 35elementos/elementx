@@ -96,10 +96,10 @@ void Bar::draw(const GfxRenderer& r, const Data& d) {
     }
   }
 
-  // Quick buttons: night, refresh, rotate (Girar), touch lock, Bluetooth.
+  // Quick buttons: night, full refresh (Atualizar tela), rotate (Girar), touch lock, Bluetooth.
   struct Tile { Ic ic; Act act; bool on; };
   std::vector<Tile> tiles = {{Ic::Moon, Act::Night, d.night},
-                             {Ic::Refresh, Act::Refresh, false},
+                             {Ic::Sparkles, Act::Refresh, false},  // Atualizar tela: clean-screen sparkle, unlike Girar
                              {Ic::Rotate, Act::Rotate, false},
                              {d.touchOn ? Ic::Pointer : Ic::Unlock, Act::Touch, d.touchOn}};
   if (d.bleAvail) tiles.push_back({d.ble ? Ic::Bluetooth : Ic::BluetoothOff, Act::Ble, d.ble});

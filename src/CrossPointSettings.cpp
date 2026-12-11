@@ -107,6 +107,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   }
   doc["wallpaperMode"] = wallpaperMode;
   doc["wallpaperRotate"] = wallpaperRotate;
+  doc["cornerBookmarkEnabled"] = cornerBookmarkEnabled;
   doc["wallpaperLast"] = wallpaperLast;
   doc["elementxWallpaperMigrated"] = elementxWallpaperMigrated;
   if (dictionaryName[0] != '\0') {
@@ -453,6 +454,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   copyToField(userName, doc["userName"] | "", sizeof(userName));
   wallpaperMode = (doc["wallpaperMode"] | 0) ? 1 : 0;
   wallpaperRotate = (doc["wallpaperRotate"] | 1) ? 1 : 0;
+  cornerBookmarkEnabled = (doc["cornerBookmarkEnabled"] | 1) ? 1 : 0;
   wallpaperLast = static_cast<uint8_t>(doc["wallpaperLast"] | 255);
   elementxWallpaperMigrated = doc["elementxWallpaperMigrated"] | (uint8_t)0;
   if (!elementxWallpaperMigrated) {

@@ -1106,7 +1106,7 @@ void EpubReaderActivity::loop() {
     int cx = 0, cy = 0;
     if (mappedInput.wasScreenTapped(cx, cy)) {
       const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
-      if (cx >= w - 70 && cx < w - 23 && cy >= 36 && cy < 92) {
+      if (SETTINGS.cornerBookmarkEnabled && cx >= w - 70 && cx < w - 23 && cy >= 36 && cy < 92) {
         haptic_feedback::touchAction();
         addBookmark();
         return;

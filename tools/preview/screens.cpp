@@ -137,7 +137,7 @@ static void renderVocab(GfxRenderer& renderer) {
       {"lacuna", "substantivo feminino \xC2\xB7 Espa\xC3\xA7o vazio; falha ou omiss\xC3\xA3o num texto.", "O Alienista", "", 7},
       {"apelido", "substantivo masculino \xC2\xB7 Nome que se d\xC3\xA1 a algu\xC3\xA9m al\xC3\xA9m do nome pr\xC3\xB3prio.", "Dom Casmurro", "Cap\xC3\xADtulo I", 11},
       {"mirar", "verbo transitivo \xC2\xB7 Olhar fixamente; apontar para.", "Iracema", "Cap\xC3\xADtulo III", 21},
-      {"trem", "substantivo masculino \xC2\xB7 Comboio ferrovi\xC3\xA1rio; conjunto de vag\xC3\xB5es puxados por uma locomotiva.", "Dom Casmurro", "Cap\xC3\xADtulo I", 10},
+      {"trem", "substantivo masculino \xC2\xB7 Comboio ferrovi\xC3\xA1rio; conjunto de vag\xC3\xB5" "es puxados por uma locomotiva.", "Dom Casmurro", "Cap\xC3\xADtulo I", 10},
   };
   const int n = std::min<int>(g_host.vCount, 8);
   for (int i = 0; i < n; ++i) {
@@ -235,7 +235,7 @@ static void renderReader(GfxRenderer& renderer) {
   d.sizePct = 100; d.spacing = 1; d.align = 1; d.margin = 1; d.bionic = false; d.autoIdx = 0;
   d.bookTitle = "Dom Casmurro";
   d.chapCount = 14; d.chapCur = g_host.rdChap; d.bookPct = 64;
-  static const char* const titles[] = {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", "Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", "Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", "Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", "Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", "Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", "Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", "Cap\xC3\xADtulo VIII \xE2\x80\x94 \xC3\x89 tempo", "Cap\xC3\xADtulo IX \xE2\x80\x94 A \xC3\xB3pera", "Cap\xC3\xADtulo X \xE2\x80\x94 Aceito a teoria", "Cap\xC3\xADtulo XI \xE2\x80\x94 Uma id\xC3\xA9ia sa\xC3\xADda", "Cap\xC3\xADtulo XII \xE2\x80\x94 Uma vara de marmelo", "Cap\xC3\xADtulo XIII \xE2\x80\x94 Capitu", "Cap\xC3\xADtulo XIV \xE2\x80\x94 O primeiro filho"};
+  static const char* const titles[] = {"Cap\xC3\xADtulo I \xE2\x80\x94 Do t\xC3\xADtulo", "Cap\xC3\xADtulo II \xE2\x80\x94 Do livro", "Cap\xC3\xADtulo III \xE2\x80\x94 A den\xC3\xBAncia", "Cap\xC3\xADtulo IV \xE2\x80\x94 A id\xC3\xA9ia", "Cap\xC3\xADtulo V \xE2\x80\x94 O agregado", "Cap\xC3\xADtulo VI \xE2\x80\x94 Tio Cosme", "Cap\xC3\xADtulo VII \xE2\x80\x94 D. Paula", "Cap\xC3\xADtulo VIII \xE2\x80\x94 \xC3\x89 tempo", "Cap\xC3\xADtulo IX \xE2\x80\x94 A \xC3\xB3pera", "Cap\xC3\xADtulo X \xE2\x80\x94 Aceito a teoria", "Cap\xC3\xADtulo XI \xE2\x80\x94 Uma id\xC3\xA9ia sa\xC3\xAD" "da", "Cap\xC3\xADtulo XII \xE2\x80\x94 Uma vara de marmelo", "Cap\xC3\xADtulo XIII \xE2\x80\x94 Capitu", "Cap\xC3\xADtulo XIV \xE2\x80\x94 O primeiro filho"};
   d.chapRow = [](int i) { rs::ChapRow c; c.title = titles[i]; c.pct = 60 + i * 3; return c; };
   d.dark = g_host.rdDark;
   if (g_host.rdQuery) {

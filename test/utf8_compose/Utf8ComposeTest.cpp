@@ -161,3 +161,19 @@ TEST(Utf8ComposeNfcInPlace, PreservesMalformedAndTruncatedBytes) {
   utf8ComposeNfcInPlace(buffer);
   EXPECT_STREQ(buffer, "\xFF\xC3\xA9\xE1\x84");
 }
+
+// Truncating UTF-8 text at a byte budget must never cut a multi-byte sequence (e.g. "vagões" in a snippet).
+TEST(Utf8SafeTruncate, NeverSplitsAccentedPortuguese) {
+  const std::string text = "conjunto de vag\xC3\xB5" "es puxados por uma locomotiva \xE2\x80\x94 \xC3\xA7\xC3\xA3o";
+  for (int len = 0; len <= static_cast<int>(text.size()); ++len) {
+    const int cut = utf8SafeTruncateBuffer(text.data(), len);
+    ASSERT_LE(cut, len);
+    ASSERT_GE(cut, 0);
+    // The kept prefix is valid UTF-8: it never ends in a lead byte or a dangling continuation run.
+    if (cut > 0 && cut < static_cast<int>(text.size())) {
+      const unsigned char next = static_cast<unsigned char>(text[cut]);
+      ASSERT_NE(next & 0xC0, 0x80) << "cut at " << cut << " splits a character";
+    }
+  }
+  EXPECT_EQ(utf8SafeTruncateBuffer(text.data(), 16), 15);  // "conjunto de vag" + half of the o-tilde
+}

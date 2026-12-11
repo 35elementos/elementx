@@ -419,10 +419,11 @@ static void renderReader(GfxRenderer& renderer) {
 #include "images/LogoElementX.h"
 static void renderBoot(GfxRenderer& renderer) {
   const auto w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
-  renderer.drawImage(LogoElementX, (w - 240) / 2, h / 2 - 150, 240, 240);
-  renderer.drawCenteredText(UI_10_FONT_ID, h / 2 + 110, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, h / 2 + 140, tr(STR_BOOTING));
-  renderer.drawCenteredText(SMALL_FONT_ID, h - 30, "ElementX " ELEMENTX_VERSION);
+  renderer.clearScreen(0x00);
+  renderer.drawImage(LogoElementX, (w - kLogoElementXScreenW) / 2, ((h - kLogoElementXScreenH) / 2 - 24) & ~7, kLogoElementXW,
+                     kLogoElementXH);
+  renderer.drawCenteredText(SMALL_FONT_ID, h / 2 + 130, tr(STR_BOOTING), false);
+  renderer.drawCenteredText(SMALL_FONT_ID, h - 30, "ElementX " ELEMENTX_VERSION, false);
 }
 
 // Bluetooth page-turner list: the real translated strings of BleSettingsActivity in ElementX list rows.

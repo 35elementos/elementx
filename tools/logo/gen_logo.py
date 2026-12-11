@@ -1,117 +1,137 @@
 #!/usr/bin/env python3
-"""Redraws the official ElementX mark (assets/logo/elementx-logo-oficial.jpg) as crisp 1-bit art for e-ink.
+"""Builds every ElementX logo bitmap from the owner's official artwork (assets/logo/elementx-logo-oficial-v2.png).
 
-Shapes were traced from the source (unit square = the glossy tile): black rounded tile, white open book with two
-cover lines, tilted orbit ring (about -26 deg, thicker at the lower left, passes in front of the book with a black
-halo), wordmark "ElementX" with a heavy X (gold is not possible on e-ink).
-Outputs: src/components/elementx/ExLogo.{h,cpp} (mark 64 px + wordmark) and assets/logo/*.png (mark 240/480 px for
-the boot / sleep screens, wordmark).   Run: python3 tools/logo/gen_logo.py
+Nothing is redrawn: the artwork is cropped, scaled (LANCZOS) and thresholded. Gold (ring, X) has a high max-channel
+value, so with V = max(R,G,B) it ends up white on black like the white book/letters.
+Outputs:
+  src/images/LogoElementX.h         boot/sleep logo, 1 = white on black, packed rotated 90 CCW (scripts/convert_icon.py)
+  src/components/elementx/ExLogo.*  Sobre/Creditos: black rounded tile with book + ring, and the wordmark (ink = 1)
+  assets/logo/elementx-boot-400.png, elementx-tile-*.png, elementx-wordmark-*.png  (previews / reuse)
+Run: python3 tools/logo/gen_logo.py
 """
-import math, os
-from PIL import Image, ImageDraw, ImageFont
+import os
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SS = 8
-MONT = os.path.join(ROOT, "lib/EpdFont/builtinFonts/source/Montserrat")
+SRC = os.path.join(ROOT, "assets/logo/elementx-logo-oficial-v2.png")
+THR = 100  # on V = max(R,G,B)
+MARK_ROWS = (0, 600)      # source rows holding book + ring
+WORD_ROWS = (600, 1024)   # source rows holding the wordmark
+SS = 4
+
+BOOT_W, BOOT_H = 400, 240   # art box on screen (portrait); BOOT_H multiple of 8 (becomes the byte axis)
+TILE_W, TILE_H, TILE_R, TILE_ART_W = 96, 68, 16, 82
+WORD_H = 24
 
 
-def mark(size, ring_ink=255):
-    """Tile with book + ring, mode 'L' (0 black, 255 white), supersampled then thresholded."""
-    n = size * SS
-    im = Image.new("L", (n, n), 255)
-    d = ImageDraw.Draw(im)
-    u = lambda v: v * n
-    P = lambda pts: [(u(x), u(y)) for x, y in pts]
-    d.rounded_rectangle([0, 0, n - 1, n - 1], radius=u(0.24), fill=0)
-    # Book (traced from the source, tile = 0..1). Pages are slightly curved on top.
-    L = [(0.21, 0.24), (0.33, 0.215), (0.43, 0.25), (0.495, 0.31), (0.495, 0.70), (0.43, 0.65), (0.33, 0.62),
-         (0.21, 0.635)]
-    d.polygon(P(L), fill=255)
-    d.polygon(P([(1 - x, y) for x, y in L]), fill=255)
-    d.line(P([(0.495, 0.31), (0.495, 0.70)]), fill=0, width=max(1, int(u(0.012))))  # gutter
-    w = int(u(0.024))
-    for s_ in (0, 1):
-        f = (lambda x: x) if s_ == 0 else (lambda x: 1 - x)
-        d.line(P([(f(0.15), 0.28), (f(0.15), 0.69), (f(0.30), 0.72), (f(0.495), 0.80)]), fill=255, width=w)
-    # Orbit ring: ellipse tilted -26 deg, centre (0.47, 0.50); halo first, then the stroke.
-    cx, cy, a, b, tilt = 0.50, 0.55, 0.47, 0.11, math.radians(-24)
-
-    def ring(width_fn, ink):
-        pts = []
-        for i in range(0, 721):
-            t = math.radians(i / 2)
-            x, y = a * math.cos(t), b * math.sin(t)
-            X = cx + x * math.cos(tilt) - y * math.sin(tilt)
-            Y = cy + x * math.sin(tilt) + y * math.cos(tilt)
-            pts.append((X, Y, width_fn(t)))
-        for (x0, y0, w0), (x1, y1, w1) in zip(pts, pts[1:]):
-            r = u(w0) / 2
-            d.line([(u(x0), u(y0)), (u(x1), u(y1))], fill=ink, width=max(1, int(2 * r)))
-            d.ellipse([u(x0) - r, u(y0) - r, u(x0) + r, u(y0) + r], fill=ink)
-
-    # thick on the lower left front (t around 135..225 deg => cos<0), thin and behind-the-book on the upper right
-    def sw(t):
-        return 0.010 + 0.026 * max(0.0, -math.cos(t)) ** 1.5
-
-    ring(lambda t: sw(t) + 0.026, 0)  # black halo separates the ring from the white book
-    ring(sw, ring_ink)
-    return im.resize((size, size), Image.LANCZOS).point(lambda v: 255 if v >= 128 else 0).convert("1")
+def value(im):
+    r, g, b = im.convert("RGB").split()
+    return ImageChops.lighter(ImageChops.lighter(r, g), b)
 
 
-def wordmark(height):
-    """'Element' light, 'X' heavy, black on white; returns a 1-bit image."""
-    n = height * SS
-    f1 = ImageFont.truetype(os.path.join(MONT, "Montserrat-Medium.ttf"), int(n * 0.86))
-    f2 = ImageFont.truetype(os.path.join(MONT, "Montserrat-ExtraBold.ttf"), int(n * 0.86))
-    w1 = int(f1.getlength("Element")); w2 = int(f2.getlength("X"))
-    im = Image.new("L", (w1 + w2 + n // 20, n), 255)
-    d = ImageDraw.Draw(im)
-    d.text((0, n * 0.02), "Element", font=f1, fill=0)
-    d.text((w1 + n // 24, n * 0.02), "X", font=f2, fill=0)
-    bbox = ImageOps_bbox(im)
-    im = im.crop(bbox)
-    sc = height / im.height
-    im = im.resize((max(1, round(im.width * sc)), height), Image.LANCZOS)
-    return im.point(lambda v: 255 if v >= 140 else 0).convert("1")
+def crop_art(rows):
+    v = value(Image.open(SRC))
+    band = v.crop((0, rows[0], v.width, rows[1]))
+    bb = band.point(lambda p: 255 if p > 60 else 0).getbbox()
+    return band.crop(bb)
 
 
-def ImageOps_bbox(im):
-    return Image.eval(im, lambda v: 255 - v).getbbox()
+def fit_width(v, w):
+    return v.resize((w, max(1, round(v.height * w / v.width))), Image.LANCZOS)
 
 
-def c_array(name, im):
+def binar(v, thr=THR):
+    return v.point(lambda p: 255 if p >= thr else 0)  # 255 = artwork
+
+
+def boot_image():
+    v = value(Image.open(SRC))
+    bb = v.point(lambda p: 255 if p > 60 else 0).getbbox()
+    art = binar(fit_width(v.crop(bb), BOOT_W))
+    canvas = Image.new("L", (BOOT_W, BOOT_H), 0)
+    canvas.paste(art, (0, (BOOT_H - art.height) // 2))
+    return canvas
+
+
+def tile_image():
+    art = fit_width(crop_art(MARK_ROWS), TILE_ART_W * SS)
+    n = (TILE_W * SS, TILE_H * SS)
+    art = binar(art)
+    t = Image.new("L", n, 0)
+    ImageDraw.Draw(t).rounded_rectangle([0, 0, n[0] - 1, n[1] - 1], radius=TILE_R * SS, fill=255)
+    big = Image.new("L", n, 0)
+    big.paste(art, ((n[0] - art.width) // 2, (n[1] - art.height) // 2))
+    # Down-scale art (supersampled) then threshold; tile ink = tile AND NOT art
+    a = binar(big.resize((TILE_W, TILE_H), Image.LANCZOS), 110)
+    m = binar(t.resize((TILE_W, TILE_H), Image.LANCZOS), 128)
+    return ImageChops.subtract(m, a)  # 255 = ink (black tile)
+
+
+def word_image():
+    w = crop_art(WORD_ROWS)
+    return binar(w.resize((round(w.width * WORD_H / w.height), WORD_H), Image.LANCZOS), 110)
+
+
+def bits_rows(im, ink=255):
+    """Row-major MSB-first packed bytes, bit = 1 where pixel == ink."""
     w, h = im.size
-    rb = (w + 7) // 8
-    out = []
     px = im.load()
+    rb = (w + 7) // 8
+    rows = []
     for y in range(h):
         row = []
         for bx in range(rb):
             v = 0
             for k in range(8):
                 x = bx * 8 + k
-                if x < w and px[x, y] == 0:  # ink = 1
+                if x < w and px[x, y] == ink:
                     v |= 0x80 >> k
-            row.append("0x%02X" % v)
-        out.append("  " + ",".join(row) + ",")
-    return "constexpr uint8_t %s[] = {\n%s\n};\n" % (name, "\n".join(out)), w, h
+            row.append(v)
+        rows.append(row)
+    return rows
+
+
+def fmt(rows, per=16, indent="  "):
+    flat = [b for r in rows for b in r]
+    lines = []
+    for i in range(0, len(flat), per):
+        lines.append(indent + ",".join("0x%02X" % b for b in flat[i:i + per]) + ",")
+    return "\n".join(lines)
 
 
 def main():
-    mk = mark(64)
-    wm = wordmark(24)
-    a1, w1, h1 = c_array("kLogoMarkBits", mk)
-    a2, w2, h2 = c_array("kLogoWordBits", wm)
-    hdr = os.path.join(ROOT, "src/components/elementx/ExLogo.h")
-    open(hdr, "w").write(f"""#pragma once
-// GENERATED by tools/logo/gen_logo.py from the official ElementX logo (assets/logo). Do not edit.
-// 1-bit art, ink = 1. drawLogoMark: black tile + white book + ring; drawLogoWord: "ElementX" with a heavy X.
+    out = os.path.join(ROOT, "assets/logo")
+    # --- boot / sleep logo (1 = white), rotated 90 CCW exactly like scripts/convert_icon.py
+    boot = boot_image()
+    boot.save(os.path.join(out, "elementx-boot-400.png"))
+    rot = boot.rotate(90, expand=True)
+    rows = bits_rows(rot, 255)
+    open(os.path.join(ROOT, "src/images/LogoElementX.h"), "w").write(
+        "#pragma once\n#include <cstdint>\n\n"
+        "// GENERATED by tools/logo/gen_logo.py from assets/logo/elementx-logo-oficial-v2.png. Do not edit.\n"
+        "// Official logo (book + ring + wordmark), white on black, %dx%d on screen (portrait).\n"
+        "// Packed like scripts/convert_icon.py: rotated 90 CCW, 1 = white => native %dx%d, row bytes = %d.\n"
+        "// Draw with renderer.drawImage(LogoElementX, x, y, kLogoElementXW, kLogoElementXH); y must be a multiple of 8.\n"
+        "constexpr int kLogoElementXScreenW = %d;\nconstexpr int kLogoElementXScreenH = %d;\n"
+        "constexpr int kLogoElementXW = %d;  // drawImage width param (native row = screen Y axis)\n"
+        "constexpr int kLogoElementXH = %d;\n"
+        "static const uint8_t LogoElementX[] = {\n%s\n};\n"
+        % (BOOT_W, BOOT_H, rot.width, rot.height, (rot.width + 7) // 8, BOOT_W, BOOT_H, rot.width, rot.height, fmt(rows)))
+    # --- Sobre / Creditos
+    tile, word = tile_image(), word_image()
+    tile.point(lambda p: 255 - p).save(os.path.join(out, "elementx-tile-%d.png" % TILE_W))
+    word.point(lambda p: 255 - p).save(os.path.join(out, "elementx-wordmark-%d.png" % WORD_H))
+    a1, a2 = fmt(bits_rows(tile)), fmt(bits_rows(word))
+    tw, th = tile.size
+    ww, wh = word.size
+    open(os.path.join(ROOT, "src/components/elementx/ExLogo.h"), "w").write(f"""#pragma once
+// GENERATED by tools/logo/gen_logo.py from assets/logo/elementx-logo-oficial-v2.png. Do not edit.
+// 1-bit art, ink = 1 (drawn black on the white page). Tile: black rounded tile with the book + ring knocked out.
 #include <GfxRenderer.h>
 
 namespace ex {{
-constexpr int kLogoMarkSize = {w1};
-constexpr int kLogoWordW = {w2}, kLogoWordH = {h2};
-// ink = true draws the ink pixels in black (white page); the mark draws its black tile as ink.
+constexpr int kLogoMarkW = {tw}, kLogoMarkH = {th};
+constexpr int kLogoWordW = {ww}, kLogoWordH = {wh};
 void drawLogoMark(const GfxRenderer& r, int x, int y);
 void drawLogoWord(const GfxRenderer& r, int x, int y);
 }}  // namespace ex
@@ -123,8 +143,14 @@ void drawLogoWord(const GfxRenderer& r, int x, int y);
 
 namespace ex {{
 namespace {{
+constexpr uint8_t kLogoMarkBits[] = {{
 {a1}
+}};
+
+constexpr uint8_t kLogoWordBits[] = {{
 {a2}
+}};
+
 void blit(const GfxRenderer& r, const uint8_t* bits, int w, int h, int x, int y) {{
   const int rb = (w + 7) / 8;
   for (int j = 0; j < h; j++)
@@ -133,16 +159,10 @@ void blit(const GfxRenderer& r, const uint8_t* bits, int w, int h, int x, int y)
 }}
 }}  // namespace
 
-void drawLogoMark(const GfxRenderer& r, int x, int y) {{ blit(r, kLogoMarkBits, {w1}, {h1}, x, y); }}
-void drawLogoWord(const GfxRenderer& r, int x, int y) {{ blit(r, kLogoWordBits, {w2}, {h2}, x, y); }}
+void drawLogoMark(const GfxRenderer& r, int x, int y) {{ blit(r, kLogoMarkBits, {tw}, {th}, x, y); }}
+void drawLogoWord(const GfxRenderer& r, int x, int y) {{ blit(r, kLogoWordBits, {ww}, {wh}, x, y); }}
 }}  // namespace ex
 """)
-    # Reuse assets (not wired anywhere yet): large marks and the wordmark.
-    out = os.path.join(ROOT, "assets/logo")
-    mark(240).save(os.path.join(out, "elementx-mark-240.png"))
-    mark(480).save(os.path.join(out, "elementx-mark-480.png"))
-    wordmark(96).save(os.path.join(out, "elementx-wordmark-96.png"))
-    mark(64).resize((256, 256), Image.NEAREST).save("/tmp/claude-0/s/794638748104/scratchpad/mark64x4.png")
 
 
 main()

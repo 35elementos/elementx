@@ -13,10 +13,11 @@ void BootActivity::onEnter() {
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
-  renderer.clearScreen();
-  renderer.drawImage(LogoElementX, (pageWidth - 240) / 2, pageHeight / 2 - 150, 240, 240);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 110, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 140, tr(STR_BOOTING));
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 30, "ElementX " ELEMENTX_VERSION);
+  // Official logo, white on a black screen (the bitmap is packed rotated 90 CCW; y must be a multiple of 8).
+  renderer.clearScreen(0x00);
+  renderer.drawImage(LogoElementX, (pageWidth - kLogoElementXScreenW) / 2, ((pageHeight - kLogoElementXScreenH) / 2 - 24) & ~7,
+                     kLogoElementXW, kLogoElementXH);
+  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 130, tr(STR_BOOTING), false);
+  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 30, "ElementX " ELEMENTX_VERSION, false);
   renderer.displayBuffer();
 }

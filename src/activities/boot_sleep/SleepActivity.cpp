@@ -828,13 +828,13 @@ void SleepActivity::renderDefaultSleepScreen() const {
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
-  renderer.clearScreen();
-  renderer.drawImage(LogoElementX, (pageWidth - 240) / 2, pageHeight / 2 - 150, 240, 240);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 110, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 140, tr(STR_SLEEPING));
+  // Official logo, white on black (dark); the light setting inverts it to black on white.
+  renderer.clearScreen(0x00);
+  renderer.drawImage(LogoElementX, (pageWidth - kLogoElementXScreenW) / 2, ((pageHeight - kLogoElementXScreenH) / 2 - 24) & ~7,
+                     kLogoElementXW, kLogoElementXH);
+  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 130, tr(STR_SLEEPING), false);
 
-  // Make sleep screen dark unless light is selected in settings
-  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
+  if (SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
     renderer.invertScreen();
   }
 

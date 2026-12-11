@@ -191,7 +191,7 @@ Row rotateRow(const char* t, const char* d) {
   return r;
 }
 
-// ---- logo (Sobre / Créditos): the official mark redrawn for e-ink (tools/logo/gen_logo.py)
+// ---- logo (Sobre / Créditos): the official logo cropped for e-ink (tools/logo/gen_logo.py)
 void drawLogo(const GfxRenderer& r, int x, int y) { ex::drawLogoMark(r, x, y); }
 
 Block aboutLogoCard() {
@@ -200,11 +200,11 @@ Block aboutLogoCard() {
   b.customH = 96;
   b.draw = [](const GfxRenderer& r, int y) {
     card(r, Box{22, y, 436, 96}, 22, false);
-    drawLogo(r, 40, y + 16);
-    ex::drawLogoWord(r, 120, y + 22);
+    drawLogo(r, 40, y + (96 - ex::kLogoMarkH) / 2);
+    ex::drawLogoWord(r, 152, y + 22);
     char v[64];
     snprintf(v, sizeof(v), "ElementX %s", ELEMENTX_VERSION);
-    textCY(r, F_14_SB, 120, y + 66, v);
+    textCY(r, F_14_SB, 152, y + 66, v);
   };
   return b;
 }
@@ -215,7 +215,7 @@ Block creditsCard() {
   b.customH = 220;
   b.draw = [](const GfxRenderer& r, int y) {
     card(r, Box{22, y, 436, 220}, 22, false);
-    drawLogo(r, 208, y + 24);
+    drawLogo(r, (480 - ex::kLogoMarkW) / 2, y + 20);
     const char* lines[] = {T("ElementX \xE2\x80\x94 criado por", "ElementX \xE2\x80\x94 created by"), "Wellington Henrique de Freitas"};
     textCY(r, F_14_SB, 240, y + 122, lines[0], Align::Center);
     textCY(r, F_14_SB, 240, y + 144, lines[1], Align::Center);

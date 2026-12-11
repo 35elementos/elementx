@@ -39,15 +39,10 @@ int fontPx(int fontId) {
     case F_17_SB: return 17;
     case F_20_SB: return 20;
     case F_28_SB: return 28;
-    case F_CLOCK_L: return 112;
-    case F_CARD_SB: return 88;
-    case F_CARDC_SB: return 56;
-    case F_ARC_L: return 64;
-    case F_MIN_148_XB:
+    case F_CLOCK_L:
+    case F_CLOCK_XB: return 112;
+    case F_CLOCK_S_L: return 80;
     case F_TYPO_L: return 148;
-    case F_WORDS_43_L:
-    case F_WORDS_43_B: return 43;
-    case F_RETRO_MONO: return 80;
     default: return 14;
   }
 }

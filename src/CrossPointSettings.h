@@ -285,19 +285,18 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t clockUtcOffsetQ = 48;
   // Clock display format: 0 = 24-hour, 1 = 12-hour
   uint8_t clockFormat = 0;
-  // ElementX Desktop clock style (prototype names, in order): Classic, Retro,
-  // Cards, Words, Minimalist, Day arc, Typographic. 0 = the original look.
+  // ElementX Desktop clock style (owner's 2026-12 set, in order): Wave, Orbit, Contrast, Diagonal, Spark,
+  // Eclipse. Out-of-range values saved by older builds fall back to Wave.
   enum CLOCK_STYLE {
-    CLOCK_STYLE_CLASSIC = 0,
-    CLOCK_STYLE_RETRO,
-    CLOCK_STYLE_CARDS,
-    CLOCK_STYLE_WORDS,
-    CLOCK_STYLE_MINIMAL,
-    CLOCK_STYLE_ARC,
-    CLOCK_STYLE_TYPO,
+    CLOCK_STYLE_WAVE = 0,
+    CLOCK_STYLE_ORBIT,
+    CLOCK_STYLE_CONTRAST,
+    CLOCK_STYLE_DIAGONAL,
+    CLOCK_STYLE_SPARK,
+    CLOCK_STYLE_ECLIPSE,
     CLOCK_STYLE_COUNT
   };
-  uint8_t clockStyle = CLOCK_STYLE_CLASSIC;
+  uint8_t clockStyle = CLOCK_STYLE_WAVE;
   // Optional lock-screen PIN (see util/LockPin.h). Salted SHA-256 as hex; persisted manually
   // in toJson/fromJson, not through SettingsList.
   uint8_t lockPinEnabled = 0;

@@ -7,15 +7,10 @@
 #include <builtinFonts/exm_17_semi.h>
 #include <builtinFonts/exm_20_semi.h>
 #include <builtinFonts/exm_28_semi.h>
-#include <builtinFonts/exm_arc_64_light.h>
-#include <builtinFonts/exm_card_88_semi.h>
-#include <builtinFonts/exm_cardc_56_semi.h>
 #include <builtinFonts/exm_clock_112_light.h>
-#include <builtinFonts/exm_min_148_xbold.h>
-#include <builtinFonts/exm_retro_80_mono.h>
+#include <builtinFonts/exm_clock_80_light.h>
+#include <builtinFonts/exm_clock_112_xbold.h>
 #include <builtinFonts/exm_typo_148_light.h>
-#include <builtinFonts/exm_words_43_bold.h>
-#include <builtinFonts/exm_words_43_light.h>
 
 #include "fontIds.h"
 
@@ -25,11 +20,8 @@ namespace {
 #define EX_FACES(X)                                                                                          \
   X(F_14_SB, exm_14_semi, 14, true) X(F_17_SB, exm_17_semi, 17, true) X(F_20_SB, exm_20_semi, 20, true)       \
   X(F_28_SB, exm_28_semi, 28, true)                                                                          \
-  X(F_CLOCK_L, exm_clock_112_light, 112, false) X(F_CARD_SB, exm_card_88_semi, 88, false)                    \
-  X(F_CARDC_SB, exm_cardc_56_semi, 56, false) X(F_ARC_L, exm_arc_64_light, 64, false)                        \
-  X(F_MIN_148_XB, exm_min_148_xbold, 148, false) X(F_TYPO_L, exm_typo_148_light, 148, false)                 \
-  X(F_WORDS_43_L, exm_words_43_light, 43, false) X(F_WORDS_43_B, exm_words_43_bold, 43, false)               \
-  X(F_RETRO_MONO, exm_retro_80_mono, 80, false)
+  X(F_CLOCK_L, exm_clock_112_light, 112, false) X(F_CLOCK_XB, exm_clock_112_xbold, 112, false)                 \
+  X(F_CLOCK_S_L, exm_clock_80_light, 80, false) X(F_TYPO_L, exm_typo_148_light, 148, false)
 
 #define X(id, data, size, text) EpdFont(&data),
 EpdFont gFonts[] = {EX_FACES(X)};

@@ -39,12 +39,10 @@ bool isPt() {
   const auto lang = I18n::getInstance().getLanguage();
   return lang == Language::PT || lang == Language::P2;
 }
-// Prototype style names, in CLOCK_STYLE order.
+// Style names, in CLOCK_STYLE order.
 const char* styleName(uint8_t s) {
-  static const char* const PT[] = {"Clássico", "Digital retrô", "Cartões", "Palavras", "Minimalista", "Arco do dia",
-                                   "Tipográfico"};
-  static const char* const EN[] = {"Classic", "Retro digital", "Cards", "Words", "Minimalist", "Day arc",
-                                   "Typographic"};
+  static const char* const PT[] = {"Onda", "Órbita", "Contraste", "Diagonal", "Brilho", "Eclipse"};
+  static const char* const EN[] = {"Wave", "Orbit", "Contrast", "Diagonal", "Spark", "Eclipse"};
   if (s >= CrossPointSettings::CLOCK_STYLE_COUNT) s = 0;
   return isPt() ? PT[s] : EN[s];
 }

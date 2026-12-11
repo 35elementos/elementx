@@ -1,7 +1,10 @@
-# Manual do ElementX 1.0
+# Manual do ElementX 1.0 — Xteink X4 Pro
 
 O ElementX é um sistema para o leitor de e-books **Xteink X4 Pro** (tela de tinta eletrônica sensível ao toque).
 Este manual mostra como instalar, ler, ajustar o texto e usar as ferramentas do aparelho.
+
+> **Atenção: esta versão é só para o Xteink X4 Pro.** Não instale no Xteink X4, X3 ou X4 Classic: são aparelhos
+> diferentes e o sistema não funciona neles. Confira o modelo na caixa ou na etiqueta do aparelho antes de instalar.
 
 ---
 
@@ -9,7 +12,7 @@ Este manual mostra como instalar, ler, ajustar o texto e usar as ferramentas do 
 
 ### Primeira instalação (pelo computador)
 
-1. Baixe o arquivo do firmware (`elementx-x4pro.bin`) na página de versões do ElementX.
+1. Baixe o arquivo do firmware (`elementx-x4pro.bin`, feito só para o X4 Pro) na página de versões do ElementX.
 2. Ligue o aparelho, desbloqueie a tela e conecte-o ao computador com o cabo USB-C.
 3. No computador, abra o Chrome ou o Edge em **crosspointreader.com/#flash-tools**.
 4. Escolha o aparelho **Xteink X4 Pro**, clique em **Custom .bin** e selecione o arquivo baixado.

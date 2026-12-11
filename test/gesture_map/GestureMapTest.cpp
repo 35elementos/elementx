@@ -46,9 +46,21 @@ TEST(GestureMap, DragStartPriorityAndTapZones) {
   for (const auto& s : kSizes) {
     EXPECT_EQ(gesture::classifyDragStart(s.w, s.h, s.w / 2, 5), gesture::DragStart::PullDown) << s.name;
     EXPECT_EQ(gesture::classifyDragStart(s.w, s.h, s.w - 5, 5), gesture::DragStart::None) << s.name;  // corner
-    EXPECT_EQ(gesture::classifyTap(s.w, s.h, s.w / 2, s.h - 20), gesture::Zone::BottomSheet) << s.name;
+    EXPECT_NE(gesture::classifyTap(s.w, s.h, s.w / 2, s.h - 20), gesture::Zone::CornerBookmark) << s.name;
     EXPECT_EQ(gesture::classifyTap(s.w, s.h, s.w / 2, s.h / 2), gesture::Zone::CenterMenu) << s.name;
     EXPECT_EQ(gesture::classifyTap(s.w, s.h, 10, s.h / 2), gesture::Zone::PageTap) << s.name;
     EXPECT_EQ(gesture::classifyTap(s.w, s.h, s.w - 10, s.h / 2), gesture::Zone::PageTap) << s.name;
+  }
+}
+
+TEST(GestureMap, BottomSheetSwipe) {
+  for (const auto& s : kSizes) {
+    const int y0 = s.h - 20;
+    EXPECT_TRUE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, y0, s.w / 2, y0 - 60)) << s.name;
+    EXPECT_TRUE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, y0, s.w / 2 + 20, y0 - 60)) << s.name;
+    EXPECT_FALSE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, y0, s.w / 2, y0 - 39)) << s.name;        // too short
+    EXPECT_FALSE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, y0, s.w / 2 + 80, y0 - 50)) << s.name;   // horizontal swipe
+    EXPECT_FALSE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, s.h - 81, s.w / 2, s.h - 200)) << s.name;  // starts above band
+    EXPECT_FALSE(gesture::bottomSheetSwipe(s.w, s.h, s.w / 2, y0, s.w / 2, y0 + 60)) << s.name;        // downwards
   }
 }

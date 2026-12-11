@@ -576,6 +576,14 @@ bool MappedInputManager::wasTopEdgeDownSwipe() const {
   return wasEdgeSwipe(fui::ScreenEdge::Top);
 }
 
+bool MappedInputManager::wasBottomSheetSwipe() const {
+  int sx = 0, sy = 0, ex = 0, ey = 0;
+  if (!decodeSwipe(sx, sy, ex, ey)) return false;
+  const bool hit = gesture::bottomSheetSwipe(renderer.getScreenWidth(), renderer.getScreenHeight(), sx, sy, ex, ey);
+  if (hit) rememberTouchHeldTime();
+  return hit;
+}
+
 bool MappedInputManager::wasBottomEdgeUpSwipe() const { return wasEdgeSwipe(fui::ScreenEdge::Bottom); }
 
 bool MappedInputManager::wasMenuGesture() const { return wasTopEdgeDownSwipe(); }

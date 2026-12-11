@@ -187,6 +187,10 @@ class MappedInputManager {
   bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
   bool wasTopEdgeDownSwipe() const;
   bool wasBottomEdgeUpSwipe() const;
+ public:
+  // Reader text sheet: vertical swipe up from the bottom 80 px (gesture::bottomSheetSwipe).
+  bool wasBottomSheetSwipe() const;
+ private:
   // Fetch the pending swipe (if any) and map both endpoints to logical screen coords
   bool decodeSwipe(int& sx, int& sy, int& ex, int& ey) const;
 #if FREEINK_CAP_TOUCH

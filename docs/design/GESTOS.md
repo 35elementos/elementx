@@ -11,7 +11,7 @@ Fonte única no código: `src/GestureMap.h` (geometria inteira sobre a largura/a
 | Arrasto de borda: brilho / temperatura | faixa de 26 px na borda direita (brilho) ou esquerda (temperatura; troca com "Inverter bordas"), `96 <= y < H-100` (nunca chega ao canto nem ao rodapé) | Não invade a banda do puxar-do-topo nem a de baixo. |
 | Pinça | dois dedos, em qualquer lugar | Ajusta o tamanho do texto (um degrau; dois se a pinça for grande). |
 | Toque longo em palavra | qualquer ponto do texto, fora do canto | Abre o cartão do dicionário direto. |
-| Toque na zona de baixo | `y >= H-100` | Abre a folha de texto ("Aa"). |
+| Deslizar PARA CIMA a partir da faixa de baixo | começa em `y >= H-80`, curso vertical >= 40 px e `subida >= 2·|dx|` | Abre a folha de texto ("Aa") direto; deslizar para baixo fecha. Tocar embaixo NÃO abre mais: vira página normal. Em placas sem tecla Home o gesto vence o "Home por deslize de baixo" (só dentro dos 80 px). |
 | Toque no centro | `22–78 % de W` e `12–88 % de H` | Abre o menu de toque. |
 | Toque / deslize de página | resto da tela; deslizar horizontal | Virar página (esquerda/direita conforme "Toque inverso"). |
 | Deslizar a folha para baixo | sobre a folha de texto aberta | Fecha a folha. |
@@ -25,7 +25,7 @@ Fonte única no código: `src/GestureMap.h` (geometria inteira sobre a largura/a
 3. Toque no canto (marcador).
 4. Arrasto de borda (luz).
 5. Toque longo em palavra.
-6. Toque na zona de baixo (folha de texto).
+6. Deslizar para cima da faixa de baixo (folha de texto).
 7. Toque no centro (menu).
 8. Toque/deslize de página (e links, que ficam abaixo do canto).
 

@@ -1128,7 +1128,7 @@ void EpubReaderActivity::loop() {
     }
   }
 
-  // Bookmark corner (invisible 44x52 target, top right) and the bottom zone (opens the Fonte sheet).
+  // Bookmark corner (top right) and the bottom swipe-up (opens the Fonte sheet).
   if (usesToolbarMenu() && section && SETTINGS.touchReaderControls && mappedInput.hasTouch()) {
     int cx = 0, cy = 0;
     if (mappedInput.wasScreenTapped(cx, cy)) {
@@ -1139,12 +1139,13 @@ void EpubReaderActivity::loop() {
         addBookmark();
         return;
       }
-      if (zone == gesture::Zone::BottomSheet) {
-        haptic_feedback::touchAction();
-        pendingManualTurn = 0;
-        openOverlay(Overlay::Text);
-        return;
-      }
+    }
+    // Text sheet: vertical swipe up from the bottom band (taps down there are plain page turns now).
+    if (mappedInput.wasBottomSheetSwipe()) {
+      haptic_feedback::touchAction();
+      pendingManualTurn = 0;
+      openOverlay(Overlay::Text);
+      return;
     }
   }
   const bool touchMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
@@ -3922,4 +3923,16 @@ CrossPointPosition EpubReaderActivity::getCurrentPosition() const {
     localPos.hasParagraphIndex = true;
   }
   return localPos;
+}
+
+// Boards without a Home key map a bottom-edge swipe up to Home. The reader claims the bottom-band swipe for the
+// text sheet first (the manager asks before the reader's own loop runs).
+bool EpubReaderActivity::handleHomeGesture() {
+  if (!SETTINGS.touchReaderControls || !mappedInput.wasBottomSheetSwipe()) return false;
+  if (overlay == Overlay::None && usesToolbarMenu() && section) {
+    haptic_feedback::touchAction();
+    pendingManualTurn = 0;
+    openOverlay(Overlay::Text);
+  }
+  return true;  // swallowed (also while an overlay is up: it must not exit the book)
 }

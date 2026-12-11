@@ -86,7 +86,13 @@ bool dockPress(int x, int y, Box& b, int& rad);
 // Instant tap feedback (B12-3), one implementation for every control: the control's box is inverted in the frame
 // buffer (black fill, white content, whatever was drawn there) and one FAST partial refresh shows it. The caller then
 // runs the action, whose normal repaint restores the screen. Skipped for sliders and reader page turns.
-void pressFlash(const GfxRenderer& r, Box b, int rad = 16);
+// Inverts b and pushes one FAST refresh. Returns false (and draws nothing) when the screen is busy: the guard below
+// refuses while the render task is painting, so the flash cannot tear a screen that is still being drawn.
+bool pressFlash(const GfxRenderer& r, Box b, int rad = 16);
+// Screen-access guard for pressFlash: called with true to acquire (return false to skip the flash), then with false
+// to release. The firmware installs a try-lock on the render mutex; the host preview leaves it unset.
+using PressGuard = bool (*)(bool acquire);
+void setPressGuard(PressGuard guard);
 
 // Touch-down tracker: feed it the live finger position every loop. On the first contact it asks `resolve(x, y, box,
 // rad)` for the control under the finger and draws the pressed frame once per touch.
@@ -98,10 +104,7 @@ class PressTracker {
     tried_ = true;
     Box b{0, 0, 0, 0};
     int rad = 16;
-    if (resolve(x, y, b, rad) && b.w > 0) {
-      pressFlash(r, b, rad);
-      shown_ = true;
-    }
+    if (resolve(x, y, b, rad) && b.w > 0) shown_ = pressFlash(r, b, rad);
   }
   // Touch finished (tap, swipe or cancel). True when a pressed frame is still on the panel and the caller must repaint
   // (a tap that runs an action repaints anyway; pass the result to requestUpdate() otherwise).

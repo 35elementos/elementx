@@ -66,7 +66,7 @@ class LibraryGridActivity final : public Activity {
   int ctrlAt(int x, int y) const;
   int searchShift() const { return searchOpen ? ex::Y(52) : 0; }
   int controlsCY() const { return 122 + searchShift(); }
-  void dockAction(int index);
+  bool dockAction(int index);  // true when it navigated away
   std::string groupName(const std::string& path, bool pt) const;
 
   library::LibraryIndexFile index;

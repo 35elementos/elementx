@@ -25,7 +25,7 @@ class ExShellActivity final : public Activity {
   void push(int page);
   void pop();
   void launch(int act);
-  void dockAction(int index);
+  bool dockAction(int index);  // true when it navigated away
   void handleTap(int x, int y);
   void focusMove(int dir);
   void turnedPage();

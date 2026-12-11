@@ -573,7 +573,7 @@ void HomeActivity::openDock(int index) {
     case ex::DOCK_READING: hasContinueReading ? onRecentBookSelected(recentBooks[0].path) : onLibraryOpen(); break;
     case ex::DOCK_TOOLS: activityManager.goToTools(); break;
     case ex::DOCK_SETTINGS: onSettingsOpen(); break;
-    default: break;  // Início: already here
+    default: requestUpdate(); break;  // Início: already here; repaint away the pressed frame
   }
 }
 

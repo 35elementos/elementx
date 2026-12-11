@@ -249,9 +249,18 @@ void dock(const GfxRenderer& r, int active, int focus) {
   }
 }
 
-void pressFlash(const GfxRenderer& r, Box b, int rad) {
+namespace {
+PressGuard gPressGuard = nullptr;
+}  // namespace
+
+void setPressGuard(PressGuard guard) { gPressGuard = guard; }
+
+bool pressFlash(const GfxRenderer& r, Box b, int rad) {
+  if (gPressGuard && !gPressGuard(true)) return false;
   r.invertRoundedRect(b.x, b.y, b.w, b.h, rad);
   r.displayBuffer(HalDisplay::FAST_REFRESH);
+  if (gPressGuard) gPressGuard(false);
+  return true;
 }
 
 void listRow(const GfxRenderer& r, Box b, Ic id, const char* title, const char* subtitle, bool focus) {

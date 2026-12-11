@@ -166,16 +166,18 @@ void ExShellActivity::render(RenderLock&&) {
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
-void ExShellActivity::dockAction(int index) {
+// True when the button navigated away (its new screen replaces the pressed frame).
+bool ExShellActivity::dockAction(int index) {
   switch (index) {
-    case ex::DOCK_HOME: onGoHome(); break;
-    case ex::DOCK_LIBRARY: activityManager.goToLibrary(); break;
+    case ex::DOCK_HOME: onGoHome(); return true;
+    case ex::DOCK_LIBRARY: activityManager.goToLibrary(); return true;
     case ex::DOCK_READING:
-      if (!RECENT_BOOKS.getBooks().empty()) onSelectBook(RECENT_BOOKS.getBooks().front().path);
-      break;
-    case ex::DOCK_TOOLS: activityManager.goToTools(); break;
-    case ex::DOCK_SETTINGS: activityManager.goToSettings(); break;
-    default: break;
+      if (RECENT_BOOKS.getBooks().empty()) return false;
+      onSelectBook(RECENT_BOOKS.getBooks().front().path);
+      return true;
+    case ex::DOCK_TOOLS: activityManager.goToTools(); return true;
+    case ex::DOCK_SETTINGS: activityManager.goToSettings(); return true;
+    default: return false;
   }
 }
 
@@ -195,16 +197,12 @@ void ExShellActivity::focusMove(int dir) {
 
 void ExShellActivity::handleTap(int x, int y) {
   using ex::Box;
-  press_.release();  // the action's own repaint replaces the pressed frame
+  const bool flashed = press_.release();  // the action's own repaint replaces the pressed frame
   const Box d = ex::dockBox();
   if (y >= d.y - 4 && y < d.y + d.h + 4) {
-    for (int i = 0; i < ex::DOCK_COUNT; i++) {
-      const Box b = ex::dockButton(i);
-      if (x >= b.x - ex::X(3) && x < b.x + ex::X(55) - ex::X(3)) {
-        dockAction(i);
-        return;
-      }
-    }
+    // Same hit zones as the pressed frame (ex::dockPress); a button that does not navigate repaints it away.
+    const int i = ex::dockIndexAt(x, y);
+    if (!(i >= 0 && dockAction(i)) && flashed) requestUpdate();
     return;
   }
   if (page_.popupOpen()) {

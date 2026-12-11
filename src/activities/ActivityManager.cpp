@@ -11,6 +11,7 @@
 #include <VectorFontSupport.h>
 
 #include <algorithm>
+#include <optional>
 
 #include "Activity.h"
 #include "CrossPointSettings.h"
@@ -46,7 +47,23 @@ ActivityManager::ActivityManager(GfxRenderer& renderer, MappedInputManager& mapp
 
 ActivityManager::~ActivityManager() { assert(false); /* should never be called */ }
 
+// ex::pressFlash guard: a pressed frame is drawn only while no screen render is in progress (try-lock, never waits).
+// Without it, a quick tap right after a navigation inverted and refreshed the panel while the render task was still
+// painting the new screen, tearing it and leaving pressed frames behind. Main task only.
+static bool pressFlashGuard(bool acquire) {
+  static std::optional<RenderLock> held;
+  if (!acquire) {
+    held.reset();
+    return true;
+  }
+  held.emplace(RenderLock::Mode::Try);
+  if (held->ownsLock()) return true;
+  held.reset();
+  return false;
+}
+
 void ActivityManager::begin() {
+  ex::setPressGuard(&pressFlashGuard);
 #if defined(configNUM_CORES) && configNUM_CORES > 1
   constexpr BaseType_t renderTaskCore = 1;
 #else

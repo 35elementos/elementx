@@ -588,19 +588,21 @@ int LibraryGridActivity::ctrlAt(int x, int y) const {
   return -1;
 }
 
-void LibraryGridActivity::dockAction(int index_) {
+// True when the button navigated away (its new screen replaces the pressed frame).
+bool LibraryGridActivity::dockAction(int index_) {
   switch (index_) {
-    case ex::DOCK_HOME: this->index.close(); onGoHome(); break;
+    case ex::DOCK_HOME: this->index.close(); onGoHome(); return true;
     case ex::DOCK_READING:
       if (!RECENT_BOOKS.getBooks().empty()) {
         const std::string path = RECENT_BOOKS.getBooks().front().path;
         this->index.close();
         onSelectBook(path);
+        return true;
       }
-      break;
-    case ex::DOCK_TOOLS: this->index.close(); activityManager.goToTools(); break;
-    case ex::DOCK_SETTINGS: this->index.close(); activityManager.goToSettings(); break;
-    default: break;
+      return false;
+    case ex::DOCK_TOOLS: this->index.close(); activityManager.goToTools(); return true;
+    case ex::DOCK_SETTINGS: this->index.close(); activityManager.goToSettings(); return true;
+    default: return false;
   }
 }
 
@@ -620,16 +622,12 @@ bool LibraryGridActivity::pressResolve(int x, int y, Box& b, int& rad) const {
 }
 
 void LibraryGridActivity::handleTap(int x, int y) {
-  press_.release();  // the action's repaint replaces the pressed frame
+  const bool flashed = press_.release();  // the action's repaint replaces the pressed frame
   const Box d = ex::dockBox();
   if (y >= d.y - 4 && y < d.y + d.h + 4) {
-    for (int i = 0; i < ex::DOCK_COUNT; i++) {
-      const Box b = ex::dockButton(i);
-      if (x >= b.x - ex::X(3) && x < b.x + ex::X(55) - ex::X(3)) {
-        dockAction(i);
-        return;
-      }
-    }
+    // Same hit zones as the pressed frame (ex::dockPress); a button that does not navigate repaints it away.
+    const int i = ex::dockIndexAt(x, y);
+    if (!(i >= 0 && dockAction(i)) && flashed) requestUpdate();
     return;
   }
   if (prevBox.w > 0 && prevBox.contains(x, y)) return scrollTo(anchor - 1);

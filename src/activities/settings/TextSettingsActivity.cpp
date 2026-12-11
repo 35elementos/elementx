@@ -32,7 +32,7 @@ constexpr StrId LAYOUT_ROW_NAME_IDS[] = {
 // ElementX: the four fixed orientations shown in the Aa Layout tab, in ORIENTATION enum order.
 constexpr StrId ORIENTATION_ROW_IDS[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
                                          StrId::STR_LANDSCAPE_CCW};
-constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_FOCUS_READING, StrId::STR_BIONIC_READING,
+constexpr StrId STYLE_ROW_NAME_IDS[] = {StrId::STR_BIONIC_READING,
                                         StrId::STR_HYPHENATION_NO_PREVIEW, StrId::STR_EMBEDDED_STYLE_NO_PREVIEW,
                                         StrId::STR_TEXT_AA_NO_PREVIEW};
 
@@ -562,14 +562,12 @@ std::string TextSettingsActivity::layoutValueText(int row) const {
 
 void TextSettingsActivity::confirmStyleRow(int row) {
   switch (static_cast<StyleRow>(row)) {
-    case StyleRow::FocusReading:
-      SETTINGS.focusReadingEnabled = !SETTINGS.focusReadingEnabled;
-      if (SETTINGS.focusReadingEnabled) SETTINGS.bionicReadingEnabled = 0;
+    case StyleRow::BionicReading: {
+      const bool on = SETTINGS.bionicReadingEnabled || SETTINGS.focusReadingEnabled;
+      SETTINGS.bionicReadingEnabled = on ? 0 : 1;
+      SETTINGS.focusReadingEnabled = 0;
       break;
-    case StyleRow::BionicReading:
-      SETTINGS.bionicReadingEnabled = !SETTINGS.bionicReadingEnabled;
-      if (SETTINGS.bionicReadingEnabled) SETTINGS.focusReadingEnabled = 0;
-      break;
+    }
     case StyleRow::Hyphenation:
       SETTINGS.hyphenationEnabled = !SETTINGS.hyphenationEnabled;
       break;
@@ -589,10 +587,8 @@ void TextSettingsActivity::confirmStyleRow(int row) {
 
 bool TextSettingsActivity::styleRowChecked(int row) const {
   switch (static_cast<StyleRow>(row)) {
-    case StyleRow::FocusReading:
-      return SETTINGS.focusReadingEnabled;
     case StyleRow::BionicReading:
-      return SETTINGS.bionicReadingEnabled;
+      return SETTINGS.bionicReadingEnabled || SETTINGS.focusReadingEnabled;
     case StyleRow::Hyphenation:
       return SETTINGS.hyphenationEnabled;
     case StyleRow::EmbeddedStyle:

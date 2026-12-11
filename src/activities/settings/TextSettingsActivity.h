@@ -41,7 +41,8 @@ class TextSettingsActivity final : public UiTabListActivity {
     Orientation,  // ElementX: page rotation (4 orientations) lives in the Aa menu, not the reader toolbar.
     Count
   };
-  enum class StyleRow { FocusReading, BionicReading, Hyphenation, EmbeddedStyle, AntiAliasing, Count };
+  // Focus Reading is the same effect as Bionic Reading (bold word starts), so only Bionic is offered.
+  enum class StyleRow { BionicReading, Hyphenation, EmbeddedStyle, AntiAliasing, Count };
 
   // --- UiTabListActivity contract ---
   int listCount() const override;

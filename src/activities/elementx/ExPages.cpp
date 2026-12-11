@@ -268,7 +268,6 @@ void buildTools(ex::Page& p, const Env& e) {
        [&e] { e.push(P_SOON_HIGHLIGHTS); });
   tile(Ic::BookText, "Cat\xC3\xA1logos OPDS", "Baixar livros de servidores", [&e] { e.launch(A_OPDS); });
   tile(Ic::Book, "Calibre", "Enviar e receber do PC", [&e] { e.launch(A_CALIBRE); });
-  tile(Ic::Sliders, "Calculadora", "Mini-app embutido", [&e] { e.push(P_SOON_CALC); });
   tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "\xC3\x81lbum da tela de bloqueio", [&e] { e.push(P_WALLPAPERS); });
   tile(Ic::Refresh, "Sincronizar", "Progresso entre aparelhos", [&e] { e.push(P_CONTA); });
   tile(Ic::Check, "Vers\xC3\xA3o de teste 1",
@@ -652,7 +651,6 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_TRANSFER: buildTransfer(p, e); break;
     case P_SOON_STATS: buildSoon(p, "Estat\xC3\xADsticas de leitura", ex::Ic::Chart, "As estat\xC3\xADsticas de leitura chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_SOON_HIGHLIGHTS: buildSoon(p, "Destaques e vocabul\xC3\xA1rio", ex::Ic::Bookmark, "Os destaques e o vocabul\xC3\xA1rio chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
-    case P_SOON_CALC: buildSoon(p, "Calculadora", ex::Ic::Sliders, "A calculadora embutida chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_SOON_TEST1: buildSoon(p, "Vers\xC3\xA3o de teste 1", ex::Ic::Check, "A pr\xC3\xA9via clic\xC3\xA1vel da vers\xC3\xA3o de teste chega em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
     case P_WALLPAPERS: buildWallpapers(p, e); break;
     case P_SET_ROOT: buildSettingsRoot(p, e); break;

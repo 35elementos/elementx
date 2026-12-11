@@ -10,7 +10,7 @@ OUT, SPEC = os.path.join(HERE, "out"), os.path.join(ROOT, "docs/design/screens")
 P = os.path.join(ROOT, "build/preview/preview")
 SD = os.path.join(ROOT, "build/preview/fakesd")
 # page ids (expages::PageId)
-TOOLS, TRANSFER, SOON_STATS, SOON_HIGH, SOON_CALC, SOON_TEST, WALLPAPERS, SET_ROOT, CONTA, GERAL, SETUP, AVANCADO, TELA, CENTRAL, REDE, BOTOES, LEITURA, SOBRE, CREDITOS = range(19)
+TOOLS, TRANSFER, SOON_STATS, SOON_HIGH, SOON_TEST, WALLPAPERS, SET_ROOT, CONTA, GERAL, SETUP, AVANCADO, TELA, CENTRAL, REDE, BOTOES, LEITURA, SOBRE, CREDITOS = range(18)
 
 def render(name, page, scroll=0, extra=()):
     out = os.path.join(OUT, name + ".png")

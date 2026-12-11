@@ -41,7 +41,6 @@ enum class Ic : uint8_t {
   Close,
   Library,
   Settings,
-  Calculator,
   Cloud,
   Usb,
   Highlighter,

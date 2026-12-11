@@ -13,7 +13,6 @@ enum PageId : int {
   P_TRANSFER,
   P_SOON_STATS,
   P_SOON_HIGHLIGHTS,
-  P_SOON_CALC,
   P_SOON_TEST1,
   P_WALLPAPERS,
   P_SET_ROOT,  // every id from here on is an Ajustes page (dock = Ajustes)

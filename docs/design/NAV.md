@@ -25,14 +25,13 @@ Leitura [dock 3 — dock hidden]
  ├─ pinch ─► font size live
  └─ swipe down from status bar ─► Control Center (also from any screen)
 
-Ferramentas [dock 4] = "Caixa de ferramentas" (10 tiles)
+Ferramentas [dock 4] = "Caixa de ferramentas" (9 tiles)
  ├─ Arquivos ─► Arquivos (folders list, search, Atualizar)            [back→Ferramentas]
  ├─ Transferência ─► tabs Nuvem | Modo USB                            [back→Ferramentas]
  ├─ Estatísticas ─► tabs Semana | Mês | Ano                           [back→Ferramentas]
  ├─ Destaques e vocabulário ─► list; item→Reader at page; "Exportar em Markdown" [back→Ferramentas]
  ├─ Catálogos OPDS ─► Ajustes▸OPDS (back→Ajustes menu)
  ├─ Calibre ─► Ajustes▸Calibre
- ├─ Calculadora ─► toggles inline calculator below the grid
  ├─ Papéis de parede ─► Ajustes▸Tela (scroll to wallpapers)
  ├─ Sincronizar ─► Ajustes▸Conta
  └─ Versão de teste 1 (full-width) ─► list of 12 items; each opens a target screen (see SPEC) [back→Ferramentas]

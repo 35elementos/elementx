@@ -41,3 +41,7 @@ O código original do Muse (ramo `muse-original`) foi integrado por merge em `el
 ## Menus sem rolagem (regra global do dono)
 
 Menus sem rolagem: nenhum menu ou tela de ajustes rola; quando não couber, dividir em submenus (máx. 5–6 linhas por tela); títulos de linha 17–18 px e descrições 13–14 px; listas de conteúdo (livros, capítulos, arquivos, destaques, vocabulário) usam paginação por página inteira com indicador "x/y" em vez de rolagem; Caixa de ferramentas cabe numa tela. (Implementação prevista em B3.)
+
+## Calculadora removida
+
+Calculadora removida da Caixa de ferramentas (decisão do dono). A caixa tem 9 blocos; a faixa larga "Versão de teste 1" é mantida.

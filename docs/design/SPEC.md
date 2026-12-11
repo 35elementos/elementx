@@ -63,7 +63,7 @@ Behaviours:
 - Dark mode variant: screenshot biblioteca-modo-escuro.
 
 ---------------------------------------------------------------
-## 3. Caixa de ferramentas — dock 4 — screenshots ferramentas-p1/p2, ferramentas-calculadora-*
+## 3. Caixa de ferramentas — dock 4 — screenshots ferramentas-p1/p2
 Header: back chevron (38 circle) + h2 "Caixa de ferramentas" 19/600 (back → Desktop). Grid 2 columns gap 11 margin-top 14; tile (glass r22, padding 15x13, column gap 9, h≈114): 40 circle icon (neumorphic, g61) + title b 13.5/700 + small 11/500 g107 (line-height 1.35). Tiles in order (icon | title | subtitle | action):
 1. folder | Arquivos | Navegador do cartão microSD | → Arquivos
 2. transfer | Transferência | Nuvem e modo USB | → Transferência
@@ -71,12 +71,9 @@ Header: back chevron (38 circle) + h2 "Caixa de ferramentas" 19/600 (back → De
 4. mark | Destaques e vocabulário | Trechos marcados e palavras salvas | → Destaques
 5. dict | Catálogos OPDS | Baixar livros de servidores | → Ajustes▸OPDS
 6. book | Calibre | Enviar e receber do PC | → Ajustes▸Calibre
-7. sliders | Calculadora | Mini-app embutido | toggles calculator panel under grid
 8. display | Papéis de parede | Álbum da tela de bloqueio | → Ajustes▸Tela
 9. sync (refresh) | Sincronizar | Progresso entre aparelhos | → Ajustes▸Conta
 10. check | Versão de teste 1 | Prévia clicável do que vai para o aparelho · toque em cada item para testar | → Versão de teste 1 (spans both columns, row layout, icon left)
-**Calculadora** (glass r22 padding 14, below grid, toggles on tile tap): display right-aligned 27/700 in inset field (min-h 52, r14, shows "0" initially); 4-column key grid gap 8, keys 46px high circles (r50%) 16/700: row1 `C ± % ÷`, row2 `7 8 9 ×`, row3 `4 5 6 −`, row4 `1 2 3 +`, row5 `0 . ⌫ =`; operators (÷ × − + % ±) text g26; "=" dark gradient white. Logic: digits append (leading 0 replaced); "." once; C reset; ⌫ delete last (min "0"); ± toggle sign; % divides by 100; operator chains evaluate previous; ÷0 keeps value; results rounded to 1e-10.
-
 ## 3.1 Arquivos — screenshots arquivos*
 Header back (→ Ferramentas) + "Arquivos". Caption "Cartão microSD · toque em uma pasta para abrir (demonstração)" 12/500 g107. Search input "Buscar pasta" (pill; filters by name). Glass list (padding 6) of folder rows (file-row: 38 radius-12 icon tile with folder 20; name 13.5/600; description 11/500 g107; right count pill "<n> itens" 11/700 g161 on g221). Rows (name – description – count): AppFiles – Dados dos mini-apps – 12 | Fonts – Fontes instaladas – 18 | Pushed Books – Livros recebidos do celular – 6 | Pushed Fonts – Fontes recebidas – 3 | Pushed Images – Imagens recebidas – 9 | screenshots – Capturas de tela – 4 | wallpaper – Álbum da tela de bloqueio – 7 | XTApps – Mini-apps instalados – 5. Empty: "Nenhuma pasta encontrada." Bottom row: button "Atualizar" (flex 1) + "<total> arquivos no total" (total = 64) 12/700 g107. Tap folder → toast `Pasta “<nome>” (demonstração)` (folders do NOT open). Atualizar → toast `Arquivos atualizados · 64 no total`.
 
@@ -409,8 +406,6 @@ Logo card: 54x54 rounded-square logo (X cross strokes + dot), "Element**X**" 19/
 - 39-biblioteca-modo-escuro.png
 - 40-ferramentas-p1.png
 - 41-ferramentas-p2.png
-- 42-ferramentas-calculadora-aberta.png
-- 43-ferramentas-calculadora-7x8.png
 - 44-arquivos.png
 - 45-arquivos-busca-pushed.png
 - 46-arquivos-busca-vazia.png

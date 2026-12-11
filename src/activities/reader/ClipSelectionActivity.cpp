@@ -444,6 +444,15 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   result.wordCount = static_cast<uint16_t>(last - first + 1);
   result.startOffset = UINT32_MAX;
   result.endOffset = 0;
+  if (words[first].pageOffset == currentPageOffset && words[last].pageOffset == currentPageOffset) {
+    int minY = INT32_MAX, maxY = 0;
+    for (int i = first; i <= last; ++i) {
+      minY = std::min<int>(minY, words[i].y + textOffset());
+      maxY = std::max<int>(maxY, words[i].y + textOffset() + words[i].height);
+    }
+    result.anchorTop = static_cast<int16_t>(minY);
+    result.anchorBottom = static_cast<int16_t>(maxY);
+  }
   for (int i = first; i <= last; ++i) {
     if (words[i].startOffset == UINT32_MAX || words[i].endOffset == UINT32_MAX) {
       result.startOffset = result.endOffset = UINT32_MAX;
@@ -585,9 +594,9 @@ void ClipSelectionActivity::drawCard() const {
       renderer.fillRoundedRect(b.x + 2, b.y + 2, b.width - 4, b.height - 4, radius - 2, Color::Black);
       renderer.fillRoundedRect(b.x + 3, b.y + 3, b.width - 6, b.height - 6, radius - 3, Color::White);
     }
-    const std::string label = ex::fit(renderer, ex::F_14_SB, cardLabels[i].c_str(), b.width - 16);
-    ex::textCY(renderer, ex::F_14_SB, b.x + b.width / 2, b.y + b.height / 2, label.c_str(), ex::Align::Center,
-               !primary);
+    static constexpr ex::Ic kIcons[] = {ex::Ic::BookText, ex::Ic::Highlighter, ex::Ic::Copy, ex::Ic::MoveH};
+    ex::iconCenter(renderer, kIcons[static_cast<int>(cardChoices[i])], 24, b.x + b.width / 2, b.y + b.height / 2,
+                   !primary);
   }
 }
 
@@ -693,7 +702,11 @@ void ClipSelectionActivity::loop() {
       // The long-press that opened the selection just ended: open the card
       // on the anchored word instead of leaving bare handles behind.
       ignoreInitialTouch = false;
-      if (rangeStart >= 0) showSelectionCard();
+      if (rangeStart >= 0 && directLookup && mode == Mode::Clip && initialX >= 0) {
+        confirmSelection(ClippingResult::Action::Lookup);  // long-press on a word: dictionary card at once
+      } else if (rangeStart >= 0 && !extendOnly) {
+        showSelectionCard();
+      }
     }
     return;
   }

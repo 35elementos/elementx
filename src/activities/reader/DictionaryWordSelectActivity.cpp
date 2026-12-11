@@ -9,6 +9,7 @@
 #include "CrossPointSettings.h"
 #include "DictionaryDefinitionActivity.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExUi.h"
 
 namespace {
 
@@ -97,6 +98,7 @@ void DictionaryWordSelectActivity::performLookup() {
     // instead of a separate full screen. The page moved out above is the
     // card's background; it is released when the popup closes or expands.
     activity->enablePopup(std::move(background), marginLeft, marginTop, fontId);
+    activity->setAnchor(anchorTop, anchorBottom);
     startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
       setResult(ActivityResult{result});
       finish();
@@ -106,6 +108,11 @@ void DictionaryWordSelectActivity::performLookup() {
   // Name the failure: a genuine miss is "Not found"; a word that WAS found but
   // couldn't be read is a real error — and we distinguish decompression from a
   // low-memory allocation from a generic read error.
+  if (!ok && indexResult == Dictionary::IndexResult::Ok) {
+    // No dictionary installed (or it cannot be opened): the same card, with "Sem definicao" and the icon row.
+    openNotFoundCard();
+    return;
+  }
   if (!ok) {
     popup = Popup::Error;
     // An index build allocates a scan buffer, so it fails the same way lookups
@@ -138,13 +145,39 @@ void DictionaryWordSelectActivity::performLookup() {
         break;
       case Dictionary::LookupResult::NotFound:
       default:
-        popup = Popup::NotFound;
-        popupMsg = StrId::STR_DICT_NOT_FOUND;
-        break;
+        openNotFoundCard();
+        return;
     }
   }
   popupTime = millis();
   requestUpdate();
+}
+
+// Not found / no dictionary: the definition card with a short "Sem definicao" line, so Destacar, Copiar and Estender
+// still work on the word.
+void DictionaryWordSelectActivity::openNotFoundCard() {
+  std::unique_ptr<Page> background;
+  {
+    RenderLock lock;
+    popup = Popup::None;
+    background = std::move(page);
+  }
+  auto activity = makeUniqueNoThrow<DictionaryDefinitionActivity>(
+      renderer, mappedInput, lookupText, std::string(ex::T("Sem defini\xC3\xA7\xC3\xA3o", "No definition")), false);
+  if (!activity) {
+    popup = Popup::Error;
+    popupMsg = StrId::STR_DICT_LOW_MEMORY;
+    popupTime = millis();
+    requestUpdate();
+    return;
+  }
+  activity->setNotFoundCard();
+  activity->enablePopup(std::move(background), marginLeft, marginTop, fontId);
+  activity->setAnchor(anchorTop, anchorBottom);
+  startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
+    setResult(ActivityResult{result});
+    finish();
+  });
 }
 
 void DictionaryWordSelectActivity::loop() {

@@ -26,6 +26,12 @@ class DictionaryWordSelectActivity final : public Activity {
         lookupText(std::move(lookupText)),
         vocabulary(std::move(vocabularyContext)) {}
 
+  // Screen rows of the looked-up word: the definition card sits below / above them.
+  void setAnchor(int top, int bottom) {
+    anchorTop = top;
+    anchorBottom = bottom;
+  }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -34,11 +40,14 @@ class DictionaryWordSelectActivity final : public Activity {
   enum class Popup : uint8_t { None, Busy, NotFound, Error };
 
   void performLookup();
+  void openNotFoundCard();
 
   std::unique_ptr<Page> page;
   const int marginLeft;
   const int marginTop;
   int fontId = 0;
+  int anchorTop = -1;
+  int anchorBottom = -1;
 
   std::string lookupText;
   // Book context for the vocabulary history; empty when the caller has none

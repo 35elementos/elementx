@@ -51,6 +51,9 @@ struct ClippingResult {
   uint16_t wordCount = 0;
   uint32_t startOffset = UINT32_MAX;
   uint32_t endOffset = UINT32_MAX;
+  // Screen rows (px) of the selected words on the current page: the dictionary card sits above or below them.
+  int16_t anchorTop = -1;
+  int16_t anchorBottom = -1;
 };
 
 struct ProgressChangeResult {
@@ -81,6 +84,8 @@ struct FootnoteResult {
 // the full-screen definition never produces it.
 struct DictionaryResult {
   bool highlightRequested = false;
+  bool copyRequested = false;    // icon row: Copiar
+  bool extendRequested = false;  // icon row: Estender (back to the selection with handles)
 };
 
 struct FilePathResult {

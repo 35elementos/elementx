@@ -498,7 +498,7 @@ void EpubReaderActivity::openDictionaryWordSelect() {
 }
 
 void EpubReaderActivity::startClipSelection(const int initialX, const int initialY,
-                                            const ClipSelectionActivity::Mode mode) {
+                                            const ClipSelectionActivity::Mode mode, const bool extendFromWord) {
   if (!section || !epub || section->currentPage < 0 || section->currentPage >= section->pageCount) return;
 
   const int pageNumber = section->currentPage;
@@ -552,12 +552,13 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
+  if (activity && extendFromWord) activity->setExtendFromWord();
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
     requestUpdate();
     return;
   }
-  startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
+  startActivityForResult(std::move(activity), [this, initialX, initialY, spineIndex, pageNumber, pageCount, layoutSignature,
                                                bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
     // Returning from word/clip selection restarts the auto-turn interval:
@@ -624,11 +625,24 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
         requestUpdate();
         return;
       }
+      lookup->setAnchor(clipping.anchorTop, clipping.anchorBottom);
       startActivityForResult(std::move(lookup), [this, clipping, spineIndex, pageNumber, pageCount, layoutSignature,
-                                                 bookTitle, author, chapterTitle](const ActivityResult& result) {
+                                                 bookTitle, author, chapterTitle, initialX, initialY](const ActivityResult& result) {
         // Returning from the dictionary restarts the auto-turn interval:
         // the loop was suspended while the definition was on screen.
         lastPageTurnTime = millis();
+        if (const auto* dr = std::get_if<DictionaryResult>(&result.data); dr && dr->copyRequested) {
+          const bool ok = Storage.writeFile("/Clipboard.txt", String(clipping.text.c_str()));
+          clippingMessage = ok ? StrId::STR_COPIED : StrId::STR_COPY_FAILED;
+          showClippingMessage = true;
+          clippingMessageTime = millis();
+          requestUpdate();
+          return;
+        }
+        if (const auto* dr = std::get_if<DictionaryResult>(&result.data); dr && dr->extendRequested) {
+          startClipSelection(initialX, initialY, ClipSelectionActivity::Mode::Clip, /*extendFromWord=*/true);
+          return;
+        }
         if (const auto* dictResult = std::get_if<DictionaryResult>(&result.data);
             dictResult && dictResult->highlightRequested) {
           // ElementX: the definition popup asked to highlight the passage

@@ -46,7 +46,7 @@ constexpr int POPUP_CARD_HEIGHT_PERCENT = 54;  // of the viewable height: compac
 constexpr int POPUP_CARD_CORNER_RADIUS = 22;
 constexpr int POPUP_CARD_BORDER_WIDTH = 1;  // ElementX hairline
 constexpr int POPUP_CARD_HEADER_HEIGHT = 54;
-constexpr int POPUP_CARD_FOOTER_HEIGHT = 64;
+constexpr int POPUP_CARD_FOOTER_HEIGHT = 74;
 constexpr int POPUP_CARD_PADDING = 18;
 constexpr int POPUP_CARD_BODY_TOP_GAP = 8;
 constexpr int POPUP_CARD_FOOTER_GAP = 8;
@@ -180,8 +180,26 @@ Rect DictionaryDefinitionActivity::cardRect() const {
   const int viewY = std::max(top, isInverted ? metrics.buttonHintsHeight : 0);
   const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
   const int width = std::min(viewWidth - 2 * POPUP_CARD_SIDE_MARGIN, POPUP_CARD_MAX_WIDTH);
-  const int height = viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
-  return Rect(viewX + (viewWidth - width) / 2, viewY + (viewHeight - height) / 2, width, height);
+  constexpr int kGap = 14;  // between the word and the card
+  const int cardX = viewX + (viewWidth - width) / 2;
+  const int below = viewY + viewHeight - (anchorBottom + kGap);
+  const int above = anchorTop - kGap - viewY;
+  if (anchorTop < 0) {
+    const int h = popupH > 0 ? popupH : viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
+    return Rect(cardX, viewY + (viewHeight - h) / 2, width, h);
+  }
+  const int h = popupH > 0 ? popupH : std::max(below, above);
+  // Below the word when it fits there, above otherwise.
+  if (below >= h) return Rect(cardX, anchorBottom + kGap, width, h);
+  return Rect(cardX, std::max(viewY, anchorTop - kGap - h), width, h);
+}
+
+// Tallest card the screen allows around the word (the larger of the room above and below it).
+static int popupMaxHeight(const GfxRenderer& renderer, int viewY, int viewHeight, int anchorTop, int anchorBottom) {
+  (void)renderer;
+  if (anchorTop < 0) return viewHeight * POPUP_CARD_HEIGHT_PERCENT / 100;
+  constexpr int kGap = 14;
+  return std::max(viewY + viewHeight - (anchorBottom + kGap), anchorTop - kGap - viewY);
 }
 
 bool DictionaryDefinitionActivity::pointInCard(const int x, const int y) const {
@@ -200,16 +218,15 @@ Rect DictionaryDefinitionActivity::cardFooterButtonRect(const int index) const {
   const int innerWidth = card.width - 2 * POPUP_CARD_PADDING;
   const int buttonWidth =
       (innerWidth - (POPUP_CARD_FOOTER_BUTTONS - 1) * POPUP_CARD_FOOTER_GAP) / POPUP_CARD_FOOTER_BUTTONS;
-  const int buttonHeight = POPUP_CARD_FOOTER_HEIGHT - POPUP_CARD_BODY_TOP_GAP - POPUP_CARD_PADDING;
+  const int buttonHeight = POPUP_CARD_FOOTER_HEIGHT - POPUP_CARD_BODY_TOP_GAP - POPUP_CARD_PADDING + 10;
   return Rect(card.x + POPUP_CARD_PADDING + index * (buttonWidth + POPUP_CARD_FOOTER_GAP),
               footerY + POPUP_CARD_BODY_TOP_GAP, buttonWidth, buttonHeight);
 }
 
 DictionaryDefinitionActivity::CardAction DictionaryDefinitionActivity::cardActionAt(const int x, const int y) const {
-  // Footer buttons, left to right: highlight the passage, expand to the
-  // full-screen definition, close the card.
-  static constexpr CardAction kFooterActions[POPUP_CARD_FOOTER_BUTTONS] = {CardAction::Highlight, CardAction::ViewAll,
-                                                                           CardAction::Close};
+  // Icon row, left to right: highlight (Destacar), copy (Copiar), extend the selection (Estender).
+  static constexpr CardAction kFooterActions[POPUP_CARD_FOOTER_BUTTONS] = {CardAction::Highlight, CardAction::Copy,
+                                                                           CardAction::Extend};
   for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
     const Rect button = cardFooterButtonRect(i);
     if (x >= button.x && x < button.x + button.width && y >= button.y && y < button.y + button.height) {
@@ -284,12 +301,45 @@ void DictionaryDefinitionActivity::stripUnrenderablePronunciation(std::string& t
 
 void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
+  if (popupMode) {
+    // Lay the definition out for the tallest card the screen allows, then shrink the card to fit (fitPopupHeight).
+    const auto& metrics = UITheme::getInstance().getMetrics();
+    int top, right, bottom, left;
+    renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+    const int viewY = std::max(top, 0);
+    const int viewHeight = renderer.getScreenHeight() - viewY - std::max(bottom, metrics.buttonHintsHeight);
+    popupMaxH = popupMaxHeight(renderer, viewY, viewHeight, anchorTop, anchorBottom);
+    popupH = popupMaxH;
+  }
   initialLayoutFailed = !prepareDefinition(content);
+  if (popupMode && !initialLayoutFailed) fitPopupHeight();
   if (initialLayoutFailed) {
     content.lines.clear();
     showMessage(StrId::STR_DICT_LOW_MEMORY);
   }
   requestUpdate();
+}
+
+// Shrinks the card to the definition when it fits one page; a longer entry keeps the tallest card and its x/y pages.
+void DictionaryDefinitionActivity::fitPopupHeight() {
+  if (content.totalPages > 1) return;
+  const int fontId = SETTINGS.getReaderFontId();
+  int natural = 0;
+  if (!content.pages.empty()) {
+    int maxY = 0;
+    for (const auto& el : content.pages[0]->elements) maxY = std::max<int>(maxY, el->yPos);
+    natural = maxY + renderer.getLineHeight(fontId) + 4;
+  } else {
+    natural = static_cast<int>(content.lines.size()) * renderer.getLineHeight(fontId, PLAIN_TEXT_LINE_SPACING);
+  }
+  const int chrome = POPUP_CARD_HEADER_HEIGHT + POPUP_CARD_BODY_TOP_GAP + POPUP_CARD_FOOTER_HEIGHT + 6;
+  popupH = std::clamp(natural + chrome, chrome + 40, popupMaxH);
+}
+
+void DictionaryDefinitionActivity::finishWith(const bool highlight, const bool copy, const bool extend) {
+  ActivityResult result{DictionaryResult{highlight, copy, extend}};
+  setResult(std::move(result));
+  finish();
 }
 
 bool DictionaryDefinitionActivity::prepareDefinition(Definition& next, const bool forcePlain) {
@@ -856,7 +906,7 @@ void DictionaryDefinitionActivity::loopPopup() {
     }
     return;
   }
-  if (lookup && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+  if ((lookup || notFoundCard) && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     highlightCurrentPassage();
     return;
   }
@@ -865,7 +915,7 @@ void DictionaryDefinitionActivity::loopPopup() {
   int tx = 0;
   int ty = 0;
   if (mappedInput.wasScreenLongPress(tx, ty)) {
-    if (lookup && SETTINGS.isReaderTouchEnabled() && pointInCardBody(tx, ty)) {
+    if (lookup && !notFoundCard && SETTINGS.isReaderTouchEnabled() && pointInCardBody(tx, ty)) {
       startSelection(tx, ty);
     }
     return;
@@ -879,11 +929,11 @@ void DictionaryDefinitionActivity::loopPopup() {
       case CardAction::Highlight:
         highlightCurrentPassage();
         return;
-      case CardAction::ViewAll:
-        expandToFullScreen();
+      case CardAction::Copy:
+        finishWith(false, true, false);
         return;
-      case CardAction::Close:
-        finish();
+      case CardAction::Extend:
+        finishWith(false, false, true);
         return;
       case CardAction::None:
         break;
@@ -1058,30 +1108,23 @@ void DictionaryDefinitionActivity::renderPopup() {
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
 
-  // Footer: hairline, then three pill buttons (primary "Destacar" filled black).
+  // Footer: hairline, then the icon-only action row: Destacar (primary, filled), Copiar, Estender.
   const int footerY = card.y + card.height - POPUP_CARD_FOOTER_HEIGHT;
   renderer.fillRect(card.x + POPUP_CARD_PADDING, footerY, card.width - 2 * POPUP_CARD_PADDING, 1, true);
-  const char* footerLabels[POPUP_CARD_FOOTER_BUTTONS] = {tr(STR_HIGHLIGHT_PASSAGE), tr(STR_DICT_VIEW_ALL),
-                                                         tr(STR_DICT_CLOSE)};
+  static constexpr ex::Ic kFooterIcons[POPUP_CARD_FOOTER_BUTTONS] = {ex::Ic::Highlighter, ex::Ic::Copy,
+                                                                     ex::Ic::MoveH};
   for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
     const Rect button = cardFooterButtonRect(i);
     const bool primary = i == 0;
     const int radius = button.height / 2;
-    if (primary) {
-      renderer.fillRoundedRect(button.x, button.y, button.width, button.height, radius, Color::Black);
-    } else {
-      renderer.fillRoundedRect(button.x, button.y, button.width, button.height, radius, Color::Black);
+    renderer.fillRoundedRect(button.x, button.y, button.width, button.height, radius, Color::Black);
+    if (!primary) {
       renderer.fillRoundedRect(button.x + 1, button.y + 1, button.width - 2, button.height - 2, radius - 1,
                                Color::White);
     }
-    const std::string label = ex::fit(renderer, ex::F_13_SB, footerLabels[i], button.width - 12);
-    ex::textCY(renderer, ex::F_13_SB, button.x + button.width / 2, button.y + button.height / 2, label.c_str(),
-               ex::Align::Center, !primary);
+    ex::iconCenter(renderer, kFooterIcons[i], 24, button.x + button.width / 2, button.y + button.height / 2, !primary);
   }
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_HIGHLIGHT_PASSAGE), (currentPage > 0 ? "<" : ""),
-                                            (currentPage + 1 < totalPages ? ">" : ""));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (messageVisible) {
     GUI.drawPopup(renderer, I18N.get(message));
     return;

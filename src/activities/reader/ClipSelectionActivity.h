@@ -36,6 +36,10 @@ class ClipSelectionActivity final : public Activity {
                         std::span<const std::unique_ptr<Page>> borrowedPages, int marginLeft, int marginTop,
                         Selection selection, int initialX = -1, int initialY = -1);
 
+  // Long-press on one word opens the dictionary card straight away (default). Estender comes back here with this
+  // off: the word stays anchored with its handles and no card until the range is changed.
+  void setExtendFromWord() { directLookup = false; extendOnly = true; }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -114,6 +118,8 @@ class ClipSelectionActivity final : public Activity {
   const int initialY;
   const Mode mode;
   bool lookupAvailable = false;
+  bool directLookup = true;
+  bool extendOnly = false;
   OptionPopup actionPopup;
   // The selection card is drawn here (not by OptionPopup): floating ElementX card above/below the passage.
   bool cardOpen = false;

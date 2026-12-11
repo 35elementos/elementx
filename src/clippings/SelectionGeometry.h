@@ -41,14 +41,13 @@ struct CardLayout {
   int pad = 16;
   int headerH = 26;
   int lineH = 20;
-  int buttonH = 40;
+  int buttonH = 52;
   int gap = 8;
 };
 
-inline int cardHeight(const CardLayout& l, const int previewLines, const int buttonCount) {
-  const int rows = std::max(1, (buttonCount + 1) / 2);
-  return l.pad + l.headerH + (previewLines > 0 ? 6 + previewLines * l.lineH : 0) + 10 + rows * l.buttonH +
-         (rows - 1) * l.gap + l.pad;
+// Actions are icon-only, one row of equal pills at the card's bottom.
+inline int cardHeight(const CardLayout& l, const int previewLines, const int /*buttonCount*/) {
+  return l.pad + l.headerH + (previewLines > 0 ? 6 + previewLines * l.lineH : 0) + 10 + l.buttonH + l.pad;
 }
 
 inline Rect cardRect(const Rect safe, const int selectionTop, const int selectionBottom, const int height,
@@ -61,15 +60,11 @@ inline Rect cardRect(const Rect safe, const int selectionTop, const int selectio
 }
 
 inline Rect cardButton(const Rect card, const int index, const int count, const CardLayout& l) {
-  const int rows = std::max(1, (count + 1) / 2);
-  const int row = index / 2;
-  const bool full = (count % 2 == 1) && row == rows - 1;
+  const int n = std::max(1, count);
   const int inner = card.width - 2 * l.pad;
-  const int half = (inner - l.gap) / 2;
-  const int y = card.y + card.height - l.pad - rows * l.buttonH - (rows - 1) * l.gap + row * (l.buttonH + l.gap);
-  if (full) return Rect{card.x + l.pad, y, inner, l.buttonH};
-  const int col = index % 2;
-  return Rect{card.x + l.pad + col * (half + l.gap), y, half, l.buttonH};
+  const int w = (inner - (n - 1) * l.gap) / n;
+  const int y = card.y + card.height - l.pad - l.buttonH;
+  return Rect{card.x + l.pad + index * (w + l.gap), y, w, l.buttonH};
 }
 
 inline int cardActionAt(const Rect card, const int count, const CardLayout& l, const int x, const int y) {

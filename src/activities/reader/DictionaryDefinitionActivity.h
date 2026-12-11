@@ -42,6 +42,15 @@ class DictionaryDefinitionActivity final : public Activity {
   // are recorded with the same book context.
   void setVocabularyContext(VocabularyContext context);
 
+  // Popup card placement: screen rows (px) of the looked-up word; the card sits below it, or above when there is
+  // not enough room below. -1 = no anchor (centred).
+  void setAnchor(int top, int bottom) {
+    anchorTop = top;
+    anchorBottom = bottom;
+  }
+  // The word has no definition (or no dictionary is installed): same card, "Sem definicao" line, same icon row.
+  void setNotFoundCard() { notFoundCard = true; }
+
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -123,7 +132,9 @@ class DictionaryDefinitionActivity final : public Activity {
   Rect cardRect() const;
   bool pointInCard(int x, int y) const;
   bool pointInCardBody(int x, int y) const;
-  enum class CardAction : uint8_t { None, Highlight, ViewAll, Close };
+  enum class CardAction : uint8_t { None, Highlight, Copy, Extend };
+  void fitPopupHeight();
+  void finishWith(bool highlight, bool copy, bool extend);
   CardAction cardActionAt(int x, int y) const;
   Rect cardFooterButtonRect(int index) const;
   void renderPopup();
@@ -155,4 +166,9 @@ class DictionaryDefinitionActivity final : public Activity {
   int backgroundMarginLeft = 0;
   int backgroundMarginTop = 0;
   int backgroundFontId = 0;
+  int anchorTop = -1;
+  int anchorBottom = -1;
+  bool notFoundCard = false;
+  int popupMaxH = 0;  // tallest card the screen allows around the word
+  int popupH = 0;     // card height fitted to the definition (0 until laid out)
 };

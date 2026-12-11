@@ -211,14 +211,14 @@ TEST(SelectionGeometry, CardStaysInsideEveryOrientedSafeArea) {
   }
 }
 
-TEST(SelectionGeometry, CardOddLastButtonSpansFullWidth) {
+TEST(SelectionGeometry, CardActionsAreOneIconRow) {
   const selectionGeometry::CardLayout layout;
   const Rect card{14, 100, 452, selectionGeometry::cardHeight(layout, 2, 3)};
   const Rect first = selectionGeometry::cardButton(card, 0, 3, layout);
   const Rect second = selectionGeometry::cardButton(card, 1, 3, layout);
   const Rect third = selectionGeometry::cardButton(card, 2, 3, layout);
   EXPECT_EQ(first.y, second.y);
-  EXPECT_EQ(first.width, second.width);
-  EXPECT_GT(third.y, first.y);
-  EXPECT_EQ(third.width, card.width - 2 * layout.pad);
+  EXPECT_EQ(second.y, third.y);
+  EXPECT_EQ(first.width, third.width);
+  EXPECT_GE(first.height, 52);
 }

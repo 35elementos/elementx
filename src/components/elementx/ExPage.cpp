@@ -199,18 +199,20 @@ void Page::layout(const GfxRenderer& g) {
         L.rowY.assign(b.tiles.size(), 0);
         L.rowH.assign(b.tiles.size(), 0);
         if (!b.tiles.empty() && b.tiles[0].photo) {
-          // Album grid: 4 portrait cells per row (3:5 picture, label underneath), paged.
-          const int cw = (kW - 30) / 4, ph = (cw - 12) * 5 / 3, h = 6 + ph + 6 + 24 + 4;
+          // Album grid: 3 large portrait cells per row (3:5 picture with its name underneath), paged.
+          constexpr int kCols = 3, kGap = 14;
+          const int cw = (kW - (kCols - 1) * kGap) / kCols, h = cw * 5 / 3 + 30;
           size_t ta, tz;
           visRange(b, b.tiles.size(), ta, tz);
           for (size_t k = ta; k < tz; ++k) {
             const int j = static_cast<int>(k - ta);
-            const int c = j % 4, rr = j / 4;
+            const int c = j % kCols, rr = j / kCols;
             L.rowY[k] = rr * (h + 10);
             L.rowH[k] = h;
-            targets_.push_back({Target::TileT, static_cast<int>(bi), static_cast<int>(k), Box{kX + c * (cw + 10), y + rr * (h + 10), cw, h}});
+            targets_.push_back(
+                {Target::TileT, static_cast<int>(bi), static_cast<int>(k), Box{kX + c * (cw + kGap), y + rr * (h + 10), cw, h}});
           }
-          const int rows = static_cast<int>((tz - ta + 3) / 4);
+          const int rows = static_cast<int>((tz - ta + kCols - 1) / kCols);
           L.h = rows * (h + 10) - 10;
           break;
         }
@@ -655,19 +657,20 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const int ti = targetOf(Target::TileT, static_cast<int>(bi), static_cast<int>(i));
           const Box bx = ti >= 0 ? targets_[ti].box : Box{kX, L.y + L.rowY[i], colW, th};
           const Box tb{bx.x, ty, bx.w, th};
-          card(r, tb, 22, ti == focus && ti >= 0);
           if (t.photo) {
-            const Box ph{tb.x + 6, ty + 6, tb.w - 12, (tb.w - 12) * 5 / 3};
+            // Picture fills the cell (no rounded card cutting into it); a thin frame, the name centred below.
+            const Box ph{tb.x, ty, tb.w, tb.w * 5 / 3};
             t.photo(r, ph.x, ph.y, ph.w, ph.h);
             r.drawRect(ph.x, ph.y, ph.w, ph.h);
-            textCY(r, F_14_SB, tb.x + 6, ty + 6 + ph.h + 6 + 12, fit(r, F_14_SB, t.title.c_str(), tb.w - 12).c_str());
+            if (ti == focus && ti >= 0) r.drawRect(ph.x - 3, ph.y - 3, ph.w + 6, ph.h + 6, 2, true);
+            textCY(r, F_14_SB, tb.x + tb.w / 2, ty + ph.h + 16, fit(r, F_14_SB, t.title.c_str(), tb.w).c_str(), Align::Center);
             if (t.selected && t.selected()) {
-              r.drawRoundedRect(tb.x + 1, ty + 1, tb.w - 2, th - 2, 3, 20, true);
-              disc(r, tb.x + tb.w - 20, ty + 20, 24, true);
-              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 20, tb.x + tb.w - 20, ty + 20, false);
+              disc(r, ph.x + ph.w - 18, ph.y + 18, 28, true);
+              iconCenter(r, t.remove ? Ic::Close : Ic::Check, 20, ph.x + ph.w - 18, ph.y + 18, false);
             }
             continue;
           }
+          card(r, tb, 22, ti == focus && ti >= 0);
           if (t.wide) {
             if (t.sub.empty()) iconCircle(r, tb.x + 37, ty + th / 2, S(44), t.icon, 22, false);
             else iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);

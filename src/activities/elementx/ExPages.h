@@ -16,7 +16,6 @@ enum PageId : int {
   P_HIGHLIGHTS,
   P_SOON_TEST1,
   P_WALLPAPERS,
-  P_WP_LOCK,
   P_SET_ROOT,  // every id from here on is an Ajustes page (dock = Ajustes)
   P_CONTA,
   P_CONTA_SYNC,

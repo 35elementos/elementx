@@ -113,3 +113,12 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
 - **Atualizar firmware › Pela rede (Wi-Fi)** is live: it reads the latest release of `35elementos/elementx` on GitHub
   and installs the asset `elementx-x4pro.bin` when its tag (`1.0.1` or `v1.0.1`) is newer than the installed version.
   Upstream CrossPoint releases are never used. No "Em breve" items remain in the menus.
+
+## Loja de papéis de parede (dez/2026, dono)
+- Papéis de parede › Minhas imagens › **Loja**: entra no Wi-Fi, lê `wallpapers/catalog.txt` do ramo `gh-pages`
+  (raw.githubusercontent.com, funciona com ou sem GitHub Pages ligado), mostra 6 miniaturas por página e baixa a
+  imagem escolhida para `/wallpaper/<id>.bmp`, adicionando-a às "Minhas imagens" (modo passa a Minhas imagens).
+  Imagens baixadas ganham o selo de check. Sem textos de dica; catálogo vazio mostra "Novas imagens em breve".
+- As imagens da loja são só as do dono (destaques "Wallpapers" do Instagram @35elementos), preparadas com
+  `tools/wallpapers/add_wallpapers.py` (480x800 2 bits, igual às embutidas). Publicar = commit no `gh-pages`.
+- O site mostra a mesma lista numa vitrine, escondida enquanto o catálogo está vazio.

@@ -40,6 +40,7 @@
 #include <WiFi.h>
 #include "activities/util/KeyboardEntryActivity.h"
 #include "WallpaperPreviewActivity.h"
+#include "WallpaperStoreActivity.h"
 #include "components/elementx/ExWallpaper.h"
 
 extern bool g_elementxSleepRequested;
@@ -352,6 +353,12 @@ void ExShellActivity::launch(int act) {
             rebuild();
             requestUpdate();
           });
+      break;
+    case A_WALLPAPER_STORE:
+      startActivityForResult(std::make_unique<WallpaperStoreActivity>(renderer, mappedInput), [this](const ActivityResult&) {
+        rebuild();
+        requestUpdate();
+      });
       break;
     case A_WALLPAPER_PREVIEW:
       startActivityForResult(std::make_unique<WallpaperPreviewActivity>(renderer, mappedInput), [this](const ActivityResult&) {

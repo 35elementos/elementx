@@ -739,6 +739,7 @@ void buildWallpapers(ex::Page& p, const Env& e) {
       p.blocks.push_back(std::move(g));
     }
     std::vector<Btn> bs = {btn("Adicionar", true, [&e] { e.launch(A_WALLPAPER_PICK); }),
+                           btn("Loja", false, [&e] { e.launch(A_WALLPAPER_STORE); }),
                            btn("Wi-Fi", false, [&e] { e.launch(A_WALLPAPER_ADD); })};
     if (!sel.empty()) {
       bs.push_back(btn(g_wpRemove ? "Concluir" : "Remover", false, [&e] {

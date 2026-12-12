@@ -171,7 +171,8 @@ Na barra rápida, toque em **Girar**: a tela gira 90° a cada toque (retrato, pa
 - **Destaques e vocabulário:** veja a seção 5.
 - **Papéis de parede:** imagens da tela de bloqueio.
     - *Padrão:* as imagens do ElementX, trocando a cada bloqueio.
-    - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**) ou envie pelo Wi-Fi.
+    - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**), envie pelo Wi-Fi ou baixe da **Loja**
+      (imagens oficiais do ElementX, já prontas para a tela; precisa de Wi-Fi).
     - Toque numa imagem para ver a prévia em tela cheia.
     - Embaixo: o que mostrar na **Tela de bloqueio** e **Trocar a cada bloqueio**.
 

@@ -21,11 +21,11 @@ struct GfxRenderer {
   RenderMode mode = BW;
   unsigned dots = 0, ditherRects = 0;
   RenderMode getRenderMode() const { return mode; }
-  void drawPixel(int x, int y, bool state) {
-    assert((x & 1) == 0 && (y & 1) == 0 && !state);
+  void drawPixel(int, int y, bool state) {
+    assert(!state && y >= 3 && y < 5);
     ++dots;
   }
-  void fillRectDither(int, int, int, int, Color) { ++ditherRects; }
+  void fillRect(int, int, int, int h, bool state) { assert(state && h == 2); ++ditherRects; }
 };
 int main() {
   GfxRenderer renderer;
@@ -36,7 +36,7 @@ int main() {
       renderer.mode = mode;
       renderer.dots = renderer.ditherRects = 0;
       fillHighlight(1, 1, 4, 4);
-      assert(renderer.dots == (a4 && mode != GfxRenderer::BW ? 4u : 0u));
+      assert(renderer.dots == (a4 && mode != GfxRenderer::BW ? 8u : 0u));
       assert(renderer.ditherRects == (a4 && mode != GfxRenderer::BW ? 0u : 1u));
     }
   }

@@ -6,6 +6,7 @@
 #include <HalFrontlight.h>
 #include <HalGPIO.h>
 #include <HalTiltSensor.h>
+#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -255,7 +256,8 @@ inline EdgeEvent trackEdgeLight(const GfxRenderer& renderer, const MappedInputMa
 // Value pill text for the edge drags ("Brilho 70% · Neutra").
 inline void edgeLightText(char* buf, const size_t n) {
   const int b = std::max<int>(1, Frontlight.brightness()), wm = Frontlight.warmth();
-  snprintf(buf, n, "Brilho %d%% \xC2\xB7 %s", b, wm < 34 ? "Fria" : (wm > 66 ? "Quente" : "Neutra"));
+  snprintf(buf, n, "%s %d%% \xC2\xB7 %s", tr(STR_BRIGHTNESS), b,
+           wm < 34 ? tr(STR_EDGE_TONE_COOL) : (wm > 66 ? tr(STR_EDGE_TONE_WARM) : tr(STR_EDGE_TONE_NEUTRAL)));
 }
 
 // Tap in the center third of the screen: the tap path into the reader menu on

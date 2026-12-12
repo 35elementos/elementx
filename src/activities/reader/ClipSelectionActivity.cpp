@@ -460,7 +460,7 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
 // floating card above (or below) the passage, with the passage preview and the word count. The handles stay
 // live underneath: dismissing the card (Back, the close button, or a tap outside it) returns to the selection,
 // so the range can still be stretched by touch. One long-press flow covers the dictionary too: a word opens
-// this card, and "Dicionario" opens the definition card (which keeps its own "Destacar trecho").
+// this card, and "Dicionario" opens the definition card (which keeps its own ex::T("Destacar trecho", "Highlight passage")).
 void ClipSelectionActivity::showSelectionCard() {
   if (rangeStart < 0 || wordCount == 0 || actionPopup.isActive() || cardOpen) return;
   const int first = std::min(rangeStart, selected);
@@ -483,7 +483,9 @@ void ClipSelectionActivity::showSelectionCard() {
   const int innerW = safe.width - 2 * CARD_MARGIN - 2 * selectionGeometry::CardLayout{}.pad - 40;
   cardLines = renderer.wrappedText(ex::F_14_MD, preview.c_str(), innerW, CARD_PREVIEW_LINES);
 
-  cardTitle = words == 1 ? "PALAVRA SELECIONADA" : "TRECHO SELECIONADO \xC2\xB7 " + std::to_string(words) + " PALAVRAS";
+  cardTitle = words == 1 ? std::string(ex::T("PALAVRA SELECIONADA", "SELECTED WORD"))
+                         : std::string(ex::T("TRECHO SELECIONADO", "SELECTED PASSAGE")) + " \xC2\xB7 " +
+                               std::to_string(words) + " " + ex::T("PALAVRAS", "WORDS");
   cardCount = 0;
   const auto add = [&](const CardChoice choice, const char* label) {
     cardChoices[cardCount] = choice;
@@ -491,21 +493,21 @@ void ClipSelectionActivity::showSelectionCard() {
     ++cardCount;
   };
   if (mode == Mode::DefinitionLookup) {
-    add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
+    add(CardChoice::Lookup, ex::T("Dicion\xC3\xA1rio", "Dictionary"));
   } else if (isLookup() && lookupAvailable) {
-    add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
-    add(CardChoice::Highlight, words == 1 ? "Destacar" : "Destacar trecho");
-    add(CardChoice::Copy, "Copiar");
-    if (first == last) add(CardChoice::Extend, "Estender");
+    add(CardChoice::Lookup, ex::T("Dicion\xC3\xA1rio", "Dictionary"));
+    add(CardChoice::Highlight, words == 1 ? ex::T("Destacar", "Highlight") : ex::T(ex::T("Destacar trecho", "Highlight passage"), "Highlight passage"));
+    add(CardChoice::Copy, ex::T("Copiar", "Copy"));
+    if (first == last) add(CardChoice::Extend, ex::T("Estender", "Extend"));
   } else if (first == last) {
-    add(CardChoice::Highlight, "Destacar");
-    if (lookupAvailable) add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
-    add(CardChoice::Copy, "Copiar");
-    add(CardChoice::Extend, "Estender");
+    add(CardChoice::Highlight, ex::T("Destacar", "Highlight"));
+    if (lookupAvailable) add(CardChoice::Lookup, ex::T("Dicion\xC3\xA1rio", "Dictionary"));
+    add(CardChoice::Copy, ex::T("Copiar", "Copy"));
+    add(CardChoice::Extend, ex::T("Estender", "Extend"));
   } else {
-    add(CardChoice::Highlight, "Destacar trecho");
-    add(CardChoice::Copy, "Copiar");
-    if (lookupAvailable) add(CardChoice::Lookup, "Dicion\xC3\xA1rio");
+    add(CardChoice::Highlight, ex::T("Destacar trecho", "Highlight passage"));
+    add(CardChoice::Copy, ex::T("Copiar", "Copy"));
+    if (lookupAvailable) add(CardChoice::Lookup, ex::T("Dicion\xC3\xA1rio", "Dictionary"));
   }
   // Confirm-Confirm keeps working: the first button is the primary one (Dicionario in lookup flows).
   cardPrimary = cardFocus = 0;

@@ -23,6 +23,9 @@ struct Box {
   bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
+// UI text in the active language: pt for Portuguese (PT/P2), en for every other language.
+const char* T(const char* pt, const char* en);
+
 // Pixel height of a face (cap-height centering).
 int fontPx(int fontId);
 

@@ -134,7 +134,7 @@ void HighlightsListActivity::goToPassage(const int index) {
   const BookRow& book = books[static_cast<size_t>(currentBook)];
   const Clipping* clipping = CLIPPINGS.clippingAt(static_cast<size_t>(index));
   if (!clipping || book.bookPath.empty() || !Storage.exists(book.bookPath.c_str())) {
-    showNotice("Livro n\xC3\xA3o encontrado", book.bookPath);
+    showNotice(ex::T("Livro n\xC3\xA3o encontrado", "Book not found"), book.bookPath);
     return;
   }
   auto epub = makeUniqueNoThrow<Epub>(book.bookPath, "/.crosspoint");
@@ -177,7 +177,7 @@ void HighlightsListActivity::showRowActions(const int index) {
   if (confirmPopup.isActive() || index < 0 || index >= count()) return;
   select(index);
   if (mode == Mode::Books) {
-    const char* options[] = {tr(STR_OPEN), "Exportar este livro", "Exportar todos"};
+    const char* options[] = {tr(STR_OPEN), ex::T("Exportar este livro", "Export this book"), ex::T("Exportar todos", "Export all")};
     confirmPopup.show(tr(STR_HIGHLIGHTS), options, 3, 0, [this](const int idx) {
       if (idx == 0) {
         openBook(sel);
@@ -192,7 +192,7 @@ void HighlightsListActivity::showRowActions(const int index) {
       requestUpdate();
     });
   } else {
-    const char* options[] = {"Ir ao trecho", tr(STR_DELETE), "Exportar este livro", "Exportar todos"};
+    const char* options[] = {ex::T("Ir ao trecho", "Go to passage"), tr(STR_DELETE), ex::T("Exportar este livro", "Export this book"), ex::T("Exportar todos", "Export all")};
     confirmPopup.show(tr(STR_HIGHLIGHTS), options, 4, 0, [this](const int idx) {
       if (idx == 0) {
         goToPassage(sel);
@@ -384,7 +384,7 @@ void HighlightsListActivity::drawBookRow(const BookRow& book, const ex::Box box,
   ex::textCY(renderer, ex::F_20_SB, x, box.y + 25, title.c_str());
   const std::string author = book.author.empty() ? std::string("") : ex::fit(renderer, ex::F_14_MD, book.author.c_str(), w);
   if (!author.empty()) ex::textCY(renderer, ex::F_14_MD, x, box.y + 57, author.c_str());
-  std::string sub = std::to_string(static_cast<unsigned>(book.count)) + (book.count == 1 ? " destaque" : " destaques");
+  std::string sub = std::to_string(static_cast<unsigned>(book.count)) + (book.count == 1 ? ex::T(" destaque", " highlight") : ex::T(" destaques", " highlights"));
   ex::textCY(renderer, ex::F_12_MD, x, box.y + 86, sub.c_str());
 }
 
@@ -409,7 +409,7 @@ void HighlightsListActivity::drawHighlightRow(const int index, const ex::Box box
   // Meta: chapter and the page the highlight was saved on.
   std::string meta = clipping && clipping->chapterTitle[0] ? clipping->chapterTitle : "";
   char pageText[24] = {};
-  if (clipping) snprintf(pageText, sizeof(pageText), "p\xC3\xA1g. %u", static_cast<unsigned>(clipping->startPage + 1));
+  if (clipping) snprintf(pageText, sizeof(pageText), "%s %u", ex::T("p\xC3\xA1g.", "p."), static_cast<unsigned>(clipping->startPage + 1));
   const int pageW = renderer.getTextWidth(ex::F_11_B, pageText);
   ex::textCY(renderer, ex::F_12_MD, x, box.y + 108, ex::fit(renderer, ex::F_12_MD, meta.c_str(), w - pageW - 12).c_str());
   ex::textCY(renderer, ex::F_11_B, box.x + box.w - 16, box.y + 108, pageText, ex::Align::Right);
@@ -451,8 +451,8 @@ void HighlightsListActivity::render(RenderLock&&) {
     ex::textCY(renderer, ex::F_14_SB, 240, 236,
                I18N.get(loadFailed ? StrId::STR_HIGHLIGHTS_LOAD_FAILED : StrId::STR_NO_HIGHLIGHTS), ex::Align::Center);
     if (!loadFailed) {
-      ex::textCY(renderer, ex::F_12_MD, 240, 266, "Segure uma palavra no texto e", ex::Align::Center);
-      ex::textCY(renderer, ex::F_12_MD, 240, 286, "toque em Destacar.", ex::Align::Center);
+      ex::textCY(renderer, ex::F_12_MD, 240, 266, ex::T("Segure uma palavra no texto e", "Long-press a word in the text and"), ex::Align::Center);
+      ex::textCY(renderer, ex::F_12_MD, 240, 286, ex::T("toque em Destacar.", "tap Highlight."), ex::Align::Center);
     }
   } else {
     for (int slot = 0; slot < rowsPerPage(); ++slot) {

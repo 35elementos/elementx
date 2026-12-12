@@ -1,3 +1,4 @@
+#include <I18n.h>
 #include "ExUi.h"
 
 #include <GfxRenderer.h>
@@ -24,6 +25,11 @@ Color grayOf(int) { return Color::Black; }
 int X(float css) { return static_cast<int>(lroundf(css * kW)); }
 int Y(float css) { return static_cast<int>(lroundf(css * kH)); }
 int S(float css) { return static_cast<int>(lroundf(css * kS)); }
+
+const char* T(const char* pt, const char* en) {
+  const auto lang = I18n::getInstance().getLanguage();
+  return (lang == Language::PT || lang == Language::P2) ? pt : en;
+}
 
 int fontPx(int fontId) {
   switch (fontId) {

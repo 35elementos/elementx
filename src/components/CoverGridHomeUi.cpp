@@ -176,33 +176,6 @@ void plotLine(const GfxRenderer& r, int x0, int y0, int x1, int y1, bool black, 
   }
 }
 
-// A ribbon of n fine curves that sweep across [x0, x1] and twist around a common wave, so the strands
-// gather and fan out like the lines in the ElementX wallpapers.
-struct Ribbon {
-  int x0, x1, yMid, amp, spread, n;
-  float waves, phase, twist, twistPhase;
-};
-
-template <class Keep>
-void ribbon(const GfxRenderer& r, const Ribbon& rb, bool black, const Keep& keep) {
-  const float span = static_cast<float>(rb.x1 - rb.x0);
-  for (int i = 0; i < rb.n; i++) {
-    const float f = rb.n > 1 ? static_cast<float>(i) / (rb.n - 1) - 0.5f : 0.0f;
-    int px = 0, py = 0;
-    for (int x = rb.x0;; x += 3) {
-      if (x > rb.x1) x = rb.x1;
-      const float t = (x - rb.x0) / span;
-      const float base = rb.yMid + rb.amp * sinf(2 * kPi * rb.waves * t + rb.phase);
-      const float s = rb.spread * (0.45f + 0.55f * t);
-      const int y = static_cast<int>(base + f * s * cosf(kPi * rb.twist * t + rb.twistPhase + f * 0.9f));
-      if (x > rb.x0) plotLine(r, px, py, x, y, black, keep);
-      px = x;
-      py = y;
-      if (x == rb.x1) break;
-    }
-  }
-}
-
 // Ring of radius R, thickness th, keeping only pixels the predicate accepts (dx, dy from the centre).
 template <class Keep>
 void ring(const GfxRenderer& r, int cx, int cy, float R, float th, bool black, const Keep& keep) {
@@ -235,7 +208,6 @@ int CoverGridHomeUi::desktopHeaderHeight(GfxRenderer&) {
     case CrossPointSettings::CLOCK_STYLE_CONTRAST: return 131;
     case CrossPointSettings::CLOCK_STYLE_ARCH: return 374;
     case CrossPointSettings::CLOCK_STYLE_SPARK: return 266;
-    case CrossPointSettings::CLOCK_STYLE_ECLIPSE: return 392;
     default: return 229;
   }
 }
@@ -359,21 +331,6 @@ void CoverGridHomeUi::drawDesktopHeader(GfxRenderer& r, int y) {
       sparkle(r, b.x + 1, b.y + b.h - 1, 21);
       drawDigits(r, F_CLOCK_L, hhmm, cx, b.y + b.h / 2 + 39, 4);
       greetLine(b.y + b.h - y + 42);
-      break;
-    }
-    case CrossPointSettings::CLOCK_STYLE_ECLIPSE: {
-      // A black disc with the time in white over a ribbon of white strands.
-      dateLines(y + 10);
-      constexpr int R = 152;
-      const int ecy = y + 52 + R;
-      disc(r, cx, ecy, 2 * R, true);
-      drawDigits(r, F_CLOCK_S_L, hhmm, cx, ecy - 6, 3, false);
-      const Ribbon rb{cx - R, cx + R, ecy + 70, 24, 96, 26, 0.75f, 2.4f, 1.2f, 0.3f};
-      const float lim = (R - 2.0f) * (R - 2.0f);
-      ribbon(r, rb, false, [&](int x, int yy) {
-        return static_cast<float>((x - cx) * (x - cx) + (yy - ecy) * (yy - ecy)) < lim;
-      });
-      greetLine(ecy + R - y + 30);
       break;
     }
     default: {

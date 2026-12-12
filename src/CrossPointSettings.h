@@ -293,7 +293,6 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     CLOCK_STYLE_CONTRAST,
     CLOCK_STYLE_ARCH,
     CLOCK_STYLE_SPARK,
-    CLOCK_STYLE_ECLIPSE,
     CLOCK_STYLE_COUNT
   };
   uint8_t clockStyle = CLOCK_STYLE_WAVE;

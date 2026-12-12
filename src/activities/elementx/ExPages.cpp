@@ -549,7 +549,7 @@ void buildTelaClock(ex::Page& p, const Env& e) {
   };
   p.blocks.push_back(card({tz, dst, fmt, sync}));
   p.blocks.push_back(card({selU8("Estilo do rel\xC3\xB3gio", "", &CrossPointSettings::clockStyle,
-                                 {"Simples", "\xC3\x93rbita", "Contraste", "Arco", T("Brilho", "Spark"), "Eclipse"}),
+                                 {"Simples", "\xC3\x93rbita", "Contraste", "Arco", T("Brilho", "Spark")}),
                            swU8("Mostrar no topo", "", &CrossPointSettings::clockShowInHeader)}));
 }
 

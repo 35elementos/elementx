@@ -83,12 +83,14 @@ bool BmpToBmpConverter::bmpFileToBmpStream(HalFile& bmpFile, Print& bmpOut, cons
             static_cast<unsigned>(rawBytes + grayBytes + dstW * sizeof(uint32_t) + outRowBytes));
     return false;
   }
-  std::unique_ptr<AtkinsonDitherer> dither2;
+  // 4-gray output uses Floyd-Steinberg (serpentine): photos keep soft tonal transitions. Atkinson drops a quarter of
+  // the error, which leaves flat bands with hard edges in skies and skin (owner's call, dec/2026).
+  std::unique_ptr<FloydSteinbergDitherer> dither2;
   std::unique_ptr<Atkinson1BitDitherer> dither1;
   if (oneBit) {
     dither1 = makeUniqueNoThrow<Atkinson1BitDitherer>(dstW);
   } else {
-    dither2 = makeUniqueNoThrow<AtkinsonDitherer>(dstW, originalThresholds);
+    dither2 = makeUniqueNoThrow<FloydSteinbergDitherer>(dstW, originalThresholds);
   }
   if (oneBit ? (!dither1 || !dither1->isValid()) : (!dither2 || !dither2->isValid())) {
     LOG_ERR("BMP", "OOM: BMP conversion ditherer (width %d)", dstW);
@@ -156,7 +158,9 @@ bool BmpToBmpConverter::bmpFileToBmpStream(HalFile& bmpFile, Print& bmpOut, cons
     }
 
     memset(outRow.get(), 0, outRowBytes);
-    for (int x = 0; x < dstW; ++x) {
+    const bool reverse = !oneBit && dither2->isReverseRow();  // FS error flows in scan direction
+    for (int k = 0; k < dstW; ++k) {
+      const int x = reverse ? dstW - 1 - k : k;
       if (oneBit) {
         outRow[x / 8] |= dither1->processPixel(accum[x], x) << (7 - x % 8);
       } else {

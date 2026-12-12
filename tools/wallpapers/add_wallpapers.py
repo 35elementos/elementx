@@ -5,9 +5,12 @@ Usage:
     python3 tools/wallpapers/add_wallpapers.py <images folder> <site folder> [--replace]
 
 <site folder> is a checkout of the gh-pages branch. For every image (JPG, PNG or WEBP) in <images folder> this writes:
-    wallpapers/full/<id>.bmp    480x800, 2-bit (4 grays), what the lock screen shows
-    wallpapers/thumb/<id>.bmp   136x226, 2-bit, the store's grid thumbnail
-    wallpapers/preview/<id>.jpg 300x500 JPEG for the website gallery
+    wallpapers/full/<id>.bmp    480x800, 8-bit grayscale, what the sleep / lock screen shows
+    wallpapers/thumb/<id>.bmp   136x226, 8-bit grayscale, the store's grid thumbnail
+    wallpapers/preview/<id>.jpg 600x1000 grayscale JPEG for the website gallery
+The only changes made to a photo are: centred crop to the screen's 3:5 shape, resize (Lanczos) and conversion to
+grayscale. No contrast, sharpening or dithering here (owner's decision): the device turns the 256 grays into what the
+panel shows at display time, with error diffusion, so tonal transitions stay soft.
 and adds "<id>\t<title>" to wallpapers/catalog.txt. The title comes from the file name ("Noite_dourada.jpg" ->
 "Noite dourada"); the id is the title in lower case without accents. Existing ids are kept unless --replace.
 The device reads the catalogue from
@@ -24,7 +27,7 @@ from PIL import Image, ImageOps
 
 FULL = (480, 800)
 THUMB = (136, 226)
-PREVIEW = (300, 500)
+PREVIEW = (600, 1000)
 EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -39,31 +42,19 @@ def cover(img: Image.Image, size) -> Image.Image:
     return ImageOps.fit(img, size, Image.LANCZOS, centering=(0.5, 0.5))
 
 
-def to_four_grays(img: Image.Image) -> Image.Image:
-    """Grayscale with stretched contrast, dithered to the panel's 4 levels (0, 85, 170, 255)."""
-    g = ImageOps.autocontrast(img.convert("L"), cutoff=1)
-    pal = Image.new("P", (1, 1))
-    pal.putpalette([0, 0, 0, 85, 85, 85, 170, 170, 170, 255, 255, 255] + [0, 0, 0] * 252)
-    return g.convert("RGB").quantize(palette=pal, dither=Image.FLOYDSTEINBERG)
-
-
-def write_bmp2(img_p: Image.Image, path: pathlib.Path) -> None:
-    """2-bit top-down BMP with a 4-gray palette, the format of the built-in wallpapers."""
-    w, h = img_p.size
-    row = ((w * 2 + 31) // 32) * 4
-    px = img_p.load()
-    data = bytearray()
-    for y in range(h):
-        line = bytearray(row)
-        for x in range(w):
-            line[x >> 2] |= (px[x, y] & 3) << (6 - 2 * (x & 3))
-        data += line
-    off = 14 + 40 + 16
+def write_bmp8(img: Image.Image, path: pathlib.Path) -> None:
+    """8-bit top-down BMP with a 256-gray palette (pixel value == gray level)."""
+    g = img.convert("L")
+    w, h = g.size
+    row = (w + 3) & ~3
+    raw = g.tobytes()
+    data = b"".join(raw[y * w:(y + 1) * w] + b"\0" * (row - w) for y in range(h))
+    off = 14 + 40 + 256 * 4
     hdr = b"BM" + struct.pack("<IHHI", off + len(data), 0, 0, off)
-    info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 2, 0, len(data), 2835, 2835, 4, 4)
-    pal = b"".join(struct.pack("<BBBB", v, v, v, 0) for v in (0, 85, 170, 255))
+    info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 8, 0, len(data), 2835, 2835, 256, 256)
+    pal = b"".join(struct.pack("<BBBB", v, v, v, 0) for v in range(256))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(hdr + info + pal + bytes(data))
+    path.write_bytes(hdr + info + pal + data)
 
 
 def read_catalog(path: pathlib.Path):
@@ -87,7 +78,7 @@ def main() -> int:
     catalog = read_catalog(out / "catalog.txt")
     known = {i for i, _ in catalog}
     added = 0
-    for f in sorted(p for p in src.iterdir() if p.suffix.lower() in EXTS):
+    for f in sorted((p for p in src.iterdir() if p.suffix.lower() in EXTS), key=lambda p: slug(p.stem)):
         title = re.sub(r"[_]+", " ", f.stem).strip()
         wid = slug(title)
         if wid in known and not replace:
@@ -95,11 +86,11 @@ def main() -> int:
             continue
         with Image.open(f) as im:
             im = ImageOps.exif_transpose(im).convert("RGB")
-            write_bmp2(to_four_grays(cover(im, FULL)), out / "full" / f"{wid}.bmp")
-            write_bmp2(to_four_grays(cover(im, THUMB)), out / "thumb" / f"{wid}.bmp")
+            write_bmp8(cover(im, FULL), out / "full" / f"{wid}.bmp")
+            write_bmp8(cover(im, THUMB), out / "thumb" / f"{wid}.bmp")
             prev = out / "preview" / f"{wid}.jpg"
             prev.parent.mkdir(parents=True, exist_ok=True)
-            cover(im, PREVIEW).convert("L").save(prev, quality=85, optimize=True)
+            cover(im, PREVIEW).convert("L").save(prev, quality=92, optimize=True)
         if wid not in known:
             catalog.append((wid, title))
             known.add(wid)

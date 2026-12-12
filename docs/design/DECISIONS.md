@@ -120,5 +120,12 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
   imagem escolhida para `/wallpaper/<id>.bmp`, adicionando-a às "Minhas imagens" (modo passa a Minhas imagens).
   Imagens baixadas ganham o selo de check. Sem textos de dica; catálogo vazio mostra "Novas imagens em breve".
 - As imagens da loja são só as do dono (destaques "Wallpapers" do Instagram @35elementos), preparadas com
-  `tools/wallpapers/add_wallpapers.py` (480x800 2 bits, igual às embutidas). Publicar = commit no `gh-pages`.
+  `tools/wallpapers/add_wallpapers.py`. Publicar = commit no `gh-pages`.
 - O site mostra a mesma lista numa vitrine, escondida enquanto o catálogo está vazio.
+- Primeira leva (19 fotos, prints dos destaques recortados só na área da foto; a repetida com corações do "curtir"
+  ficou de fora). Dono: **só preto e branco, sem outro tratamento** — o arquivo é cinza puro de 8 bits (recorte 3:5,
+  redimensionamento Lanczos, conversão para cinza; sem contraste, nitidez ou pontilhado).
+- Dono: **sem a trama quadriculada** nas fotos; transições suaves. Miniaturas, prévia e tela de PIN passaram do
+  pontilhado ordenado (Bayer) para difusão de erro Floyd-Steinberg em serpentina, lendo BMPs de 8 bits com todos os
+  tons. A tela de descanso (4 cinzas) também trocou Atkinson por Floyd-Steinberg no `BmpToBmpConverter`: Atkinson
+  descarta 1/4 do erro e cria faixas chapadas com borda dura em céus e pele.

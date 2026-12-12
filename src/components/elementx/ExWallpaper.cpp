@@ -141,54 +141,111 @@ std::string derived(const std::string& path, bool thumb) {
 #endif
 }
 
-void drawBmpFit(const GfxRenderer& r, const std::string& bmpPath, int x, int y, int w, int h, bool allowUpscale) {
-  if (bmpPath.empty()) return;
+// Draws a BMP into the box on the 1-bit UI: area-averaged from the source grays, then Floyd-Steinberg error diffusion,
+// so photos keep soft tonal transitions (a fine grain) instead of an ordered cross-hatch pattern. cover = fill the box
+// and crop the overflow; otherwise fit inside it. 8-bit BMPs (the store's photos) are read raw, at full tonal range.
+void drawDiffused(const GfxRenderer& r, const std::string& bmpPath, int x, int y, int cw, int ch, bool cover) {
+  if (bmpPath.empty() || cw <= 0 || ch <= 0) return;
   HalFile f;
   if (!Storage.openFileForRead("WLP", bmpPath, f)) return;
-  Bitmap bmp(f);
-  if (bmp.parseHeaders() == BmpReaderError::Ok && bmp.getWidth() > 0 && bmp.getHeight() > 0) {
-    float s = std::min(static_cast<float>(w) / bmp.getWidth(), static_cast<float>(h) / bmp.getHeight());
-    if (!allowUpscale) s = std::min(1.0f, s);
-    const int dw = static_cast<int>(bmp.getWidth() * s), dh = static_cast<int>(bmp.getHeight() * s);
-    r.drawBitmap(bmp, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-  }
-  f.close();
-}
-
-// Fills the box with the bitmap (same aspect scales exactly; others centre-cropped), area-averaged and ordered-dithered
-// from the source grays so thin detail stays visible on the 1-bit UI.
-void drawFillDithered(const GfxRenderer& r, const std::string& bmpPath, int x, int y, int cw, int ch) {
-  static const uint8_t kBayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-  if (bmpPath.empty()) return;
-  HalFile f;
-  if (!Storage.openFileForRead("WLP", bmpPath, f)) return;
-  Bitmap bmp(f);
-  if (bmp.parseHeaders() != BmpReaderError::Ok || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) {
+  uint8_t hdr[54] = {};
+  if (f.read(hdr, sizeof(hdr)) != static_cast<int>(sizeof(hdr)) || hdr[0] != 'B' || hdr[1] != 'M') {
     f.close();
     return;
   }
-  const int W = bmp.getWidth(), H = bmp.getHeight();
+  auto le32 = [&](int o) {
+    return static_cast<uint32_t>(hdr[o]) | hdr[o + 1] << 8 | hdr[o + 2] << 16 | static_cast<uint32_t>(hdr[o + 3]) << 24;
+  };
+  const int bpp = hdr[28] | hdr[29] << 8;
+  const bool raw = bpp == 8 && le32(30) == 0;
+  int W = 0, H = 0;
+  bool topDown = false;
+  uint8_t lumTab[256];
+  std::vector<uint8_t> row;
+  Bitmap bmp(f);
+  if (raw) {
+    W = static_cast<int32_t>(le32(18));
+    const int32_t hs = static_cast<int32_t>(le32(22));
+    topDown = hs < 0;
+    H = topDown ? -hs : hs;
+    uint32_t colors = le32(46);
+    if (colors == 0 || colors > 256) colors = 256;
+    for (int i = 0; i < 256; ++i) lumTab[i] = static_cast<uint8_t>(i);
+    if (!f.seek(14 + le32(14))) W = 0;
+    for (uint32_t i = 0; W > 0 && i < colors; ++i) {
+      uint8_t q[4];
+      if (f.read(q, 4) != 4) W = 0;
+      lumTab[i] = static_cast<uint8_t>((77u * q[2] + 150u * q[1] + 29u * q[0]) >> 8);
+    }
+    if (W <= 0 || W > 2048 || H <= 0 || H > 4096 || !f.seek(le32(10))) W = 0;
+    row.resize((W + 3) & ~3);
+  } else {
+    if (!f.seek(0) || bmp.parseHeaders() != BmpReaderError::Ok) W = 0;
+    else {
+      W = bmp.getWidth();
+      H = bmp.getHeight();
+      topDown = bmp.isTopDown();
+      row.resize((W + 3) / 4 + bmp.getRowBytes() + 4);
+    }
+  }
+  if (W <= 0 || H <= 0) {
+    f.close();
+    return;
+  }
+  if (!cover) {  // fit: shrink the box to the image's shape, then fill it exactly
+    const float k = std::min(static_cast<float>(cw) / W, static_cast<float>(ch) / H);
+    const int fw = std::max(1, static_cast<int>(W * k)), fh = std::max(1, static_cast<int>(H * k));
+    x += (cw - fw) / 2;
+    y += (ch - fh) / 2;
+    cw = fw;
+    ch = fh;
+  }
+  auto readRow = [&]() {
+    if (raw) return f.read(row.data(), row.size()) == static_cast<int>(row.size());
+    return bmp.readNextRow(row.data(), row.data() + (W + 3) / 4) == BmpReaderError::Ok;
+  };
+  auto lum = [&](int sx) {
+    return raw ? static_cast<int>(lumTab[row[sx]]) : static_cast<int>((row[sx >> 2] >> (6 - ((sx & 3) * 2))) & 3) * 85;
+  };
+
   const float s = std::max(static_cast<float>(cw) / W, static_cast<float>(ch) / H);
   const float ox = (W - cw / s) / 2, oy = (H - ch / s) / 2;
-  std::vector<uint8_t> row((W + 3) / 4 + bmp.getRowBytes() + 4);
   std::vector<uint32_t> acc(cw);
   std::vector<uint16_t> cnt(cw);
-  int cur = -1;
-  auto put = [&](int dx, int dy, int v) {
-    if (v < kBayer[(dy & 3) * 4 + (dx & 3)] * 16 + 8) r.drawPixel(x + dx, y + dy);
+  std::vector<int16_t> line(cw);
+  std::vector<int16_t> e0(cw + 2), e1(cw + 2);
+  int emitted = 0;
+  // One output row: diffuse its error into the next row emitted (rows come in scan order, up or down).
+  auto emit = [&](int dy) {
+    const bool rtl = (emitted++ & 1) != 0;  // serpentine scan avoids directional streaks
+    const int dir = rtl ? -1 : 1;
+    for (int k = 0; k < cw; ++k) {
+      const int dx = rtl ? cw - 1 - k : k;
+      const int v = line[dx] + e0[dx + 1];
+      const int out = v < 128 ? 0 : 255;
+      const int err = v - out;
+      if (out == 0) r.drawPixel(x + dx, y + dy);
+      e0[dx + 1 + dir] += err * 7 / 16;
+      e1[dx + 1 - dir] += err * 3 / 16;
+      e1[dx + 1] += err * 5 / 16;
+      e1[dx + 1 + dir] += err / 16;
+    }
+    std::swap(e0, e1);
+    std::fill(e1.begin(), e1.end(), 0);
   };
+  int cur = -1;
   auto flush = [&] {
     if (cur < 0) return;
     for (int dx = 0; dx < cw; ++dx) {
-      if (cnt[dx]) put(dx, cur, static_cast<int>(acc[dx] / cnt[dx]));
+      line[dx] = cnt[dx] ? static_cast<int16_t>(acc[dx] / cnt[dx]) : 255;
       acc[dx] = 0;
       cnt[dx] = 0;
     }
+    emit(cur);
   };
-  auto lum = [&](int sx) { return static_cast<int>((row[sx >> 2] >> (6 - ((sx & 3) * 2))) & 3) * 85; };
   for (int i = 0; i < H; ++i) {
-    if (bmp.readNextRow(row.data(), row.data() + (W + 3) / 4) != BmpReaderError::Ok) break;
-    const int sy = bmp.isTopDown() ? i : H - 1 - i;
+    if (!readRow()) break;
+    const int sy = topDown ? i : H - 1 - i;
     const int d0 = static_cast<int>(std::floor((sy - oy) * s));
     const int d1 = static_cast<int>(std::floor((sy + 1 - oy) * s));
     if (d1 <= 0 && d0 < 0) continue;
@@ -206,8 +263,12 @@ void drawFillDithered(const GfxRenderer& r, const std::string& bmpPath, int x, i
         ++cnt[dx];
       }
     } else {
-      for (int d = std::max(d0, 0); d <= std::min(std::max(d1 - 1, d0), ch - 1); ++d)
-        for (int dx = 0; dx < cw; ++dx) put(dx, d, lum(std::clamp(static_cast<int>(ox + (dx + 0.5f) / s), 0, W - 1)));
+      const int lo = std::max(d0, 0), hi = std::min(std::max(d1 - 1, d0), ch - 1);
+      for (int k = 0; k <= hi - lo; ++k) {
+        const int d = topDown ? lo + k : hi - k;
+        for (int dx = 0; dx < cw; ++dx) line[dx] = static_cast<int16_t>(lum(std::clamp(static_cast<int>(ox + (dx + 0.5f) / s), 0, W - 1)));
+        emit(d);
+      }
     }
   }
   flush();
@@ -291,11 +352,11 @@ void removeFromSelection(const std::string& path) {
 int activeCount() { return useCustom() ? static_cast<int>(selection().size()) : kBuiltinCount; }
 
 void drawThumb(const GfxRenderer& r, const std::string& path, int x, int y, int w, int h) {
-  drawFillDithered(r, derived(path, true), x, y, w, h);
+  drawDiffused(r, derived(path, true), x, y, w, h, true);
 }
 
 void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int h) {
-  drawFillDithered(r, builtinBmp(index), x, y, w, h);
+  drawDiffused(r, builtinBmp(index), x, y, w, h, true);
 }
 
 std::string pickForSleep() {
@@ -328,7 +389,7 @@ bool drawFull(const GfxRenderer& r, int index) {
   std::string p = bmpOfActive(idx);
   if (p.empty()) p = builtinBmp(0);
   if (p.empty()) return false;
-  drawBmpFit(r, p, 0, 0, r.getScreenWidth(), r.getScreenHeight(), true);
+  drawDiffused(r, p, 0, 0, r.getScreenWidth(), r.getScreenHeight(), false);
   return true;
 }
 

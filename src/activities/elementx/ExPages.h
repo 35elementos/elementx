@@ -12,7 +12,8 @@ namespace expages {
 enum PageId : int {
   P_TOOLS = 0,
   P_TRANSFER,
-  P_SOON_STATS,
+  P_STATS,
+  P_STATS_BOOKS,
   P_HIGHLIGHTS,
   P_WALLPAPERS,
   P_SET_ROOT,  // every id from here on is an Ajustes page (dock = Ajustes)

@@ -21,6 +21,7 @@
 #include "util/Timezones.h"
 #include "util/DictionaryRegistry.h"
 #include "util/NightLight.h"
+#include "util/ReadingStats.h"
 
 namespace expages {
 namespace {
@@ -262,7 +263,7 @@ void buildTools(ex::Page& p, const Env& e) {
   };
   tile(Ic::Folder, "Arquivos", "", [&e] { e.launch(A_FILES); });
   tile(Ic::Transfer, "Transfer\xC3\xAAncia", "", [&e] { e.push(P_TRANSFER); });
-  tile(Ic::Chart, "Estat\xC3\xADsticas", "", [&e] { e.push(P_SOON_STATS); });
+  tile(Ic::Chart, "Estat\xC3\xADsticas", "", [&e] { e.push(P_STATS); });
   tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "", [&e] { e.push(P_HIGHLIGHTS); });
   tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "", [&e] { e.push(P_WALLPAPERS); });
   p.blocks.push_back(std::move(b));
@@ -300,14 +301,137 @@ void buildHighlightsHub(ex::Page& p, const Env& e) {
   p.blocks.push_back(card({dict}));
 }
 
-void buildSoon(ex::Page& p, const char* title, Ic icon, const char* what) {
-  p.title = title;
-  p.blocks.push_back(empty(icon, "Em breve", what));
-}
 
 // Navigation row that opens another Ajustes page.
 Row navTo(const Env& e, const char* t, const char* d, PageId pg, Ic ic = Ic::Count) {
   return nav(t, d, [&e, pg] { e.push(pg); }, ic);
+}
+
+// ---- Estatísticas (util/ReadingStats): this week, the last 7 days as bars, totals and the per-book list.
+std::string durText(uint32_t secs, bool compact) {
+  const uint32_t m = secs / 60, h = m / 60;
+  char b[32];
+  if (compact) {
+    if (h > 0) snprintf(b, sizeof(b), "%luh%02lu", static_cast<unsigned long>(h), static_cast<unsigned long>(m % 60));
+    else snprintf(b, sizeof(b), "%lu min", static_cast<unsigned long>(m));
+  } else if (h > 0) {
+    snprintf(b, sizeof(b), "%lu h %lu min", static_cast<unsigned long>(h), static_cast<unsigned long>(m % 60));
+  } else {
+    snprintf(b, sizeof(b), "%lu min", static_cast<unsigned long>(m));
+  }
+  return b;
+}
+
+Block statsWeekCard() {
+  Block b;
+  b.kind = Block::Custom;
+  b.customH = 128;
+  b.draw = [](const GfxRenderer& r, int y) {
+    namespace rst = readingstats;
+    const rst::Data& d = rst::data();
+    const int32_t today = rst::today();
+    uint32_t pages = 0, secs = 0;
+    for (const auto& e : d.days) {
+      if (e.day == rst::kNoDay) continue;
+      if (today != rst::kNoDay && e.day <= today - 7) continue;
+      pages += e.pages;
+      secs += e.secs;
+    }
+    card(r, Box{22, y, 436, 128}, 22, false);
+    textCY(r, F_14_SB, 42, y + 26, T("ESTA SEMANA", "THIS WEEK"));
+    char pg[16], st[16];
+    snprintf(pg, sizeof(pg), "%lu", static_cast<unsigned long>(pages));
+    snprintf(st, sizeof(st), "%d", rst::currentStreak(d, today));
+    const std::string tm = durText(secs, true);
+    const char* nums[3] = {pg, tm.c_str(), st};
+    const char* caps[3] = {T("p\xC3\xA1ginas", "pages"), T("de leitura", "reading"), T("dias seguidos", "day streak")};
+    for (int i = 0; i < 3; ++i) {
+      const int cx = 22 + 436 * (2 * i + 1) / 6;
+      textCY(r, F_28_SB, cx, y + 70, nums[i], Align::Center);
+      textCY(r, F_14_SB, cx, y + 104, caps[i], Align::Center);
+      if (i > 0) r.fillRect(22 + 436 * i / 3, y + 52, 1, 60, true);
+    }
+  };
+  return b;
+}
+
+Block statsChartCard() {
+  Block b;
+  b.kind = Block::Custom;
+  b.customH = 172;
+  b.draw = [](const GfxRenderer& r, int y) {
+    namespace rst = readingstats;
+    const rst::Data& d = rst::data();
+    const int32_t today = rst::today();
+    card(r, Box{22, y, 436, 172}, 22, false);
+    textCY(r, F_14_SB, 42, y + 26, T("P\xC3\x81GINAS POR DIA", "PAGES PER DAY"));
+    if (today == rst::kNoDay) {
+      textCY(r, F_14_SB, 240, y + 96, T("Ajuste data e hora para ver os dias", "Set the date and time to see the days"), Align::Center);
+      return;
+    }
+    uint32_t vals[7], mx = 1;
+    for (int i = 0; i < 7; ++i) {
+      const rst::Day* e = rst::findDay(d, today - 6 + i);
+      vals[i] = e ? e->pages : 0;
+      mx = std::max(mx, vals[i]);
+    }
+    // 1970-01-01 was a Thursday (index 4 with Sunday = 0).
+    static const char* const kDayPt[7] = {"D", "S", "T", "Q", "Q", "S", "S"};
+    static const char* const kDayEn[7] = {"S", "M", "T", "W", "T", "F", "S"};
+    const int base = y + 136, maxH = 84, slot = 436 / 7;
+    for (int i = 0; i < 7; ++i) {
+      const int cx = 22 + slot * i + slot / 2;
+      const int h = vals[i] ? std::max(4, static_cast<int>(vals[i] * maxH / mx)) : 0;
+      if (h > 0) r.fillRoundedRect(cx - 13, base - h, 26, h, 4, Color::Black);
+      else r.fillRect(cx - 13, base - 2, 26, 2, true);
+      if (vals[i]) {
+        char v[12];
+        snprintf(v, sizeof(v), "%lu", static_cast<unsigned long>(vals[i]));
+        textCY(r, F_14_SB, cx, base - h - 12, v, Align::Center);
+      }
+      const int wd = static_cast<int>(((today - 6 + i) % 7 + 7 + 4) % 7);
+      const bool isToday = i == 6;
+      if (isToday) r.fillRoundedRect(cx - 12, base + 6, 24, 22, 11, Color::Black);
+      ex::textCY(r, F_14_SB, cx, base + 17, ex::isPortuguese() ? kDayPt[wd] : kDayEn[wd], Align::Center, !isToday);
+    }
+  };
+  return b;
+}
+
+void buildStats(ex::Page& p, const Env& e) {
+  p.title = "Estat\xC3\xADsticas";
+  p.blocks.push_back(statsWeekCard());
+  p.blocks.push_back(statsChartCard());
+  Row tp = mk(Row::Info, "Total de p\xC3\xA1ginas", "");
+  tp.value = [] { return std::to_string(readingstats::data().totalPages); };
+  Row tt = mk(Row::Info, "Tempo total", "");
+  tt.value = [] { return durText(readingstats::data().totalSecs, false); };
+  Row fin = mk(Row::Info, "Livros conclu\xC3\xAD" "dos", "");
+  fin.value = [] { return std::to_string(readingstats::data().finished); };
+  p.blocks.push_back(card({tp, tt, fin, navTo(e, "Por livro", "", P_STATS_BOOKS)}));
+}
+
+void buildStatsBooks(ex::Page& p, const Env&) {
+  p.title = "Por livro";
+  const readingstats::Data& d = readingstats::data();
+  std::vector<const readingstats::Book*> list;
+  for (const auto& b : d.books)
+    if (b.id != 0) list.push_back(&b);
+  std::sort(list.begin(), list.end(), [](auto* a, auto* b) { return a->lastRead > b->lastRead; });
+  if (list.empty()) {
+    p.blocks.push_back(empty(Ic::Chart, "Nenhuma leitura ainda", "A contagem come\xC3\xA7" "a ao virar as p\xC3\xA1ginas de um livro."));
+    return;
+  }
+  std::vector<Row> rows;
+  for (const auto* b : list) {
+    char desc[64];
+    snprintf(desc, sizeof(desc), "%lu %s \xC2\xB7 %s%s", static_cast<unsigned long>(b->pages), T("p\xC3\xA1ginas", "pages"),
+             durText(b->secs, false).c_str(), b->finished ? T(" \xC2\xB7 conclu\xC3\xAD" "do", " \xC2\xB7 finished") : "");
+    rows.push_back(mk(Row::Info, b->title[0] ? b->title : "?", desc));
+  }
+  Block c = card(std::move(rows));
+  c.perPage = 5;
+  p.blocks.push_back(std::move(c));
 }
 
 // Row for one shared-list setting (muse subsets): toggles -> switch, enums -> select, 0-255 values -> slider.
@@ -780,14 +904,13 @@ void buildLeitTools(ex::Page& p, const Env& e) {
 void buildSobre(ex::Page& p, const Env& e) {
   p.title = "Sobre";
   p.blocks.push_back(aboutLogoCard());
-  p.blocks.push_back(card({navTo(e, "Atualizar firmware", "Pelo cart\xC3\xA3o SD", P_FIRMWARE),
+  p.blocks.push_back(card({navTo(e, "Atualizar firmware", "Pelo cart\xC3\xA3o SD ou pela rede", P_FIRMWARE),
                            navTo(e, "Sobre o aparelho", "Nome, modelo, hardware e sistema", P_SOBRE_INFO),
                            navTo(e, "Cr\xC3\xA9""ditos", "Quem criou o ElementX", P_CREDITOS)}));
   p.blocks.push_back(buttons({btn("Redefinir de f\xC3\xA1""brica", false, [&e] { e.launch(A_FACTORY_RESET); })}));
 }
 
-// Ajustes > Sobre > Atualizar firmware. The Wi-Fi path (OtaUpdater) fetches upstream CrossPoint releases, which would
-// replace ElementX with stock CrossPoint, so it is NOT offered: "Em breve" until it can point at ElementX releases.
+// Ajustes > Sobre > Atualizar firmware: from the SD card, or over Wi-Fi from the ElementX GitHub releases (OtaUpdater).
 void buildFirmware(ex::Page& p, const Env& e) {
   p.title = "Atualizar firmware";
   Row ver = mk(Row::Info, "Vers\xC3\xA3o atual", "");
@@ -796,7 +919,7 @@ void buildFirmware(ex::Page& p, const Env& e) {
   bld.value = [] { return std::string(__DATE__); };
   p.blocks.push_back(card({ver, bld,
                            nav("Pelo cart\xC3\xA3o SD", "Arquivos .bin na raiz ou em /firmware", [&e] { e.launch(A_SDFW); }, Ic::Download),
-                           soonSw("Pela rede (Wi-Fi)", "Em breve \xC2\xB7 releases do ElementX")}));
+                           nav("Pela rede (Wi-Fi)", "Baixa a vers\xC3\xA3o mais nova do ElementX", [&e] { e.launch(A_OTA); }, Ic::Wifi)}));
 }
 
 void buildSobreInfo(ex::Page& p, const Env& e) {
@@ -850,7 +973,8 @@ void build(int page, ex::Page& p, const Env& e) {
   switch (page) {
     case P_TOOLS: buildTools(p, e); break;
     case P_TRANSFER: buildTransfer(p, e); break;
-    case P_SOON_STATS: buildSoon(p, "Estat\xC3\xADsticas de leitura", ex::Ic::Chart, "As estat\xC3\xADsticas de leitura chegam em uma pr\xC3\xB3xima vers\xC3\xA3o do ElementX."); break;
+    case P_STATS: buildStats(p, e); break;
+    case P_STATS_BOOKS: buildStatsBooks(p, e); break;
     case P_HIGHLIGHTS: buildHighlightsHub(p, e); break;
     case P_WALLPAPERS: buildWallpapers(p, e); break;
     case P_SET_ROOT: buildSettingsRoot(p, e); break;

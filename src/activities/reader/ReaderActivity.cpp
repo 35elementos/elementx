@@ -21,6 +21,7 @@
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "util/PluginEvents.h"
+#include "util/ReadingStats.h"
 
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
                                std::string bookPath, const bool allowFastInitialRefresh)
@@ -54,6 +55,11 @@ void ReaderActivity::disableFastInitialRefresh() { pagesUntilFullRefresh = 0; }
 void ReaderActivity::notePageTurn(const bool forward, const bool succeeded) {
   RenderLock lock(*this);
   readerSession.noteTurn(forward, succeeded);
+  if (succeeded) {
+    const std::string title = getBookTitle();
+    readingstats::notePage(bookPath.c_str(), title.c_str(), forward, millis());
+    if (forward && isAtEndOfBook()) readingstats::noteFinished(bookPath.c_str(), title.c_str());
+  }
 }
 
 void ReaderActivity::onEnter() {
@@ -77,6 +83,7 @@ void ReaderActivity::onEnter() {
 
   sdFontSystem.ensureLoaded(renderer);
   applyInitialOrientation();
+  readingstats::beginSession(millis());
 
   if (!loadBook()) {
     if (!handleLoadFailure()) finish();
@@ -131,6 +138,7 @@ void ReaderActivity::onExit() {
 void ReaderActivity::prepareForSleep() { flushReaderSession(); }
 
 void ReaderActivity::flushReaderSession() {
+  readingstats::endSession(bookPath.c_str(), getBookTitle().c_str(), millis());
   if (!readerSession.isEmitWorthy() || !pluginevents::anySubscriber(pluginevents::Event::ReaderSession)) {
     readerSession.reset();
     return;

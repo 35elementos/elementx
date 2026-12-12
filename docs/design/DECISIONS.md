@@ -102,3 +102,14 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
 - "Versão de teste 1" placeholder removed from Caixa de ferramentas.
 - Library card: cover slot 104×156 (2:3), thumbnail scaled to fill (no more centre-crop of the 186 px thumb);
   percentage, bar and status sit at the bottom of the right column; title + author anchored to the card's bottom.
+
+## ElementX 1.0.0 (teste35)
+- Version 1.0.0: the first complete version; fixes follow as 1.0.1, 1.0.2...
+- **Estatísticas** (Caixa de ferramentas): this week (pages, reading time, day streak), pages per day for the last
+  7 days, totals (pages, time, books finished) and "Por livro" (last 8 books, 5 per page). Counted by the reader base
+  class: a forward turn = 1 page; time = gap since the previous turn, capped at 3 min; finishing = turning past the
+  last page. Kept in RAM and written to `/.crosspoint/stats.bin` only when leaving a book or going to sleep. Without
+  date/time the totals still count; the per-day chart asks for the clock. Counting starts with this version.
+- **Atualizar firmware › Pela rede (Wi-Fi)** is live: it reads the latest release of `35elementos/elementx` on GitHub
+  and installs the asset `elementx-x4pro.bin` when its tag (`1.0.1` or `v1.0.1`) is newer than the installed version.
+  Upstream CrossPoint releases are never used. No "Em breve" items remain in the menus.

@@ -106,6 +106,10 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["myStyleSpacing"] = myStyleSpacing;
   doc["myStyleMargin"] = myStyleMargin;
   doc["myStyleFont"] = myStyleFont;
+  doc["nightLightEnabled"] = nightLightEnabled;
+  doc["nightLightFrom"] = nightLightFrom;
+  doc["nightLightUntil"] = nightLightUntil;
+  doc["nightLightWarmth"] = nightLightWarmth;
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, save manually
   if (userName[0] != '\0') {
     doc["userName"] = userName;
@@ -444,6 +448,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   myStyleMargin = doc["myStyleMargin"] | static_cast<int>(SCREEN_MARGIN_MIN);
   strncpy(myStyleFont, doc["myStyleFont"] | "", sizeof(myStyleFont) - 1);
   myStyleFont[sizeof(myStyleFont) - 1] = '\0';
+  nightLightEnabled = (doc["nightLightEnabled"] | 0) ? 1 : 0;
+  nightLightFrom = std::min<int>(23, doc["nightLightFrom"] | 22);
+  nightLightUntil = std::min<int>(23, doc["nightLightUntil"] | 6);
+  nightLightWarmth = std::min<int>(100, doc["nightLightWarmth"] | 80);
   // SD card font family name — not in SettingsList, load manually
   const char* sfn = doc["sdFontFamilyName"] | "";
   strncpy(sdFontFamilyName, sfn, sizeof(sdFontFamilyName) - 1);

@@ -30,6 +30,7 @@ enum PageId : int {
   P_TELA_LIGHT,
   P_TELA_REFRESH,
   P_TELA_CLOCK,
+  P_TELA_NIGHT,
   P_CENTRAL,
   P_REDE,
   P_REDE_LINK,

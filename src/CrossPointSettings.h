@@ -532,6 +532,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t frontlightBrightness = 60;
   uint8_t frontlightWarmth = 50;  // 0 = cool .. 100 = warm
   uint8_t frontlightOn = 0;
+  // Luz noturna (scheduled warm light): hours 0-23, intensity = warmth 0-100 while the window is active.
+  uint8_t nightLightEnabled = 0, nightLightFrom = 22, nightLightUntil = 6, nightLightWarmth = 80;
   // Restore the saved on/off state after a normal boot or wake. Brightness and
   // warmth are always remembered even when this is disabled.
   uint8_t frontlightRestoreOnWake = 1;

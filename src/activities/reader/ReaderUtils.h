@@ -1,5 +1,7 @@
 #pragma once
 
+#include "util/NightLight.h"
+
 #include "GestureMap.h"
 
 #include <CrossPointSettings.h>
@@ -250,7 +252,8 @@ inline EdgeEvent trackEdgeLight(const GfxRenderer& renderer, const MappedInputMa
   if (!wasDragging) return EdgeEvent::None;
   gpio.suppressTouchContact();  // the lift must neither tap nor swipe
   SETTINGS.frontlightBrightness = static_cast<uint8_t>(std::max<int>(1, Frontlight.brightness()));
-  SETTINGS.frontlightWarmth = Frontlight.warmth();
+  // A manual drag during the night-light window is temporary: the normal warmth is restored when the window ends.
+  if (!nightlight::active()) SETTINGS.frontlightWarmth = Frontlight.warmth();
   SETTINGS.saveToFile();
   return EdgeEvent::Lifted;
 }

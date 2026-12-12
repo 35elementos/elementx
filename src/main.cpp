@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "util/NightLight.h"
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
 #include <Epub.h>
@@ -906,6 +907,7 @@ void loop() {
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   mappedInputManager.update();
+  nightlight::tick();  // once per minute
   if (g_elementxSleepRequested) {
     g_elementxSleepRequested = false;
     enterDeepSleep();

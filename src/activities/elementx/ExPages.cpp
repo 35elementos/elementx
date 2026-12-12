@@ -18,6 +18,7 @@
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExWallpaper.h"
 #include "util/DictionaryRegistry.h"
+#include "util/NightLight.h"
 
 namespace expages {
 namespace {
@@ -463,6 +464,7 @@ void buildAdvStock(ex::Page& p, const Env& e) {
 void buildTela(ex::Page& p, const Env& e) {
   p.title = "Tela";
   p.blocks.push_back(card({navTo(e, "Luz frontal", "Luz, modo escuro, brilho e temperatura", P_TELA_LIGHT),
+                           navTo(e, "Luz noturna", nightlight::timeReady() ? "Luz mais quente em um hor\xC3\xA1rio" : "Precisa de data e hora", P_TELA_NIGHT),
                            navTo(e, "Tela e atualiza\xC3\xA7\xC3\xA3o", "Limpeza anti-ghosting", P_TELA_REFRESH),
                            navTo(e, "Rel\xC3\xB3gio do Desktop", "Estilo do rel\xC3\xB3gio", P_TELA_CLOCK)}));
 }
@@ -471,6 +473,44 @@ void buildTelaLight(ex::Page& p, const Env&) {
   p.title = "Luz frontal";
   p.blocks.push_back(card({lightSwitch(), darkSwitch("P\xC3\xA1gina escura com texto claro"),
                            brightnessSlider(), warmthSlider()}));
+}
+
+std::string hourText(int h) {
+  char b[8];
+  snprintf(b, sizeof(b), "%02d:00", h);
+  return b;
+}
+
+void buildTelaNight(ex::Page& p, const Env&) {
+  p.title = "Luz noturna";
+  if (!nightlight::timeReady()) {
+    p.blocks.push_back(card({mk(Row::Info, "Precisa de data e hora", "Ajuste em Geral \xE2\x80\xBA Data e hora")}));
+    return;
+  }
+  auto hourSlider = [](const char* t, uint8_t CrossPointSettings::* f) {
+    return slider(t, 0, 23, 1, [f] { return static_cast<int>(SETTINGS.*f); },
+                  [f](int v) {
+                    SETTINGS.*f = static_cast<uint8_t>(v);
+                    save();
+                    nightlight::tick(true);
+                  },
+                  [f] { return hourText(SETTINGS.*f); });
+  };
+  p.blocks.push_back(card({sw("Luz noturna", "Esquenta a luz no hor\xC3\xA1rio escolhido", [] { return SETTINGS.nightLightEnabled != 0; },
+                              [](bool v) {
+                                SETTINGS.nightLightEnabled = v ? 1 : 0;
+                                save();
+                                nightlight::tick(true);
+                              }),
+                           hourSlider("De", &CrossPointSettings::nightLightFrom), hourSlider("At\xC3\xA9", &CrossPointSettings::nightLightUntil),
+                           slider("Intensidade", 0, 100, 5, [] { return static_cast<int>(SETTINGS.nightLightWarmth); },
+                                  [](int v) {
+                                    SETTINGS.nightLightWarmth = static_cast<uint8_t>(v);
+                                    save();
+                                    nightlight::tick(true);
+                                    if (nightlight::active()) Frontlight.setWarmth(SETTINGS.nightLightWarmth);
+                                  },
+                                  [] { return pct(SETTINGS.nightLightWarmth); })}));
 }
 
 void buildTelaRefresh(ex::Page& p, const Env&) {
@@ -804,6 +844,7 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_TELA_LIGHT: buildTelaLight(p, e); break;
     case P_TELA_REFRESH: buildTelaRefresh(p, e); break;
     case P_TELA_CLOCK: buildTelaClock(p, e); break;
+    case P_TELA_NIGHT: buildTelaNight(p, e); break;
     case P_REDE: buildRede(p, e); break;
     case P_REDE_SERV: buildRedeServ(p, e); break;
     case P_BOTOES: buildBotoes(p, e); break;

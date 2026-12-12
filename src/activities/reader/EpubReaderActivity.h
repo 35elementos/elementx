@@ -220,6 +220,9 @@ class EpubReaderActivity final : public ReaderActivity {
   // left edge = frontlight brightness / warmth, live. Returns true when the frame was consumed.
   bool handleReaderGestures();
   void stepFontSize(int steps);
+  void currentViewport(uint16_t& w, uint16_t& h) const;
+  uint32_t textSettingsKey() const;
+  uint32_t sectionSettingsKey = 0;  // textSettingsKey() the current section was laid out with
   void showEdgeIndicator(const char* text) override;
   void hideEdgeIndicator() override;
   void onEdgeDragStart() override { pendingManualTurn = 0; }

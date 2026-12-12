@@ -22,6 +22,12 @@ class Section {
   HalFile file;
 
   void writeSectionFileHeader(const ReaderRenderSpec& spec);
+  bool loadSectionFileImpl(const ReaderRenderSpec& spec, bool allowRestore);
+  // Previous layouts of this chapter (another size / font / spacing) are kept in a few stash slots next to
+  // filePath, so going back to a layout used before loads instead of re-paginating the chapter.
+  std::string stashPath(uint32_t key) const;
+  bool restoreStash(uint32_t key);
+  uint32_t layoutKey_ = 0;  // layout the loaded / building section belongs to (0 = none)
   uint32_t onPageComplete(std::unique_ptr<Page> page);
 
   // Page-offset table entry, kept in RAM while an incremental build is running so
@@ -90,6 +96,9 @@ class Section {
   explicit Section(const std::shared_ptr<Epub>& epub, int spineIndex, GfxRenderer& renderer);
   ~Section();
   bool loadSectionFile(const ReaderRenderSpec& spec);
+  // Identity of every spec field the section file is validated on.
+  static uint32_t layoutKeyFor(const ReaderRenderSpec& spec);
+  uint32_t layoutKey() const { return layoutKey_; }
   bool clearCache() const;
   bool createSectionFile(const ReaderRenderSpec& spec, const std::function<void()>& popupFn = nullptr);
 

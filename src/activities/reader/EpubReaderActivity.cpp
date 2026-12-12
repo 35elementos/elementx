@@ -1913,8 +1913,8 @@ void EpubReaderActivity::renderBook() {
   orientedMarginRight = rs::sideMarginPx(SETTINGS.screenMargin);
   orientedMarginBottom = rs::kTextBottomMargin;
 
-  const uint16_t viewportWidth = renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight;
-  const uint16_t viewportHeight = renderer.getScreenHeight() - orientedMarginTop - orientedMarginBottom;
+  uint16_t viewportWidth, viewportHeight;
+  currentViewport(viewportWidth, viewportHeight);
   buildViewportWidth = viewportWidth;
   buildViewportHeight = viewportHeight;
 
@@ -1925,6 +1925,7 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     partialRebuildStartFailed = false;
+    sectionSettingsKey = textSettingsKey();
 
     // Resize / style change: no "Indexando" popup (it also forced a HALF refresh flash). The page is laid out up to
     // the reading position, the rest of the chapter builds lazily in backgroundBuildTick(); a 10 px dot in the
@@ -3715,7 +3716,41 @@ void EpubReaderActivity::paintOverlayPopup() {
   pushOverlayRefresh();
 }
 
+// Text block size for the current orientation and margin (same geometry renderBook() lays the page out with).
+void EpubReaderActivity::currentViewport(uint16_t& w, uint16_t& h) const {
+  const int side = rs::sideMarginPx(SETTINGS.screenMargin);
+  w = static_cast<uint16_t>(renderer.getScreenWidth() - 2 * side);
+  h = static_cast<uint16_t>(renderer.getScreenHeight() - rs::kTextTop - rs::kTextBottomMargin);
+}
+
+// Every setting the page layout depends on, before font ids are resolved (family name + point size instead).
+uint32_t EpubReaderActivity::textSettingsKey() const {
+  uint16_t w, h;
+  currentViewport(w, h);
+  ReaderRenderSpec spec = SETTINGS.readerRenderSpec(w, h);
+  spec.fontId = 0;
+  uint32_t k = Section::layoutKeyFor(spec);
+  const auto mix = [&k](const uint32_t v) {
+    k ^= v;
+    k *= 16777619U;
+  };
+  mix(SETTINGS.fontFamily);
+  mix(SETTINGS.fontPointSize);
+  for (const char* c = SETTINGS.sdFontFamilyName; *c; ++c) mix(static_cast<uint8_t>(*c));
+  return k == 0 ? 1 : k;
+}
+
 void EpubReaderActivity::applyReaderTextSettings() {
+  {
+    // Taps that end on the layout already on screen (A+ then A-, a slider dragged back) need no re-pagination.
+    // Compared on the raw settings: an SD font's id only changes once ensureLoaded() has loaded the new size.
+    RenderLock lock;
+    if (section && sectionSettingsKey != 0 && sectionSettingsKey == textSettingsKey()) {
+      lock.unlock();
+      SETTINGS.saveToFile();
+      return;
+    }
+  }
   styleReflowPending = true;
   {
     RenderLock lock;

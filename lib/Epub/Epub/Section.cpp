@@ -187,8 +187,36 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, static_cast<uint32_t>(0));  // Placeholder for visible-offset LUT (patched later)
 }
 
-bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
+namespace {
+constexpr uint32_t kLayoutStashSlots = 4;
+}
+
+uint32_t Section::layoutKeyFor(const ReaderRenderSpec& spec) {
+  uint32_t k = readerRenderSpecSignature(spec);
+  k ^= static_cast<uint32_t>(spec.paragraphIndentSpaces) * 0x9E3779B1U;
+  k *= 16777619U;
+  return k == 0 ? 1 : k;
+}
+
+std::string Section::stashPath(const uint32_t key) const {
+  // filePath ends in ".bin": sections/12.bin -> sections/12.s3.bin (landscape: 12_l.s3.bin).
+  return filePath.substr(0, filePath.size() - 4) + ".s" + std::to_string(key % kLayoutStashSlots) + ".bin";
+}
+
+bool Section::restoreStash(const uint32_t key) {
+  const std::string stash = stashPath(key);
+  if (!Storage.exists(stash.c_str())) return false;
+  if (Storage.exists(filePath.c_str())) Storage.remove(filePath.c_str());
+  return Storage.rename(stash.c_str(), filePath.c_str());
+}
+
+bool Section::loadSectionFile(const ReaderRenderSpec& spec) { return loadSectionFileImpl(spec, true); }
+
+bool Section::loadSectionFileImpl(const ReaderRenderSpec& spec, const bool allowRestore) {
+  layoutKey_ = 0;
   if (!Storage.openFileForRead("SCT", filePath, file)) {
+    // No current layout file: a stashed one for this exact layout may exist.
+    if (allowRestore && restoreStash(layoutKeyFor(spec))) return loadSectionFileImpl(spec, false);
     return false;
   }
 
@@ -243,8 +271,28 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
         spec.bionicReadingEnabled != fileBionicReadingEnabled || spec.characterSpacing != fileCharacterSpacing ||
         spec.wordSpacingPercent != fileWordSpacingPercent) {
       file.close();
-      LOG_ERR("SCT", "Deserialization failed: Parameters do not match");
-      clearCache();
+      LOG_DBG("SCT", "Layout differs: stashing the old one");
+      // Keep the old layout in its stash slot (one per layout key modulo the slot count; a collision just
+      // replaces the older file), then bring back the requested layout if it was stashed before.
+      ReaderRenderSpec old;
+      old.fontId = fileFontId;
+      old.lineCompression = fileLineCompression;
+      old.extraParagraphSpacing = fileExtraParagraphSpacing;
+      old.paragraphIndentSpaces = fileParagraphIndentSpaces;
+      old.characterSpacing = fileCharacterSpacing;
+      old.wordSpacingPercent = fileWordSpacingPercent;
+      old.paragraphAlignment = fileParagraphAlignment;
+      old.viewportWidth = fileViewportWidth;
+      old.viewportHeight = fileViewportHeight;
+      old.hyphenationEnabled = fileHyphenationEnabled;
+      old.embeddedStyle = fileEmbeddedStyle;
+      old.imageRendering = fileImageRendering;
+      old.focusReadingEnabled = fileFocusReadingEnabled;
+      old.bionicReadingEnabled = fileBionicReadingEnabled;
+      const std::string oldStash = stashPath(layoutKeyFor(old));
+      if (Storage.exists(oldStash.c_str())) Storage.remove(oldStash.c_str());
+      if (!Storage.rename(filePath.c_str(), oldStash.c_str())) clearCache();
+      if (allowRestore && restoreStash(layoutKeyFor(spec))) return loadSectionFileImpl(spec, false);
       return false;
     }
   }
@@ -279,6 +327,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
 
   // Explicit close() required: member variable persists beyond function scope
   file.close();
+  layoutKey_ = layoutKeyFor(spec);
   LOG_DBG("SCT", "Deserialization succeeded: %d pages%s", pageCount, filePartial ? " (partial)" : "");
   return true;
 }
@@ -325,6 +374,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   }
   buildComplete_ = false;
   builtPageCount_ = 0;
+  layoutKey_ = layoutKeyFor(spec);
   // Pages from a loaded partial stay readable (from filePath) while this build writes
   // to the tmp .bin, so availability never drops below the partial's watermark.
   pageCount = partial_ ? partialPageCount_ : 0;

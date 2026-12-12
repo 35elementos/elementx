@@ -7,7 +7,7 @@
 #include "UiAppHost.h"
 #include "elementx/ExUi.h"
 
-// ElementX Desktop ("Início"): status bar, date, clock (7 styles), greeting, continue-reading
+// ElementX Desktop ("Início"): status bar, date, clock (6 styles), greeting, continue-reading
 // card and the floating dock. Drawn directly with the ex:: helpers; the FreeInkUI app is kept
 // only for the render/touch-snapshot protocol.
 class CoverGridHomeUi final : public UiAppHost {

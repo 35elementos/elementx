@@ -13,7 +13,7 @@ constexpr int kSwitchW = 54, kSwitchH = 30;
 constexpr int kPillH = 38;
 // Owner rule (menus sem rolagem): row titles 17-18 px, descriptions 13-14 px. The nearest Montserrat faces we ship
 // are now 17 / 14 px (B12: 17 semi added, small Regular/Medium faces dropped).
-constexpr int kTitleF = F_17_SB, kDescF = F_14_SB, kValF = F_14_SB, kNoteF = F_14_SB;
+constexpr int kTitleF = F_20_SB, kDescF = F_14_SB, kValF = F_14_SB, kNoteF = F_14_SB;
 constexpr int kDescLH = 18, kNoteLH = 18;
 constexpr int kPagerH = 56;
 constexpr int kTileTextW = 212 - 14 - 46 - 10 - 8;
@@ -177,7 +177,7 @@ void Page::layout(const GfxRenderer& g) {
           const int lead = textLeft(r, inset);
           const int textW = kW - lead - controlWidth(g, r, inset) - 6;
           const int dl = r.desc.empty() ? 0 : static_cast<int>(wrapLines(g, kDescF, r.desc, textW).size());
-          const int content = 24 + (dl ? 2 + dl * kDescLH : 0);
+          const int content = 26 + (dl ? 3 + dl * kDescLH : 0);
           const bool lead_ = !r.avatar.empty() || r.icon != Ic::Count;
           if (r.kind == Row::Slider) h = 78 + dl * kDescLH;
           else h = std::max(lead_ ? 72 : 60, content + 30);
@@ -229,7 +229,7 @@ void Page::layout(const GfxRenderer& g) {
           const Tile& t = b.tiles[i];
           if (t.wide) {
             const int sl = t.sub.empty() ? 0 : static_cast<int>(wrapLines(g, F_14_SB, t.sub, kW - 100).size());
-            const int h = std::max(64, 30 + 17 + 4 + sl * 16 + 14);
+            const int h = t.sub.empty() ? 70 : std::max(64, 30 + 17 + 4 + sl * 16 + 14);
             L.rowY[i] = ty - y;
             L.rowH[i] = h;
             targets_.push_back({Target::TileT, static_cast<int>(bi), static_cast<int>(i), Box{kX, ty, kW, h}});
@@ -572,11 +572,11 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const bool hasDesc = !dlines.empty();
           int titleCY = cy;
           if (hasDesc) {
-            const int blockH = 26 + static_cast<int>(dlines.size()) * kDescLH;
-            titleCY = cy - blockH / 2 + 12;
+            const int blockH = 29 + static_cast<int>(dlines.size()) * kDescLH;
+            titleCY = cy - blockH / 2 + 13;
             if (row.kind == Row::Slider) titleCY = ry + 26;
             for (size_t i = 0; i < dlines.size(); ++i)
-              textCY(r, kDescF, tx, titleCY + 24 + static_cast<int>(i) * kDescLH, dlines[i].c_str());
+              textCY(r, kDescF, tx, titleCY + 27 + static_cast<int>(i) * kDescLH, dlines[i].c_str());
           }
           if (row.kind == Row::Slider) titleCY = ry + 26;
           // Leading icon / avatar.
@@ -587,8 +587,10 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             iconCircle(r, rx + 37, cy, S(40), row.icon, 20, false);
           }
           (void)lead;
-          const std::string titleFit = fit(r, kTitleF, row.title.c_str(), textW);
-          textCY(r, kTitleF, tx, titleCY, titleFit.c_str());
+          // 20 px titles; a long title beside a control steps down to 17 px before it would be cut with an ellipsis.
+          const int titleF = r.getTextWidth(kTitleF, row.title.c_str()) <= textW ? kTitleF : F_17_SB;
+          const std::string titleFit = fit(r, titleF, row.title.c_str(), textW);
+          textCY(r, titleF, tx, titleCY, titleFit.c_str());
           // Control.
           if (row.soon) {
             const Box pb{right - kSoonW, cy - 11, kSoonW, 22};
@@ -667,10 +669,11 @@ void Page::draw(const GfxRenderer& r, int focus) const {
             continue;
           }
           if (t.wide) {
-            iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);
+            if (t.sub.empty()) iconCircle(r, tb.x + 37, ty + th / 2, S(44), t.icon, 22, false);
+            else iconCircle(r, tb.x + 31, ty + th / 2, S(40), t.icon, 20, false);
             const int tw = tb.w - 100;
             if (t.sub.empty()) {
-              textCY(r, F_17_SB, tb.x + 62, ty + th / 2, fit(r, F_17_SB, t.title.c_str(), tw).c_str());
+              textCY(r, F_20_SB, tb.x + 70, ty + th / 2, fit(r, F_20_SB, t.title.c_str(), tw - 8).c_str());
               iconCenter(r, Ic::ChevronRight, 20, tb.x + tb.w - 24, ty + th / 2);
               continue;
             }

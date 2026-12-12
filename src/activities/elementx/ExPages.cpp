@@ -248,12 +248,13 @@ void buildTools(ex::Page& p, const Env& e) {
   p.title = "Caixa de ferramentas";
   Block b;
   b.kind = Block::Tiles;
-  auto tile = [&](Ic ic, const char* t, const char* s, std::function<void()> go, bool wide = false) {
+  // One column of full-width buttons (owner's choice): bigger titles, chevron at the right edge.
+  auto tile = [&](Ic ic, const char* t, const char* s, std::function<void()> go) {
     Tile x;
     x.icon = ic;
     x.title = t;
     x.sub = s;
-    x.wide = wide;
+    x.wide = true;
     x.go = std::move(go);
     b.tiles.push_back(std::move(x));
   };
@@ -262,7 +263,7 @@ void buildTools(ex::Page& p, const Env& e) {
   tile(Ic::Chart, "Estat\xC3\xADsticas", "", [&e] { e.push(P_SOON_STATS); });
   tile(Ic::Bookmark, "Destaques e vocabul\xC3\xA1rio", "", [&e] { e.push(P_HIGHLIGHTS); });
   tile(Ic::Monitor, "Pap\xC3\xA9is de parede", "", [&e] { e.push(P_WALLPAPERS); });
-  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "", [&e] { e.push(P_SOON_TEST1); }, true);
+  tile(Ic::Check, "Vers\xC3\xA3o de teste 1", "", [&e] { e.push(P_SOON_TEST1); });
   p.blocks.push_back(std::move(b));
 }
 
@@ -521,7 +522,7 @@ void buildTelaRefresh(ex::Page& p, const Env&) {
 
 void buildTelaClock(ex::Page& p, const Env& e) {
   p.title = "Rel\xC3\xB3gio do Desktop";
-  Row clk = nav("Estilo do rel\xC3\xB3gio", "7 estilos", [&e] { e.launch(A_CLOCK); });
+  Row clk = nav("Estilo do rel\xC3\xB3gio", "6 estilos", [&e] { e.launch(A_CLOCK); });
   p.blocks.push_back(card({clk}));
 }
 

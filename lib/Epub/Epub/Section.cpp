@@ -109,11 +109,17 @@ constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) +
 
 // Out-of-line so the unique_ptr<ChapterHtmlSlimParser> in BuildContext can be
 // constructed/destroyed where the parser's full definition is visible.
+// One layout cache per screen shape: portrait and landscape keep separate files, so turning the screen back and
+// forth (Girar) loads the other layout instead of discarding and rebuilding the chapter on every turn.
+static std::string sectionFilePath(const std::shared_ptr<Epub>& epub, const int spineIndex, const GfxRenderer& r) {
+  const auto o = r.getOrientation();
+  const bool landscape =
+      o == GfxRenderer::Orientation::LandscapeClockwise || o == GfxRenderer::Orientation::LandscapeCounterClockwise;
+  return epub->getCachePath() + "/sections/" + std::to_string(spineIndex) + (landscape ? "_l.bin" : ".bin");
+}
+
 Section::Section(const std::shared_ptr<Epub>& epub, const int spineIndex, GfxRenderer& renderer)
-    : epub(epub),
-      spineIndex(spineIndex),
-      renderer(renderer),
-      filePath(epub->getCachePath() + "/sections/" + std::to_string(spineIndex) + ".bin") {}
+    : epub(epub), spineIndex(spineIndex), renderer(renderer), filePath(sectionFilePath(epub, spineIndex, renderer)) {}
 
 // Suspend any in-progress build so every section.reset() / navigation / sleep path
 // persists the pages already laid out as a partial .bin instead of discarding them
@@ -344,7 +350,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
 
   // Reuse the previously unzipped HTML if we already have it. The unzipped HTML is keyed only on the
   // book (it lives in the per-book cache dir), not on render settings, so it survives the invalidation
-  // that wipes the layout (.bin) caches when font/margin/orientation change -- rebuilds then skip zip
+  // that wipes the layout (.bin) caches when font/margin change -- rebuilds then skip zip
   // inflation entirely. It's promoted by an atomic rename as soon as the inflate succeeds (below), so
   // even a window-only giant spine -- whose .bin never finalizes -- still caches its HTML, letting a
   // reopen skip the multi-second inflate. If htmlPath exists it is known-complete.

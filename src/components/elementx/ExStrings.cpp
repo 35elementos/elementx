@@ -46,7 +46,7 @@ constexpr Pair kTable[] = {
     {"Tela e atualização", "Display and refresh"}, {"Limpeza anti-ghosting", "Anti-ghosting cleanup"},
     {"Atualização completa da tela", "Full screen refresh"}, {"A cada página", "Every page"}, {"A cada 5 páginas", "Every 5 pages"},
     {"A cada 10 páginas", "Every 10 pages"}, {"A cada 15 páginas", "Every 15 pages"}, {"A cada 30 páginas", "Every 30 pages"},
-    {"Relógio do Desktop", "Desktop clock"}, {"Estilo do relógio", "Clock style"}, {"7 estilos", "7 styles"},
+    {"Relógio do Desktop", "Desktop clock"}, {"Estilo do relógio", "Clock style"}, {"6 estilos", "6 styles"},
     {"Retrato 0°", "Portrait 0°"}, {"Paisagem 90°", "Landscape 90°"}, {"Invertido 180°", "Inverted 180°"}, {"Paisagem 270°", "Landscape 270°"},
     {"Caixa de ferramentas", "Toolbox"}, {"Arquivos", "Files"}, {"Cartão microSD", "microSD card"}, {"Transferência", "Transfer"},
     {"Wi-Fi e USB", "Wi-Fi and USB"}, {"Estatísticas", "Statistics"}, {"Tempo de leitura", "Reading time"},

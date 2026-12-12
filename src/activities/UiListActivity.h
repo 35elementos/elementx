@@ -95,6 +95,7 @@ class UiListActivity : public Activity, protected UiAppHost {
   // activeNav() in shared code; `nav` is the single-list default storage.
   freeink::ui::ListNav nav;
   ButtonNavigator buttonNavigator;
+  ex::PressTracker press_;       // instant pressed-state feedback for tapped rows
   ex::Box pagerBox{0, 0, 0, 0};  // x/y chip hit box (empty when the list fits one page)
 
  private:

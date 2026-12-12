@@ -681,7 +681,20 @@ void ClipSelectionActivity::loop() {
   int touchX = 0;
   int touchY = 0;
   if (cardOpen) {
+    int hx = 0, hy = 0;
+    const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+    press_.update(renderer, held, hx, hy, [this](int x, int y, ex::Box& b, int& rad) {
+      const Rect card = cardBounds();
+      const selectionGeometry::CardLayout layout;
+      const int i = selectionGeometry::cardActionAt(card, cardCount, layout, x, y);
+      if (i < 0) return false;
+      const Rect r = selectionGeometry::cardButton(card, i, cardCount, layout);
+      b = ex::Box{r.x, r.y, r.width, r.height};
+      rad = r.height / 2;
+      return true;
+    });
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
+      press_.release();  // the action's repaint replaces the pressed frame
       const Rect card = cardBounds();
       const selectionGeometry::CardLayout layout;
       const int choice = selectionGeometry::cardActionAt(card, cardCount, layout, touchX, touchY);
@@ -693,6 +706,7 @@ void ClipSelectionActivity::loop() {
       }
       return;
     }
+    if (!held && press_.release()) requestUpdate();  // finger slid off the button
     const uint8_t cardButtons = Input::buttonEdges(mappedInput);
     if (cardButtons) handleCardButtons(cardButtons);
     return;

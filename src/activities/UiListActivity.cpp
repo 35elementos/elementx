@@ -181,7 +181,23 @@ void UiListActivity::loop() {
       return;
     }
   }
-  if (routeListTouch()) return;
+  // Central tap feedback: invert the pressed row on touch-down (one FAST partial refresh); the action's own repaint
+  // (or the requestUpdate below) restores it.
+  int hx = 0, hy = 0;
+  const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+  press_.update(renderer, held, hx, hy, [&](int x, int y, ex::Box& b, int& rad) {
+    RenderLock lock(*this);
+    fui::Interaction hit;
+    if (!routingReady() || !app.hitPublished(static_cast<int16_t>(x), static_cast<int16_t>(y), ACTION_ROW, hit)) return false;
+    b = ex::Box{hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height};
+    rad = 12;
+    return true;
+  });
+  if (routeListTouch()) {
+    press_.release();
+    return;
+  }
+  if (!held && press_.release()) requestUpdate();
 
   // Swipes scroll the viewport; the selection stays put (it may scroll
   // off-screen) and button navigation pulls the view back to it.

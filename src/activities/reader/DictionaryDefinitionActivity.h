@@ -1,5 +1,7 @@
 #pragma once
 
+#include "components/elementx/ExUi.h"
+
 #include <Epub/Page.h>
 #include <I18n.h>
 
@@ -57,6 +59,7 @@ class DictionaryDefinitionActivity final : public Activity {
   void render(RenderLock&&) override;
 
  private:
+  ex::PressTracker press_;  // instant pressed-state feedback for the footer icon buttons
   // One wrapped display line: a byte span of `definition`. Wrapping keeps
   // lines under the screen width, so uint16_t length is ample.
   struct PlainSelectionLine;

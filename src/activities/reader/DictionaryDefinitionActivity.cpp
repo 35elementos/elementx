@@ -914,13 +914,33 @@ void DictionaryDefinitionActivity::loopPopup() {
   auto currentPage = std::atomic_ref(content.currentPage);
   int tx = 0;
   int ty = 0;
+  // Central tap feedback for the footer icon buttons (Destacar / Copiar / Estender).
+  bool pressHeld = false;
+  {
+    int hx = 0, hy = 0;
+    const bool held = mappedInput.isScreenTouchHeld(hx, hy);
+    press_.update(renderer, held, hx, hy, [this](int x, int y, ex::Box& b, int& rad) {
+      for (int i = 0; i < POPUP_CARD_FOOTER_BUTTONS; i++) {
+        const Rect button = cardFooterButtonRect(i);
+        if (x >= button.x && x < button.x + button.width && y >= button.y && y < button.y + button.height) {
+          b = ex::Box{button.x, button.y, button.width, button.height};
+          rad = button.height / 2;
+          return true;
+        }
+      }
+      return false;
+    });
+    pressHeld = held;
+  }
   if (mappedInput.wasScreenLongPress(tx, ty)) {
+    press_.release();
     if (lookup && !notFoundCard && SETTINGS.isReaderTouchEnabled() && pointInCardBody(tx, ty)) {
       startSelection(tx, ty);
     }
     return;
   }
   if (mappedInput.wasScreenTapped(tx, ty)) {
+    press_.release();  // the action's repaint replaces the pressed frame
     if (!pointInCard(tx, ty)) {
       finish();
       return;
@@ -958,6 +978,7 @@ void DictionaryDefinitionActivity::loopPopup() {
     }
     return;
   }
+  if (!pressHeld && press_.release()) requestUpdate();  // finger slid off the button: drop the pressed frame
 
   buttonNavigator.onNext([this, &currentPage] {
     if (currentPage + 1 < content.totalPages) {

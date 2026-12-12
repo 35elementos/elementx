@@ -1,5 +1,7 @@
 #pragma once
 
+#include "components/elementx/ExUi.h"
+
 #include <Epub/Page.h>
 
 #include <array>
@@ -127,6 +129,7 @@ class ClipSelectionActivity final : public Activity {
   int cardFocus = 0;
   int cardPrimary = 0;
   std::array<CardChoice, 4> cardChoices{};
+  ex::PressTracker press_;  // instant pressed-state feedback for the card icon buttons
   std::array<std::string, 4> cardLabels{};
   std::string cardTitle;
   std::vector<std::string> cardLines;

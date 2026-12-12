@@ -80,6 +80,8 @@ set(SRCS
   ${ROOT}/src/components/elementx/ExFonts.cpp
   ${ROOT}/src/components/elementx/ExFontChips.cpp
   ${ROOT}/src/components/elementx/ExPage.cpp
+  ${ROOT}/src/components/elementx/ExStrings.cpp
+  ${ROOT}/src/util/NightLight.cpp
   ${ROOT}/src/components/elementx/ExWallpaper.cpp
   ${ROOT}/src/activities/elementx/ExPages.cpp
   ${ROOT}/src/util/DictionaryRegistry.cpp

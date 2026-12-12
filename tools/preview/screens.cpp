@@ -413,6 +413,28 @@ static void renderReader(GfxRenderer& renderer) {
   if (g_host.rdInd) rs::drawIndicator(renderer, "Brilho 70% \xC2\xB7 Neutra");
 }
 
+// Boot screen (BootActivity::onEnter drawing).
+#include "ElementXVersion.h"
+#include "fontIds.h"
+#include "images/LogoElementX.h"
+static void renderBoot(GfxRenderer& renderer) {
+  const auto w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+  renderer.drawImage(LogoElementX, (w - 240) / 2, h / 2 - 150, 240, 240);
+  renderer.drawCenteredText(UI_10_FONT_ID, h / 2 + 110, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(SMALL_FONT_ID, h / 2 + 140, tr(STR_BOOTING));
+  renderer.drawCenteredText(SMALL_FONT_ID, h - 30, "ElementX " ELEMENTX_VERSION);
+}
+
+// Bluetooth page-turner list: the real translated strings of BleSettingsActivity in ElementX list rows.
+static void renderBle(GfxRenderer& renderer) {
+  ex::textCY(renderer, ex::F_28_SB, 24, 60, tr(STR_BT_PAGE_TURNER));
+  const char* rows[][2] = {{tr(STR_BT_SCAN), nullptr},
+                           {tr(STR_BT_PAIRED_REMOTES), tr(STR_BT_NO_REMOTES)},
+                           {tr(STR_BT_MAP_BUTTONS), tr(STR_BT_CONNECT_REMOTE)},
+                           {tr(STR_BT_NEXT_CHAPTER), tr(STR_BT_PRESS_REMOTE)}};
+  for (int i = 0; i < 4; ++i) ex::listRow(renderer, ex::Box{16, 110 + i * 72, 448, 68}, ex::Ic::Bluetooth, rows[i][0], rows[i][1] ? rows[i][1] : "");
+}
+
 // Tools / Ajustes shell (ExShellActivity::render over the page built by expages::build).
 static void renderShell(GfxRenderer& renderer) {
   expages::resetState();
@@ -467,6 +489,8 @@ static const std::vector<PreviewScreen> kScreens = {
     {"selcard", renderSelCard},
     {"dict", renderDict},
     {"quickbar", renderQuickBar},
+    {"boot", renderBoot},
+    {"ble", renderBle},
 };
 const std::vector<PreviewScreen>& previewScreens() { return kScreens; }
 const PreviewScreen* findScreen(const std::string& name) {

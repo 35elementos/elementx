@@ -94,6 +94,11 @@ details.q .a ol,details.q .a ul{margin:0 0 8px;padding-left:22px}
 .rel .body p{margin:0 0 8px}
 .rel .assets{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:#eeece6;padding:1px 5px;border-radius:5px}
+.wps{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.wps figure{margin:0}
+.wps img{width:100%;height:auto;aspect-ratio:3/5;object-fit:cover;border:1px solid var(--ink);border-radius:6px;background:#eee}
+.wps figcaption{font-size:13px;font-weight:600;text-align:center;margin-top:6px}
+@media (max-width:900px){.wps{grid-template-columns:repeat(3,1fr)}}
 /* contact */
 .contact{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .card{border:1px solid var(--line);border-radius:var(--r);padding:22px;background:var(--paper);display:flex;flex-direction:column;gap:10px}
@@ -196,6 +201,15 @@ footer a{color:#fff}
     <h2>Leia melhor com estes atalhos</h2>
     <p class="lead">Pequenos gestos que deixam o dia a dia mais rápido.</p>
     <div class="tips" id="tips"></div>
+  </div>
+</section>
+
+<section id="papeis" hidden>
+  <div class="wrap">
+    <div class="kicker">Loja de papéis de parede</div>
+    <h2>Imagens para a tela de bloqueio</h2>
+    <p class="lead">No aparelho: <b>Caixa de ferramentas › Papéis de parede › Minhas imagens › Loja</b>. Toque numa imagem e ela é baixada pronta para a tela.</p>
+    <div class="wps" id="wps"></div>
   </div>
 </section>
 
@@ -369,6 +383,15 @@ function showReleases(rels) {
   document.getElementById("dlLabel").textContent = `Baixar a versão ${v} para o X4 Pro`;
   document.getElementById("verLine").innerHTML = `Versão atual: <b>${esc(v)}</b>${latest.published_at ? " · " + fmtDate(latest.published_at) : ""} · só para Xteink X4 Pro (não instale no X4, X3 ou X4 Classic)`;
 }
+// Wallpaper store gallery (same catalogue the device reads); the section stays hidden while it is empty.
+fetch("wallpapers/catalog.txt").then(r => r.ok ? r.text() : "").then(t => {
+  const list = t.split(/\r?\n/).filter(l => l && !l.startsWith("#") && l.includes("\t")).map(l => l.split("\t"));
+  if (!list.length) return;
+  document.getElementById("wps").innerHTML = list.map(([id, title]) =>
+    `<figure><img src="wallpapers/preview/${encodeURIComponent(id)}.jpg" alt="${esc(title)}" loading="lazy" width="300" height="500"><figcaption>${esc(title)}</figcaption></figure>`).join("");
+  document.getElementById("papeis").hidden = false;
+}).catch(() => {});
+
 fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`)
   .then(r => r.ok ? r.json() : [])
   .then(showReleases)

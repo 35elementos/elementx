@@ -146,3 +146,4 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
 - **Plugins** voltaram (dono), só os do cartão SD: Rede › Serviços de terceiros › Plugins (chave + Abrir plugins).
   O catálogo Plugin Hub do CrossPoint continua fora. Abrir a lista liga os plugins se estiverem desligados.
 - Versão **1.0.1**: primeira atualização entregue pelo Wi-Fi.
+- **Tamanho da fonte (folha de texto)**: botões redondos − e + nas pontas do controle deslizante, em passos de 10 % (100, 110, 120 %… arredondado ao tamanho inteiro mais próximo; segurar repete). O deslizante continua para ajuste rápido e as teclas de página dão um tamanho por passo. Trocas de tamanho guardam até 4 paginações por capítulo: voltar a um tamanho já usado é imediato.

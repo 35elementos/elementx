@@ -3251,7 +3251,22 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       int idx = 0;
       for (size_t i = 0; i < points.size(); i++)
         if (points[i] == cur) idx = static_cast<int>(i);
-      idx = std::clamp(idx + (hit.act == Act::SizePlus ? 1 : -1), 0, std::max(0, static_cast<int>(points.size()) - 1));
+      const int dir = hit.act == Act::SizePlus ? 1 : -1;
+      const int last = std::max(0, static_cast<int>(points.size()) - 1);
+      if (hit.v == 10 && !points.empty()) {
+        // "-" / "+" beside the slider: 10 % of the default size per step, at least one font size.
+        // Steps follow the 10 % grid (100, 110, 120 ...), rounded to the nearest whole font size.
+        constexpr int kDef = CrossPointSettings::DEFAULT_FONT_POINT_SIZE;
+        const int pctNow = cur * 100 / kDef;
+        const int target = std::clamp((pctNow + 5) / 10 * 10 + dir * 10, 70, 220);
+        const int want = (target * kDef + 50) / 100;
+        int next = snapToNearestPointSize(points, static_cast<uint8_t>(std::clamp(want, 1, 255)));
+        if (next == cur) next = points[std::clamp(idx + dir, 0, last)];
+        SETTINGS.fontPointSize = next;
+        scheduleTextApply();
+        return;
+      }
+      idx = std::clamp(idx + dir, 0, last);
       if (!points.empty()) SETTINGS.fontPointSize = points[idx];
       scheduleTextApply();
       return;

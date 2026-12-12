@@ -129,7 +129,7 @@ Na primeira parte:
   A estrela é o **Meu estilo**: segure para salvar o jeito atual (fonte, tamanho, espaçamento, margem) e toque para aplicar.
 - **Fontes:** a primeira, com borda mais grossa, é a **Noto Sans** embutida (a padrão e a mais rápida).
   As outras vêm do cartão SD: Inter, Montserrat, Garamond e Libron (veja a seção 8).
-- **Tamanho:** barra de 70 % a 220 %. O livro é reorganizado um instante depois que você solta o dedo.
+- **Tamanho:** barra de 70 % a 220 %, com botões **−** e **+** nas pontas que mudam de 10 em 10 %. O livro é reorganizado um instante depois que você solta o dedo; voltar a um tamanho já usado no capítulo é imediato.
 - **Espaçamento entre linhas:** três opções.
 
 Em **Mais ›**:

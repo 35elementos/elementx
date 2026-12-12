@@ -350,13 +350,24 @@ void Sheets::drawText(const GfxRenderer& r, const Data& d) {
         ex::iconCenter(r, Ic::Star, 24, b.x + b.w / 2, b.y + b.h / 2, !on);
     }
   };
-  // Size: compact slider 70..220 % with the live value on its right (the A- / A+ buttons are gone; the page keys
-  // still step the size).
+  // Size: round "-" / "+" buttons (10 % steps, hold repeats) at both ends of a compact 70..220 % slider, the live
+  // value on the right. The page keys still step one font size.
   const auto sizeSlider = [&](int x0, int x1, int cy, int hh) {
-    const int trackX1 = x1 - 72;
+    constexpr int kB = 48, kGap = 12;
+    const Box minus{x0 - 8, cy - kB / 2, kB, kB};
+    const Box plus{x1 - 72 - kB, cy - kB / 2, kB, kB};
+    const int trackX0 = minus.x + kB + kGap, trackX1 = plus.x - kGap;
+    for (int i = 0; i < 2; i++) {
+      const Box& b = i == 0 ? minus : plus;
+      const bool f = foc(b, i == 0 ? Act::SizeMinus : Act::SizePlus, 10);
+      ctl(r, b, kB / 2, false, f);
+      const int cx = b.x + kB / 2;
+      r.fillRect(cx - 9, cy - 1, 18, 3, true);
+      if (i == 1) r.fillRect(cx - 1, cy - 9, 3, 18, true);
+    }
     const int pm = std::clamp((d.sizePct - 70) * 1000 / 150, 0, 1000);
-    drawSlider(r, x0, trackX1, cy, pm);
-    add(Box{x0 - 8, cy - hh / 2, trackX1 - x0 + 16, hh}, Act::SizeSlider, 0, 8 + 13);
+    drawSlider(r, trackX0, trackX1, cy, pm);
+    add(Box{trackX0 - 8, cy - hh / 2, trackX1 - trackX0 + 16, hh}, Act::SizeSlider, 0, 8 + 13);
     char b[16];
     snprintf(b, sizeof(b), "%d%%", d.sizePct);
     ex::textCY(r, ex::F_20_SB, x1, cy, b, Align::Right);

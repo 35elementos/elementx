@@ -11,6 +11,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "components/elementx/ExUi.h"
 #include "network/OtaUpdater.h"
 
 void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
@@ -43,6 +44,18 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     LOG_DBG("OTA", "Update check failed: %d", res);
     {
       RenderLock lock(*this);
+      const int status = OtaUpdater::lastHttpStatus();
+      if (res == OtaUpdater::OOM_ERROR) {
+        failedText = ex::T("Mem\xC3\xB3ria insuficiente: reinicie e tente de novo",
+                           "Not enough memory: restart and try again");
+      } else if (res == OtaUpdater::JSON_PARSE_ERROR) {
+        failedText = ex::T("Resposta inv\xC3\xA1lida do servidor", "Invalid server response");
+      } else if (status == 0) {
+        failedText = ex::T("Sem conex\xC3\xA3o com o servidor", "No connection to the server");
+      } else {
+        failedText = std::string(ex::T("Erro do servidor (c\xC3\xB3""digo ", "Server error (code ")) +
+                     std::to_string(status) + ")";
+      }
       state = FAILED;
     }
     return;
@@ -159,8 +172,9 @@ void OtaUpdateActivity::render(RenderLock&&) {
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FAILED) {
     renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATE_FAILED), true, EpdFontFamily::BOLD);
-    if (failedDetail != nullptr) {
-      renderer.drawCenteredText(UI_10_FONT_ID, top + height + metrics.verticalSpacing, failedDetail);
+    if (failedDetail != nullptr || !failedText.empty()) {
+      renderer.drawCenteredText(UI_10_FONT_ID, top + height + metrics.verticalSpacing,
+                                failedDetail != nullptr ? failedDetail : failedText.c_str());
     }
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -197,6 +211,11 @@ void OtaUpdateActivity::runUpdateInstall() {
     {
       RenderLock lock(*this);
       failedDetail = res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE) : nullptr;
+      if (!failedDetail) {
+        failedText = res == OtaUpdater::INTERNAL_UPDATE_ERROR
+                         ? ex::T("Erro ao gravar o firmware", "Error writing the firmware")
+                         : ex::T("O download foi interrompido", "The download was interrupted");
+      }
       state = FAILED;
     }
     requestUpdate();

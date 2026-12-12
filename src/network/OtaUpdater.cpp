@@ -39,7 +39,8 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
   });
   if (!ok) {
     LOG_ERR("OTA", "Beta manifest fetch failed");
-    return HTTP_ERROR;
+    // 404: nothing published on the beta branch yet -- nothing to install, not a failure.
+    return HttpDownloader::lastStatus() == 404 ? NO_UPDATE : HTTP_ERROR;
   }
   int build = 0;
   long size = 0;
@@ -109,7 +110,8 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   });
   if (!ok) {
     LOG_ERR("OTA", "Release check fetch failed");
-    return HTTP_ERROR;
+    // GitHub answers 404 to releases/latest while the repository has no published release: nothing to install.
+    return HttpDownloader::lastStatus() == 404 ? NO_UPDATE : HTTP_ERROR;
   }
 
   LOG_DBG("OTA", "Parser results: tag=%s firmware=%s", releaseParser.foundTag() ? "yes" : "no",
@@ -179,6 +181,8 @@ bool OtaUpdater::isUpdateNewer() const {
 
   return false;
 }
+
+int OtaUpdater::lastHttpStatus() { return HttpDownloader::lastStatus(); }
 
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 

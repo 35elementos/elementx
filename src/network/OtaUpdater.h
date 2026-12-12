@@ -40,5 +40,7 @@ class OtaUpdater {
   const std::string& getLatestVersion() const;
   OtaUpdaterError checkForUpdate();
   OtaUpdaterError checkForBetaUpdate();
+  // HTTP status of the last request (0 = no response: Wi-Fi, DNS, TLS).
+  static int lastHttpStatus();
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);
 };

@@ -370,7 +370,7 @@ void ExShellActivity::launch(int act) {
     case A_USB: activityManager.goToUsbDrive(); break;
     case A_OPDS: activityManager.goToBrowser(); break;
     case A_EDIT_NAME: {
-      auto kb = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Seu nome", std::string(SETTINGS.userName),
+      auto kb = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, ex::T("Seu nome", "Your name"), std::string(SETTINGS.userName),
                                                          sizeof(SETTINGS.userName) - 1, InputType::Text);
       if (!kb) return;
       startActivityForResult(std::move(kb), [this](const ActivityResult& result) {

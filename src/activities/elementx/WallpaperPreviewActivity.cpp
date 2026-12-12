@@ -25,7 +25,7 @@ void WallpaperPreviewActivity::loop() {
 void WallpaperPreviewActivity::render(RenderLock&&) {
   renderer.clearScreen();
   if (!wallpaper::drawFull(renderer)) {
-    ex::textCY(renderer, ex::F_14_SB, renderer.getScreenWidth() / 2, renderer.getScreenHeight() / 2, "Nenhum papel de parede escolhido",
+    ex::textCY(renderer, ex::F_14_SB, renderer.getScreenWidth() / 2, renderer.getScreenHeight() / 2, ex::T("Nenhum papel de parede escolhido", "No wallpaper chosen"),
                ex::Align::Center);
   }
   renderer.displayBuffer(HalDisplay::HALF_REFRESH);

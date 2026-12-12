@@ -541,7 +541,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           const std::string lab = fit(r, F_14_SB, bt.label.c_str(), bw - 20);
           if (bt.soon) {
             textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2 - 7, lab.c_str(), Align::Center);
-            textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2 + 10, "EM BREVE", Align::Center);
+            textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2 + 10, T("EM BREVE", "SOON"), Align::Center);
           } else {
             textCY(r, F_14_SB, bb.x + bb.w / 2, bb.y + bb.h / 2, lab.c_str(), Align::Center, !bt.primary);
           }
@@ -589,7 +589,7 @@ void Page::draw(const GfxRenderer& r, int focus) const {
           if (row.soon) {
             const Box pb{right - kSoonW, cy - 11, kSoonW, 22};
             roundBox(r, pb, 11, true, 1, 3);
-            textCY(r, F_14_SB, pb.x + pb.w / 2, pb.y + pb.h / 2, "EM BREVE", Align::Center);
+            textCY(r, F_14_SB, pb.x + pb.w / 2, pb.y + pb.h / 2, T("EM BREVE", "SOON"), Align::Center);
           } else {
             switch (row.kind) {
               case Row::Switch: drawSwitch(r, right - kSwitchW / 2, cy, row.on && row.on()); break;

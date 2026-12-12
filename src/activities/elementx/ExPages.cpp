@@ -234,9 +234,9 @@ Block setupProgress() {
       if (i <= g_setupStep) r.fillRoundedRect(bar.x, bar.y, bar.w, bar.h, 2, Color::Black);
       else roundBox(r, bar, 2, true, 1, 3);
     }
-    static const char* const names[] = {"IDIOMA", "LUZ FRONTAL"};
+    const char* const names[] = {T("IDIOMA", "LANGUAGE"), T("LUZ FRONTAL", "FRONTLIGHT")};
     char cap[64];
-    snprintf(cap, sizeof(cap), "PASSO %d DE 2 \xC2\xB7 %s", g_setupStep + 1, names[g_setupStep]);
+    snprintf(cap, sizeof(cap), T("PASSO %d DE 2 \xC2\xB7 %s", "STEP %d OF 2 \xC2\xB7 %s"), g_setupStep + 1, names[g_setupStep]);
     textCY(r, F_14_SB, 26, y + 30, cap);
   };
   return b;
@@ -411,7 +411,7 @@ void buildGeralLock(ex::Page& p, const Env& e) {
         return std::string(l[i]);
       }
     char b[24];
-    snprintf(b, sizeof(b), "%d minutos", SETTINGS.sleepTimeoutMinutes);
+    snprintf(b, sizeof(b), T("%d minutos", "%d minutes"), SETTINGS.sleepTimeoutMinutes);
     return std::string(b);
   };
   Row pin = sw("Senha de bloqueio", "PIN de 4 d\xC3\xADgitos ao desbloquear", [] { return SETTINGS.lockPinEnabled != 0; },
@@ -525,7 +525,8 @@ void buildWallpapers(ex::Page& p, const Env& e) {
                                "Toque em Adicionar imagens para escolher fotos do cart\xC3\xA3o. Enquanto isso o aparelho usa o descanso padr\xC3\xA3o."));
     } else {
       char cnt[96];
-      snprintf(cnt, sizeof(cnt), "%d %s \xC2\xB7 a pr\xC3\xB3xima aparece a cada bloqueio", static_cast<int>(sel.size()), sel.size() == 1 ? "imagem" : "imagens");
+      snprintf(cnt, sizeof(cnt), T("%d %s \xC2\xB7 a pr\xC3\xB3xima aparece a cada bloqueio", "%d %s \xC2\xB7 the next one shows on every lock"),
+               static_cast<int>(sel.size()), sel.size() == 1 ? T("imagem", "image") : T("imagens", "images"));
       p.blocks.push_back(note(g_wpRemove ? "Toque em uma imagem para remov\xC3\xAA-la." : cnt));
       Block g;
       g.kind = Block::Tiles;
@@ -654,7 +655,7 @@ void buildBtnLight(ex::Page& p, const Env&) {
       rows.push_back(swU8(I18N.get(items[i].label), "", items[i].field));
     } else {
       const size_t a = raw < static_cast<uint8_t>(HomeButtonAction::Count) ? raw : static_cast<size_t>(HomeButtonAction::Ignore);
-      rows.push_back(mk(Row::Info, I18N.get(items[i].label), (std::string("Atribu\xC3\xAD""do a: ") + I18N.get(home_button::ACTION_LABELS[a])).c_str()));
+      rows.push_back(mk(Row::Info, I18N.get(items[i].label), (std::string(T("Atribu\xC3\xAD""do a: ", "Assigned to: ")) + I18N.get(home_button::ACTION_LABELS[a])).c_str()));
     }
   }
   p.blocks.push_back(card(std::move(rows)));
@@ -834,6 +835,7 @@ void build(int page, ex::Page& p, const Env& e) {
       break;
     default: break;
   }
+  ex::localize(p);
 }
 
 }  // namespace expages

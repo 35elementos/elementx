@@ -160,6 +160,11 @@ class Page {
 };
 
 // Word wrap to maxW; honours '\n'.
+// English for pages built in Portuguese: toEn() maps one string, localize() a whole built page (no-op in PT/P2).
+bool isPortuguese();
+std::string toEn(const std::string& pt);
+void localize(Page& p);
+
 std::vector<std::string> wrapLines(const GfxRenderer& r, int fontId, const std::string& text, int maxW);
 
 }  // namespace ex

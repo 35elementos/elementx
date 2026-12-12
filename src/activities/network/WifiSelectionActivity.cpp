@@ -16,6 +16,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/UpdateNotice.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -1106,6 +1107,7 @@ void WifiSelectionActivity::onComplete(const bool connected) {
   result.isCancelled = !connected;
   if (connected) {
     result.data = WifiResult{true, selectedSSID, connectedIP};
+    updatenotice::checkAfterWifi();  // any Wi-Fi visit also looks for a newer ElementX release (once per boot)
   }
   setResult(std::move(result));
   finish();

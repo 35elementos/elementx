@@ -18,6 +18,7 @@
 #include "SettingsList.h"
 #include "activities/reader/ReaderSheets.h"
 #include "components/elementx/ExWallpaper.h"
+#include "network/UpdateNotice.h"
 #include "util/Timezones.h"
 #include "util/DictionaryRegistry.h"
 #include "util/NightLight.h"
@@ -486,6 +487,15 @@ void buildSubset(ex::Page& p, const char* title, std::initializer_list<const cha
   p.blocks.push_back(card(std::move(rows)));
 }
 
+// A newer release seen on the last Wi-Fi visit (UpdateNotice) replaces the row's description.
+Row withUpdate(Row r) {
+  const std::string& v = updatenotice::available();
+  if (!v.empty())
+    r.desc = (ex::isPortuguese() ? std::string("Nova vers\xC3\xA3o ") : std::string("New version ")) + v +
+             (ex::isPortuguese() ? " dispon\xC3\xADvel" : " available");
+  return r;
+}
+
 void buildSettingsRoot(ex::Page& p, const Env& e) {
   p.root = true;
   p.title = "Ajustes";
@@ -496,7 +506,7 @@ void buildSettingsRoot(ex::Page& p, const Env& e) {
                            navTo(e, "Rede", "Wi-Fi, Bluetooth, servi\xC3\xA7os", P_REDE, Ic::Wifi),
                            navTo(e, "Bot\xC3\xB5""es", "Teclas laterais, gestos", P_BOTOES, Ic::Smartphone),
                            navTo(e, "Leitura", "Layout, estilo de leitura", P_LEITURA, Ic::BookOpen),
-                           navTo(e, "Sobre", "Atualiza\xC3\xA7\xC3\xA3o, informa\xC3\xA7\xC3\xB5""es", P_SOBRE, Ic::Info)},
+                           withUpdate(navTo(e, "Sobre", "Atualiza\xC3\xA7\xC3\xA3o, informa\xC3\xA7\xC3\xB5""es", P_SOBRE, Ic::Info))},
                           6));
 }
 
@@ -905,7 +915,7 @@ void buildLeitTools(ex::Page& p, const Env& e) {
 void buildSobre(ex::Page& p, const Env& e) {
   p.title = "Sobre";
   p.blocks.push_back(aboutLogoCard());
-  p.blocks.push_back(card({navTo(e, "Atualizar firmware", "Pelo cart\xC3\xA3o SD ou pela rede", P_FIRMWARE),
+  p.blocks.push_back(card({withUpdate(navTo(e, "Atualizar firmware", "Pelo cart\xC3\xA3o SD ou pela rede", P_FIRMWARE)),
                            navTo(e, "Sobre o aparelho", "Nome, modelo, hardware e sistema", P_SOBRE_INFO),
                            navTo(e, "Cr\xC3\xA9""ditos", "Quem criou o ElementX", P_CREDITOS)}));
   p.blocks.push_back(buttons({btn("Redefinir de f\xC3\xA1""brica", false, [&e] { e.launch(A_FACTORY_RESET); })}));
@@ -920,7 +930,7 @@ void buildFirmware(ex::Page& p, const Env& e) {
   bld.value = [] { return std::string(__DATE__); };
   p.blocks.push_back(card({ver, bld,
                            nav("Pelo cart\xC3\xA3o SD", "Arquivos .bin na raiz ou em /firmware", [&e] { e.launch(A_SDFW); }, Ic::Download),
-                           nav("Pela rede (Wi-Fi)", "Baixa a vers\xC3\xA3o mais nova do ElementX", [&e] { e.launch(A_OTA); }, Ic::Wifi)}));
+                           withUpdate(nav("Pela rede (Wi-Fi)", "Baixa a vers\xC3\xA3o mais nova do ElementX", [&e] { e.launch(A_OTA); }, Ic::Wifi))}));
 }
 
 void buildSobreInfo(ex::Page& p, const Env& e) {

@@ -59,6 +59,7 @@ set(SRCS
   ${ROOT}/src/RecentBooksStore.cpp
   ${ROOT}/src/util/Timezones.cpp
   ${ROOT}/src/util/ReadingStats.cpp
+  ${ROOT}/src/network/UpdateNotice.cpp
   ${ROOT}/src/activities/UiListActivity.cpp
   ${ROOT}/src/util/ButtonNavigator.cpp
   ${ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp

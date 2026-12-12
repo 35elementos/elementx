@@ -29,6 +29,7 @@ Em **Ajustes › Sobre › Atualizar firmware**:
 - **Pelo cartão SD:** copie o arquivo `.bin` para a raiz do cartão (ou para a pasta `/firmware`), toque em
   *Pelo cartão SD*, escolha o arquivo e confirme. É preciso ter pelo menos 20 % de bateria (ou estar no carregador).
 - **Pela rede (Wi-Fi):** o aparelho procura a versão mais nova do ElementX na internet e instala sozinho, se houver.
+- **Aviso de nova versão:** sempre que o aparelho se conecta ao Wi-Fi (para qualquer função), ele confere se saiu uma versão nova. Se saiu, aparece um ícone de download na barra de cima e o aviso "Nova versão disponível" em Ajustes › Sobre.
 
 Para enviar o arquivo sem tirar o cartão, use a **Transferência por Wi-Fi** (seção 7).
 
@@ -172,7 +173,7 @@ Na barra rápida, toque em **Girar**: a tela gira 90° a cada toque (retrato, pa
 - **Papéis de parede:** imagens da tela de bloqueio.
     - *Padrão:* as imagens do ElementX, trocando a cada bloqueio.
     - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**), envie pelo Wi-Fi ou baixe da **Loja**
-      (imagens oficiais do ElementX, já prontas para a tela; precisa de Wi-Fi).
+      (fotos de @35elementos, já prontas para a tela; precisa de Wi-Fi).
     - Toque numa imagem para ver a prévia em tela cheia.
     - Embaixo: o que mostrar na **Tela de bloqueio** e **Trocar a cada bloqueio**.
 

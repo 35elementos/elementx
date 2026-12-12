@@ -289,6 +289,14 @@ void WallpaperStoreActivity::render(RenderLock&&) {
       }
       if (!status_.empty())
         ex::textCY(renderer, ex::F_14_SB, 240, pcy + 46, ex::fit(renderer, ex::F_14_SB, status_.c_str(), 436).c_str(), Align::Center);
+      // Owner's credit (dez/2026): every store photo is his.
+      ex::textCY(renderer, ex::F_14_SB, 240, 776,
+                 ex::fit(renderer, ex::F_14_SB,
+                         ex::T("Todas as imagens foram fotografadas por @35elementos",
+                               "All images photographed by @35elementos"),
+                         436)
+                     .c_str(),
+                 Align::Center);
       break;
     }
   }

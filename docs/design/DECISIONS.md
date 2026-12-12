@@ -129,3 +129,11 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
   pontilhado ordenado (Bayer) para difusão de erro Floyd-Steinberg em serpentina, lendo BMPs de 8 bits com todos os
   tons. A tela de descanso (4 cinzas) também trocou Atkinson por Floyd-Steinberg no `BmpToBmpConverter`: Atkinson
   descarta 1/4 do erro e cria faixas chapadas com borda dura em céus e pele.
+- Rodapé da Loja (aparelho) e da vitrine do site: "Todas as imagens foram fotografadas por @35elementos" (dono).
+
+## Aviso de nova versão (dez/2026, dono)
+- Sem canal de push e com o Wi-Fi normalmente desligado, o aparelho confere o último release do GitHub sempre que
+  uma conexão Wi-Fi dá certo (qualquer função; uma vez por ligação; só com memória livre). O resultado fica em
+  `/.crosspoint/update.txt`. Com versão nova: ícone de download na barra de status, e "Nova versão X disponível" em
+  Ajustes › Sobre, Sobre › Atualizar firmware e Atualizar firmware › Pela rede. Some sozinho após instalar.
+- Só releases publicados contam (não os testes enviados no chat).

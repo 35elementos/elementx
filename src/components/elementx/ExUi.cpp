@@ -1,6 +1,8 @@
 #include <I18n.h>
 #include "ExUi.h"
 
+#include "network/UpdateNotice.h"
+
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalPowerManager.h>
@@ -188,6 +190,12 @@ void statusBar(const GfxRenderer& r) {
     ix -= isz;
     icon(r, Ic::Bluetooth, isz, ix, cy - isz / 2, true);
     if (b == RadioIcon::Linked) r.fillRect(ix + isz - 3, cy + isz / 2 - 4, 3, 3, true);
+    ix -= S(6);
+  }
+  // New ElementX release found on the last Wi-Fi visit: a download glyph until it is installed.
+  if (!updatenotice::available().empty()) {
+    ix -= isz;
+    icon(r, Ic::Download, isz, ix, cy - isz / 2, true);
   }
 }
 

@@ -45,3 +45,12 @@ Menus sem rolagem: nenhum menu ou tela de ajustes rola; quando não couber, divi
 ## Calculadora removida
 
 Calculadora removida da Caixa de ferramentas (decisão do dono). A caixa tem 9 blocos; a faixa larga "Versão de teste 1" é mantida.
+
+## B5/B6: seleção, destaques e diálogos
+- **Cartão de seleção único** (toque longo): palavra = Destacar, Dicionário, Copiar, Estender; trecho = Destacar trecho, Copiar, Dicionário. O dicionário fica a um toque. **Marcador saiu do cartão** (o marcador de canto estilo Kindle já cobre).
+- **Destaque na página**: sublinhado sólido preto de 2 px sob cada trecho destacado (o preenchimento dither em 1 bit ficava ruidoso e podia comer pixels do glifo). Texto permanece preto nítido.
+- **"Salvar palavras"** liga/desliga o salvamento automático de vocabulário ao consultar o dicionário.
+- **Ir a um destaque** (lista de Destaques) atualiza o progresso de leitura do livro.
+- **Diálogos/popups** (`OptionPopup`, central: confirmações, avisos, menus de opção): cartão branco, borda 1 px preta, sombra dura, título Montserrat 20, corpo 14, botões em pílula (primário = preenchido preto, secundário = contorno; com 3+ opções, vertical e a opção em foco preenchida). Caminhos longos quebram em `/` ou `-`, no máx. 3 linhas, reticências no meio.
+- Textos novos de UI passam por `ex::T(pt, en)` ou pelas tabelas i18n (PT padrão, EN presente); nada de literal só em PT.
+- Fontes: `montserrat_*` (UI, com Hebraico/Árabe) e `exm_*` (redesenho, só Latim, outros tamanhos/pesos) **não são duplicatas** de dados; mesclar exigiria perder cobertura ou regerar conjuntos — decisão do dono pendente.

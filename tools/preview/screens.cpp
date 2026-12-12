@@ -279,11 +279,12 @@ static void renderSelCard(GfxRenderer& renderer) {
   act.selected = 1;
   act.currentPageOffset = 0;
   act.cardLines = renderer.wrappedText(ex::F_14_MD, one ? "lua" : "falou da lua e dos ministros, e acabou recitando-me versos.", 360, 3);
-  act.cardTitle = one ? "PALAVRA SELECIONADA" : "TRECHO SELECIONADO \xC2\xB7 6 PALAVRAS";
-  const char* labels1[] = {"Destacar", "Dicion\xC3\xA1rio", "Copiar", "Estender"};
-  const char* labels2[] = {"Destacar trecho", "Copiar", "Marcador", "Dicion\xC3\xA1rio"};
-  act.cardCount = 4;
-  for (int i = 0; i < 4; ++i) act.cardLabels[i] = one ? labels1[i] : labels2[i];
+  act.cardTitle = one ? std::string(ex::T("PALAVRA SELECIONADA", "SELECTED WORD"))
+                      : std::string(ex::T("TRECHO SELECIONADO", "SELECTED PASSAGE")) + " \xC2\xB7 6 " + ex::T("PALAVRAS", "WORDS");
+  const char* labels1[] = {ex::T("Destacar", "Highlight"), ex::T("Dicion\xC3\xA1rio", "Dictionary"), ex::T("Copiar", "Copy"), ex::T("Estender", "Extend")};
+  const char* labels2[] = {ex::T("Destacar trecho", "Highlight passage"), ex::T("Copiar", "Copy"), ex::T("Dicion\xC3\xA1rio", "Dictionary")};
+  act.cardCount = one ? 4 : 3;
+  for (int i = 0; i < act.cardCount; ++i) act.cardLabels[i] = one ? labels1[i] : labels2[i];
   act.cardFocus = act.cardPrimary = 0;
   act.cardOpen = true;
   act.drawCard();

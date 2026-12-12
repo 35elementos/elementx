@@ -3351,6 +3351,12 @@ void EpubReaderActivity::applySheetAction(const rs::Hit& hit, const int x) {
       scheduleTextApply();
       return;
     }
+    case Act::Classic:
+      overlay = Overlay::None;
+      sheets.kind = rs::Kind::None;
+      discardOverlayPage();
+      openReaderMenuList();
+      return;
     case Act::More:
       commitPendingText(false);
       overlay = Overlay::None;
@@ -3623,14 +3629,16 @@ void EpubReaderActivity::handleOverlayInput() {
   const bool confirm = mappedInput.wasReleased(B::Confirm);
   switch (sheets.kind) {
     case rs::Kind::Menu: {
-      static const Act acts[6] = {Act::Library, Act::OpenText, Act::OpenLight, Act::Bookmark, Act::OpenChapters,
-                                  Act::OpenSearch};
+      static const Act acts[7] = {Act::Library,      Act::OpenText,   Act::OpenLight, Act::Bookmark,
+                                  Act::OpenChapters, Act::OpenSearch, Act::Classic};
       if (left || right || up || down) {
         int f = sheets.focus < 0 ? 0 : sheets.focus;
-        if (right) f = (f + 1) % 6;
-        if (left) f = (f + 5) % 6;
-        if (down) f = f < 4 ? std::min(4 + (f >= 2 ? 1 : 0), 5) : f;
-        if (up) f = f >= 4 ? (f == 4 ? 0 : 2) : f;
+        if (right) f = (f + 1) % 7;
+        if (left) f = (f + 6) % 7;
+        // Top row 4 tiles (0..3) over bottom row 3 tiles (4..6).
+        static const int kDown[4] = {4, 5, 5, 6}, kUp[3] = {0, 1, 3};
+        if (down && f < 4) f = kDown[f];
+        else if (up && f >= 4) f = kUp[f - 4];
         sheets.focus = f;
         repaintOverlay();
       } else if (confirm) {

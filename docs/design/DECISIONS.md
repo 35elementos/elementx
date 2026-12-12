@@ -137,3 +137,10 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
   `/.crosspoint/update.txt`. Com versão nova: ícone de download na barra de status, e "Nova versão X disponível" em
   Ajustes › Sobre, Sobre › Atualizar firmware e Atualizar firmware › Pela rede. Some sozinho após instalar.
 - Só releases publicados contam (não os testes enviados no chat).
+
+## Paridade com o CrossPoint (dez/2026, dono)
+- Menu do leitor ganhou o 7º botão **Mais** (linha de baixo: Capítulos | Buscar | Mais), que abre o menu clássico em
+  lista (marcadores, ir para %, recortes, notas, QR, captura, KOReader, limpar cache) sem depender do toque longo.
+- Rede › Serviços de terceiros › **Servidores OPDS**: a lista de configuração do CrossPoint (adicionar, editar,
+  apagar, pasta de download e formato do nome), antes só alcançável sem servidor ou com 2+.
+- Plugins continuam fora (decisão pendente do dono).

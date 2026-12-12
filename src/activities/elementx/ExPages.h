@@ -91,6 +91,7 @@ enum Act : int {
   A_VOCABULARY,
   A_STATUSBAR,
   A_FACTORY_RESET,
+  A_OPDS_SERVERS,
 };
 
 struct Env {

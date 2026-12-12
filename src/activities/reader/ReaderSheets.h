@@ -55,6 +55,7 @@ enum class Act : uint8_t {
   ListPage,      // Capitulos / Buscar: whole-page paging, v = -1 / +1
   Style,         // Fonte sheet: style preset, v = 0..2 built-in, 3 = Meu estilo (long-press saves)
   TextPage,      // Fonte sheet: v = 1 open the "Mais" panel, 0 back to the main panel
+  Classic,       // tap menu "Mais": the classic list menu (bookmarks list, go to %, clippings, QR, sync ...)
   Panel          // tap on the sheet body that does nothing
 };
 

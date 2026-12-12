@@ -118,6 +118,8 @@ Confira também se a **Trava de toque** não está ligada na barra rápida.
 - **Capítulos:** lista do livro com o progresso de cada capítulo; toque para ir direto.
   Dentro dele, **Ir para %** leva a qualquer ponto do livro.
 - **Buscar:** procura uma palavra no livro.
+- **Mais:** o menu completo: lista de marcadores, ir para %, recortes, notas de rodapé, QR da página, captura de
+  tela, sincronizar com o KOReader e limpar o cache do livro.
 
 ### Painel Fonte (Aa)
 
@@ -219,7 +221,7 @@ por isso o pacote pelo cartão é o caminho mais seguro.
 | **Conta** | Nome do aparelho |
 | **Geral** | Data e hora, idioma, bloqueio, configuração inicial |
 | **Tela** | Luz frontal, luz noturna (luz mais quente num horário), atualização da tela, relógio |
-| **Rede** | Wi-Fi, Bluetooth (controle remoto de virar páginas), serviços |
+| **Rede** | Wi-Fi, Bluetooth (controle remoto de virar páginas), serviços (catálogos e **Servidores OPDS**: adicionar, editar, apagar, pasta de download; Calibre; KOReader) |
 | **Botões** | Teclas laterais, botão Home, toque na leitura, atalhos de luz, gestos de borda, botão ligar |
 | **Leitura** | Layout e estilo de leitura |
 | **Sobre** | Atualizar firmware, informações do aparelho, créditos e **Redefinir de fábrica** |

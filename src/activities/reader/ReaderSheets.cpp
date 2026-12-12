@@ -137,7 +137,7 @@ void Sheets::draw(const GfxRenderer& r, const Data& d) {
   }
 }
 
-// ---------------------------------------------------------------- tap menu (6 tiles)
+// ---------------------------------------------------------------- tap menu (7 tiles)
 void Sheets::drawMenu(const GfxRenderer& r, const Data& d) {
   panel_ = Box{16, 563, 448, 148};
   ex::card(r, panel_, 22, false, true);
@@ -148,17 +148,18 @@ void Sheets::drawMenu(const GfxRenderer& r, const Data& d) {
     Act act;
     bool active;
   };
-  const Tile tiles[6] = {
+  const Tile tiles[7] = {
       {{27, 577, 102, 57}, Ic::Grid, T("Biblioteca", "Library"), Act::Library, false},
       {{135, 577, 102, 57}, Ic::Count, T("Fonte", "Font"), Act::OpenText, false},
       {{244, 577, 101, 57}, Ic::Sun, T("Luz", "Light"), Act::OpenLight, false},
       {{352, 577, 101, 57}, d.bookmarked ? Ic::BookmarkFill : Ic::Bookmark, T("Marcador", "Bookmark"), Act::Bookmark,
        d.bookmarked},
-      {{27, 641, 210, 57}, Ic::List, T("Cap\xC3\xADtulos", "Chapters"), Act::OpenChapters, false},
-      {{244, 641, 209, 57}, Ic::Search, T("Buscar", "Search"), Act::OpenSearch, false},
+      {{27, 641, 138, 57}, Ic::List, T("Cap\xC3\xADtulos", "Chapters"), Act::OpenChapters, false},
+      {{171, 641, 138, 57}, Ic::Search, T("Buscar", "Search"), Act::OpenSearch, false},
+      {{315, 641, 138, 57}, Ic::Sliders, T("Mais", "More"), Act::Classic, false},
   };
   add(panel_, Act::Panel);
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     const Tile& t = tiles[i];
     ex::tile(r, t.b, 18, t.active, focus == i);
     const int cx = t.b.x + t.b.w / 2;

@@ -23,6 +23,7 @@
 #include "activities/reader/HighlightsListActivity.h"
 #include "activities/reader/VocabularyListActivity.h"
 #include "activities/settings/AboutActivity.h"
+#include "activities/settings/OpdsServerListActivity.h"
 #include "activities/settings/BleSettingsActivity.h"
 #include "activities/settings/ClockSettingsActivity.h"
 #include "activities/settings/ClockSyncActivity.h"
@@ -375,6 +376,7 @@ void ExShellActivity::launch(int act) {
       break;
     case A_USB: activityManager.goToUsbDrive(); break;
     case A_OPDS: activityManager.goToBrowser(); break;
+    case A_OPDS_SERVERS: startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), refresh); break;
     case A_EDIT_NAME: {
       auto kb = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, ex::T("Seu nome", "Your name"), std::string(SETTINGS.userName),
                                                          sizeof(SETTINGS.userName) - 1, InputType::Text);

@@ -777,6 +777,7 @@ void buildRede(ex::Page& p, const Env& e) {
 void buildRedeServ(ex::Page& p, const Env& e) {
   p.title = "Servi\xC3\xA7os de terceiros";
   p.blocks.push_back(card({nav("Cat\xC3\xA1logos OPDS", "Servidores de livros \xC2\xB7 buscar e baixar", [&e] { e.launch(A_OPDS); }, Ic::BookText),
+                           nav("Servidores OPDS", "Adicionar, editar e pasta de download", [&e] { e.launch(A_OPDS_SERVERS); }, Ic::Settings),
                            nav("Calibre", "Enviar e receber da sua biblioteca no PC", [&e] { e.launch(A_CALIBRE); }, Ic::Book),
                            nav("KOReader Sync", "Sincroniza\xC3\xA7\xC3\xA3o de progresso", [&e] { e.launch(A_KOSYNC); }, Ic::Refresh)},
                           6));

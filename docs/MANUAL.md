@@ -221,7 +221,7 @@ por isso o pacote pelo cartão é o caminho mais seguro.
 | **Conta** | Nome do aparelho |
 | **Geral** | Data e hora, idioma, bloqueio, configuração inicial |
 | **Tela** | Luz frontal, luz noturna (luz mais quente num horário), atualização da tela, relógio |
-| **Rede** | Wi-Fi, Bluetooth (controle remoto de virar páginas), serviços (catálogos e **Servidores OPDS**: adicionar, editar, apagar, pasta de download; Calibre; KOReader) |
+| **Rede** | Wi-Fi, Bluetooth (controle remoto de virar páginas), serviços (catálogos e **Servidores OPDS**: adicionar, editar, apagar, pasta de download; Calibre; KOReader; **Plugins**: extensões copiadas para a pasta `/plugins` do cartão SD) |
 | **Botões** | Teclas laterais, botão Home, toque na leitura, atalhos de luz, gestos de borda, botão ligar |
 | **Leitura** | Layout e estilo de leitura |
 | **Sobre** | Atualizar firmware, informações do aparelho, créditos e **Redefinir de fábrica** |

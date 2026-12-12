@@ -143,4 +143,6 @@ Decisão do dono: nenhum parágrafo de dica/explicação solto em painéis do le
   lista (marcadores, ir para %, recortes, notas, QR, captura, KOReader, limpar cache) sem depender do toque longo.
 - Rede › Serviços de terceiros › **Servidores OPDS**: a lista de configuração do CrossPoint (adicionar, editar,
   apagar, pasta de download e formato do nome), antes só alcançável sem servidor ou com 2+.
-- Plugins continuam fora (decisão pendente do dono).
+- **Plugins** voltaram (dono), só os do cartão SD: Rede › Serviços de terceiros › Plugins (chave + Abrir plugins).
+  O catálogo Plugin Hub do CrossPoint continua fora. Abrir a lista liga os plugins se estiverem desligados.
+- Versão **1.0.1**: primeira atualização entregue pelo Wi-Fi.

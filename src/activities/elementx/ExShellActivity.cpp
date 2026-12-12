@@ -22,6 +22,7 @@
 #include "activities/home/FileBrowserActivity.h"
 #include "activities/reader/HighlightsListActivity.h"
 #include "activities/reader/VocabularyListActivity.h"
+#include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/settings/AboutActivity.h"
 #include "activities/settings/OpdsServerListActivity.h"
 #include "activities/settings/BleSettingsActivity.h"
@@ -376,6 +377,13 @@ void ExShellActivity::launch(int act) {
       break;
     case A_USB: activityManager.goToUsbDrive(); break;
     case A_OPDS: activityManager.goToBrowser(); break;
+    case A_PLUGINS:
+      if (!SETTINGS.pluginsEnabled) {  // opening the list means wanting it on
+        SETTINGS.pluginsEnabled = 1;
+        SETTINGS.saveToFile();
+      }
+      startActivityForResult(std::make_unique<PluginCatalogActivity>(renderer, mappedInput), refresh);
+      break;
     case A_OPDS_SERVERS: startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), refresh); break;
     case A_EDIT_NAME: {
       auto kb = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, ex::T("Seu nome", "Your name"), std::string(SETTINGS.userName),

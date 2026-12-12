@@ -52,6 +52,7 @@ enum PageId : int {
   P_SOBRE_SYS,
   P_CREDITOS,
   P_FIRMWARE,
+  P_PLUGINS,
   P_COUNT
 };
 
@@ -92,6 +93,7 @@ enum Act : int {
   A_STATUSBAR,
   A_FACTORY_RESET,
   A_OPDS_SERVERS,
+  A_PLUGINS,
 };
 
 struct Env {

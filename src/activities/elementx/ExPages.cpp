@@ -779,8 +779,17 @@ void buildRedeServ(ex::Page& p, const Env& e) {
   p.blocks.push_back(card({nav("Cat\xC3\xA1logos OPDS", "Servidores de livros \xC2\xB7 buscar e baixar", [&e] { e.launch(A_OPDS); }, Ic::BookText),
                            nav("Servidores OPDS", "Adicionar, editar e pasta de download", [&e] { e.launch(A_OPDS_SERVERS); }, Ic::Settings),
                            nav("Calibre", "Enviar e receber da sua biblioteca no PC", [&e] { e.launch(A_CALIBRE); }, Ic::Book),
-                           nav("KOReader Sync", "Sincroniza\xC3\xA7\xC3\xA3o de progresso", [&e] { e.launch(A_KOSYNC); }, Ic::Refresh)},
+                           nav("KOReader Sync", "Sincroniza\xC3\xA7\xC3\xA3o de progresso", [&e] { e.launch(A_KOSYNC); }, Ic::Refresh),
+                           navTo(e, "Plugins", "Extens\xC3\xB5""es do cart\xC3\xA3o SD", P_PLUGINS, Ic::Sparkles)},
                           6));
+}
+
+// Rede > Servicos de terceiros > Plugins: SD-card plugins (docs/sd-plugins.md). The CrossPoint Plugin Hub
+// catalogue stays out; only folders the owner copies to /plugins (or /.crosspoint/plugins) show up.
+void buildPlugins(ex::Page& p, const Env& e) {
+  p.title = "Plugins";
+  p.blocks.push_back(card({swU8("Plugins ligados", "No aparelho e no site de envio", &CrossPointSettings::pluginsEnabled),
+                           nav("Abrir plugins", "Pastas em /plugins no cart\xC3\xA3o SD", [&e] { e.launch(A_PLUGINS); }, Ic::Sparkles)}));
 }
 
 std::vector<std::string> homeActionOptions() {
@@ -1019,6 +1028,7 @@ void build(int page, ex::Page& p, const Env& e) {
     case P_SOBRE: buildSobre(p, e); break;
     case P_SOBRE_INFO: buildSobreInfo(p, e); break;
     case P_FIRMWARE: buildFirmware(p, e); break;
+    case P_PLUGINS: buildPlugins(p, e); break;
     case P_SOBRE_DEV:
       buildSobreHw(p, e, "Dispositivo", {{0, "Device"}, {2, "Chip"}, {3, "Flash"}, {4, "Display Controller"}, {5, "Resolution"}, {6, "Touch"}});
       break;

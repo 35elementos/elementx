@@ -20,6 +20,13 @@ class BmpViewerActivity final : public Activity {
   bool canSetSleepCover() const;
   bool renderImage();
   bool saveJpegSleepCover();
+  // ElementX touch controls drawn over the picture: round back button (top left) and "Aplicar" (top right), which
+  // adds the picture to the lock-screen album (Minhas imagens) and makes it the next one shown.
+  void drawControls(bool canApply) const;
+  bool canApplyWallpaper() const;
+  void applyWallpaper();
+  int backBoxX() const { return 12; }
+  std::string appliedPath;
 
   std::string filePath;
   std::vector<std::string> siblingImages;

@@ -16,6 +16,8 @@
 #include "activities/home/FileBrowserActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
+#include "components/elementx/ExUi.h"
+#include "components/elementx/ExWallpaper.h"
 #include "fontIds.h"
 
 namespace {
@@ -124,6 +126,7 @@ bool BmpViewerActivity::renderImage() {
   const auto drawImage = [&]() {
     if (!decoder.decodeToFramebuffer(filePath, renderer, config)) return false;
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    drawControls(canApplyWallpaper());
     return true;
   };
 
@@ -178,6 +181,7 @@ void BmpViewerActivity::onEnter() {
       renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_FILE_OPEN_FAILED));
       const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
       GUI.drawButtonHints(renderer, labels.btn1, "", "", "");
+      drawControls(false);
       renderer.displayBuffer(HalDisplay::HALF_REFRESH);
     }
     return;
@@ -233,6 +237,7 @@ void BmpViewerActivity::onEnter() {
 
       // Draw UI hints on the base layer
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      drawControls(canApplyWallpaper());
       if (bitmap.hasGreyscale()) {
         const bool absolute = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported();
         if (absolute && !renderer.displayGrayscaleBase(HalDisplay::GrayscaleMode::Absolute)) return;
@@ -251,6 +256,7 @@ void BmpViewerActivity::onEnter() {
             break;
           }
           GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+          drawControls(canApplyWallpaper());
           if (mode == GfxRenderer::GRAYSCALE_LSB) {
             renderer.copyGrayscaleLsbBuffers();
           } else {
@@ -269,6 +275,7 @@ void BmpViewerActivity::onEnter() {
           planesReady = false;
         }
         GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+        drawControls(canApplyWallpaper());
         renderer.cleanupGrayscaleWithFrameBuffer();
         if (!planesReady) renderer.displayBuffer(HalDisplay::HALF_REFRESH);
       } else {
@@ -281,6 +288,7 @@ void BmpViewerActivity::onEnter() {
       renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_INVALID_BMP_FILE));
       const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      drawControls(false);
       renderer.displayBuffer(HalDisplay::HALF_REFRESH);
     }
 
@@ -291,6 +299,7 @@ void BmpViewerActivity::onEnter() {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_FILE_OPEN_FAILED));
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    drawControls(false);
     renderer.displayBuffer(HalDisplay::HALF_REFRESH);
   }
 }
@@ -388,6 +397,47 @@ bool BmpViewerActivity::saveJpegSleepCover() {
   return true;
 }
 
+namespace {
+constexpr int kCtlTop = 12, kCtlH = 52, kApplyW = 150;
+ex::Box viewerBackBox() { return ex::Box{12, kCtlTop, kCtlH, kCtlH}; }
+ex::Box viewerApplyBox(const GfxRenderer& r) { return ex::Box{r.getScreenWidth() - 12 - kApplyW, kCtlTop, kApplyW, kCtlH}; }
+}  // namespace
+
+bool BmpViewerActivity::canApplyWallpaper() const {
+  return FsHelpers::hasBmpExtension(filePath) || FsHelpers::hasJpgExtension(filePath) ||
+         FsHelpers::hasPngExtension(filePath);
+}
+
+void BmpViewerActivity::drawControls(const bool canApply) const {
+  if (!mappedInput.hasTouch()) return;
+  const ex::Box b = viewerBackBox();
+  ex::roundBox(renderer, b, kCtlH / 2, true, 2, 3);
+  ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, b.x + b.w / 2, b.y + b.h / 2);
+  if (!canApply) return;
+  const ex::Box a = viewerApplyBox(renderer);
+  const bool done = !appliedPath.empty() && appliedPath == filePath;
+  ex::roundBox(renderer, a, kCtlH / 2, true, 2, 3);
+  ex::iconCenter(renderer, done ? ex::Ic::Check : ex::Ic::Image, 20, a.x + 28, a.y + a.h / 2);
+  ex::textCY(renderer, ex::F_17_SB, a.x + 48, a.y + a.h / 2, done ? ex::T("Aplicado", "Applied") : ex::T("Aplicar", "Apply"));
+}
+
+// Adds the picture to the lock-screen album and lines it up as the next image shown (rotation advances first).
+void BmpViewerActivity::applyWallpaper() {
+  if (!canApplyWallpaper()) return;
+  wallpaper::addToSelection({filePath});
+  const auto sel = wallpaper::selection();
+  const auto it = std::find(sel.begin(), sel.end(), filePath);
+  if (it == sel.end()) return;  // album full or unreadable picture
+  const int n = static_cast<int>(sel.size());
+  const int i = static_cast<int>(it - sel.begin());
+  SETTINGS.wallpaperMode = 1;
+  SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM;
+  SETTINGS.wallpaperLast = static_cast<uint8_t>(SETTINGS.wallpaperRotate ? (i + n - 1) % n : i);
+  SETTINGS.saveToFile();
+  appliedPath = filePath;
+  onEnter();  // redraw: the button now reads "Aplicado"
+}
+
 void BmpViewerActivity::doSetSleepCover() {
   GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
 
@@ -475,10 +525,25 @@ void BmpViewerActivity::loop() {
     return;
   }
 
-  // Touch boards draw no button hints; long-press stands in for Confirm, as for file browser actions.
   int touchX = 0;
   int touchY = 0;
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || mappedInput.wasScreenLongPress(touchX, touchY)) {
+  // ElementX: on-screen back and "Aplicar" buttons; a long press applies too. Applying feeds the wallpaper album
+  // (which the lock screen uses before /sleep.bmp), so the CrossPoint copy-to-/sleep.bmp flow stays only for the
+  // transparent-overlay sleep modes, through the Confirm key.
+  if (mappedInput.wasScreenTapped(touchX, touchY)) {
+    if (viewerBackBox().contains(touchX, touchY)) {
+      activityManager.goToFileBrowser(filePath, FileBrowserActivity::fromTools);
+      return;
+    }
+    if (canApplyWallpaper() && viewerApplyBox(renderer).contains(touchX, touchY)) applyWallpaper();
+    return;
+  }
+  if (mappedInput.wasScreenLongPress(touchX, touchY) ||
+      (mappedInput.wasReleased(MappedInputManager::Button::Confirm) && !overlaySleepMode())) {
+    applyWallpaper();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (!canSetSleepCover()) return;
 
     auto confirmation = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_SET_SLEEP_COVER_CONFIRM),

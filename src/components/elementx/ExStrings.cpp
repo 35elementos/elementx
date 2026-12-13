@@ -101,6 +101,7 @@ constexpr Pair kTable[] = {
     {"Salvar palavras", "Save words"}, {"Cada consulta entra no vocabulário", "Every lookup goes into the vocabulary"},
     {"Atualizar firmware", "Update firmware"}, {"Pelo cartão SD", "From the SD card"}, {"Pelo cartão SD ou pela rede", "From the SD card or the network"}, {"Baixa a versão mais nova do ElementX", "Downloads the newest ElementX"}, {"Por livro", "By book"}, {"Servidores OPDS", "OPDS servers"},
     {"Adicionar, editar e pasta de download", "Add, edit and download folder"},
+    {"Versão de teste (Beta)", "Test version (Beta)"}, {"Baixa a build de teste mais nova", "Downloads the newest test build"},
     {"Mais", "More"},
     {"Plugins", "Plugins"}, {"Extens\xC3\xB5""es do cart\xC3\xA3o SD", "SD card extensions"}, {"Plugins ligados", "Plugins on"},
     {"No aparelho e no site de envio", "On the device and the upload site"},

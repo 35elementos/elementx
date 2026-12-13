@@ -12,6 +12,7 @@
 // clang-format on
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -22,12 +23,58 @@
 namespace {
 // ElementX releases (not upstream CrossPoint, which would replace ElementX with the stock firmware).
 constexpr char latestReleaseUrl[] = "https://api.github.com/repos/35elementos/elementx/releases/latest";
+// Beta channel files (plain text manifest + one image per board), served raw from the public repository.
+constexpr char betaBaseUrl[] = "https://raw.githubusercontent.com/35elementos/elementx/beta/";
 // Release tags may be written "v1.0.1" or "1.0.1".
 const char* bareVersion(const char* tag) { return (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag; }
 }  // namespace
 
+// beta.txt: "key=value" lines -- build=43, version=1.0.2, size=<bytes of the .bin>.
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
+  std::string body;
+  const bool ok = HttpDownloader::fetchUrl(std::string(betaBaseUrl) + "beta.txt", [&](const uint8_t* data, size_t len) {
+    if (body.size() + len > 512) return false;  // a manifest is a few lines; anything bigger is not one
+    body.append(reinterpret_cast<const char*>(data), len);
+    return true;
+  });
+  if (!ok) {
+    LOG_ERR("OTA", "Beta manifest fetch failed");
+    return HTTP_ERROR;
+  }
+  int build = 0;
+  long size = 0;
+  std::string version;
+  size_t pos = 0;
+  while (pos < body.size()) {
+    size_t end = body.find('\n', pos);
+    if (end == std::string::npos) end = body.size();
+    std::string line = body.substr(pos, end - pos);
+    pos = end + 1;
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (line.rfind("build=", 0) == 0) build = atoi(line.c_str() + 6);
+    else if (line.rfind("size=", 0) == 0) size = atol(line.c_str() + 5);
+    else if (line.rfind("version=", 0) == 0) version = line.substr(8, 16);
+  }
+  if (build <= 0 || version.empty()) {
+    LOG_ERR("OTA", "Malformed beta manifest");
+    return JSON_PARSE_ERROR;
+  }
+  char asset[48];
+  snprintf(asset, sizeof(asset), "elementx-%.*s.bin", static_cast<int>(board_tag::boardNameLen()),
+           board_tag::boardName());
+  latestBuild_ = build;
+  latestVersion = version + " (teste " + std::to_string(build) + ")";
+  otaUrl = std::string(betaBaseUrl) + asset;
+  otaSize = size > 0 ? static_cast<size_t>(size) : 0;
+  totalSize = otaSize;
+  updateAvailable = true;
+  LOG_DBG("OTA", "Beta build %d (%s), %zu bytes", build, version.c_str(), otaSize);
+  return OK;
+}
+
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   LOG_DBG("OTA", "Checking for update (current: %s)", ELEMENTX_VERSION);
+  if (beta_) return checkForBetaUpdate();
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
   // Buffering the whole body in a std::string would add a growing allocation
@@ -90,6 +137,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 }
 
 bool OtaUpdater::isUpdateNewer() const {
+  if (beta_) return updateAvailable && latestBuild_ > ELEMENTX_BUILD;
   if (!updateAvailable || latestVersion.empty() || latestVersion == ELEMENTX_VERSION) {
     return false;
   }

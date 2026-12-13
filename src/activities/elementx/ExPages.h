@@ -75,6 +75,7 @@ enum Act : int {
   A_WIFI,
   A_BLE,
   A_OTA,
+  A_OTA_BETA,
   A_SDFW,
   A_ABOUT,
   A_STOCK_GENERAL,

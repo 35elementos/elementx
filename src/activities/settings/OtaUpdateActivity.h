@@ -34,8 +34,8 @@ class OtaUpdateActivity : public Activity {
   void runUpdateInstall();
 
  public:
-  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("OtaUpdate", renderer, mappedInput), updater() {}
+  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool beta = false)
+      : Activity("OtaUpdate", renderer, mappedInput), updater(beta) {}
   void onEnter() override;
   void onExit() override;
   void loop() override;

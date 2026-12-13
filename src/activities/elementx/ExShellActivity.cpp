@@ -418,6 +418,9 @@ void ExShellActivity::launch(int act) {
     case A_BLE: startActivityForResult(std::make_unique<BleSettingsActivity>(renderer, mappedInput), refresh); break;
     case A_SDFW: startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), refresh); break;
     case A_OTA: startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), refresh); break;
+    case A_OTA_BETA:
+      startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput, true), refresh);
+      break;
     case A_ABOUT: startActivityForResult(std::make_unique<AboutActivity>(renderer, mappedInput), refresh); break;
     case A_WIFI: {
       auto activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);

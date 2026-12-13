@@ -935,12 +935,13 @@ void buildSobre(ex::Page& p, const Env& e) {
 void buildFirmware(ex::Page& p, const Env& e) {
   p.title = "Atualizar firmware";
   Row ver = mk(Row::Info, "Vers\xC3\xA3o atual", "");
-  ver.value = [] { return std::string("ElementX ") + ELEMENTX_VERSION; };
+  ver.value = [] { return std::string("ElementX ") + ELEMENTX_VERSION + " \xC2\xB7 teste " + std::to_string(ELEMENTX_BUILD); };
   Row bld = mk(Row::Info, "Compila\xC3\xA7\xC3\xA3o", "");
   bld.value = [] { return std::string(__DATE__); };
   p.blocks.push_back(card({ver, bld,
                            nav("Pelo cart\xC3\xA3o SD", "Arquivos .bin na raiz ou em /firmware", [&e] { e.launch(A_SDFW); }, Ic::Download),
-                           withUpdate(nav("Pela rede (Wi-Fi)", "Baixa a vers\xC3\xA3o mais nova do ElementX", [&e] { e.launch(A_OTA); }, Ic::Wifi))}));
+                           withUpdate(nav("Pela rede (Wi-Fi)", "Baixa a vers\xC3\xA3o mais nova do ElementX", [&e] { e.launch(A_OTA); }, Ic::Wifi)),
+                           nav("Vers\xC3\xA3o de teste (Beta)", "Baixa a build de teste mais nova", [&e] { e.launch(A_OTA_BETA); }, Ic::Sparkles)}));
 }
 
 void buildSobreInfo(ex::Page& p, const Env& e) {

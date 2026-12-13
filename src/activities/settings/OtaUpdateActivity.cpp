@@ -130,7 +130,9 @@ void OtaUpdateActivity::render(RenderLock&&) {
     // Cancel/Update popup doesn't cover it (same layout as ConfirmationActivity).
     const int infoTop = pageHeight / 6;
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop,
-                      (std::string(tr(STR_CURRENT_VERSION)) + ELEMENTX_VERSION).c_str());
+                      (std::string(tr(STR_CURRENT_VERSION)) + ELEMENTX_VERSION +
+                       (updater.isBeta() ? " (teste " + std::to_string(ELEMENTX_BUILD) + ")" : std::string()))
+                          .c_str());
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing,
                       (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion()).c_str());
 

@@ -3,6 +3,10 @@
 #include <string>
 
 class OtaUpdater {
+  // Beta channel: the newest owner test build published on the repository's "beta" branch (beta.txt + the .bin),
+  // instead of the latest GitHub release.
+  bool beta_ = false;
+  int latestBuild_ = 0;
   bool updateAvailable = false;
   std::string latestVersion;
   std::string otaUrl;
@@ -30,9 +34,11 @@ class OtaUpdater {
 
   size_t getTotalSize() const { return totalSize; }
 
-  OtaUpdater() = default;
+  explicit OtaUpdater(bool beta = false) : beta_(beta) {}
+  bool isBeta() const { return beta_; }
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
   OtaUpdaterError checkForUpdate();
+  OtaUpdaterError checkForBetaUpdate();
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);
 };

@@ -29,6 +29,7 @@ Em **Ajustes › Sobre › Atualizar firmware**:
 - **Pelo cartão SD:** copie o arquivo `.bin` para a raiz do cartão (ou para a pasta `/firmware`), toque em
   *Pelo cartão SD*, escolha o arquivo e confirme. É preciso ter pelo menos 20 % de bateria (ou estar no carregador).
 - **Pela rede (Wi-Fi):** o aparelho procura a versão mais nova do ElementX na internet e instala sozinho, se houver.
+- **Versão de teste (Beta):** instala pelo Wi-Fi a versão de teste mais nova, antes de ela virar versão oficial. Pode ter falhas; para voltar, instale a versão oficial pelo cartão SD.
 - **Aviso de nova versão:** sempre que o aparelho se conecta ao Wi-Fi (para qualquer função), ele confere se saiu uma versão nova. Se saiu, aparece um ícone de download na barra de cima e o aviso "Nova versão disponível" em Ajustes › Sobre.
 
 Para enviar o arquivo sem tirar o cartão, use a **Transferência por Wi-Fi** (seção 7).

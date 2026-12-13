@@ -18,13 +18,6 @@ int adjustPixel(int gray);
 // the 4 panel grays (flat areas stay flat, no dot pattern). Set only around a conversion; single-threaded use.
 extern bool g_bitmapFlatGray;
 uint8_t quantizeFlat(int gray);
-// Auto-levels for the flat mode (owner: "contraste nos wallpapers"). Run the conversion once with
-// flatLevelsBeginMeasure() (output discarded; quantizeFlat only records a histogram), then
-// flatLevelsFinishMeasure() stretches the 1st-99th percentile to full range for the real conversion.
-// flatLevelsReset() restores the identity mapping.
-void flatLevelsBeginMeasure();
-void flatLevelsFinishMeasure();
-void flatLevelsReset();
 
 struct GrayPlanePixel {
   bool write;

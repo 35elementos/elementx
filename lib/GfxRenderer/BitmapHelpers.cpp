@@ -42,66 +42,7 @@ static inline int applyContrast(int gray) {
 // Combined brightness/contrast/gamma adjustment
 bool g_bitmapFlatGray = false;
 
-namespace {
-bool g_flatMeasure = false;
-uint32_t g_flatHist[256];
-int g_flatLo = 0, g_flatHi = 255;
-}  // namespace
-
-uint8_t quantizeFlat(int gray) {
-  gray = gray < 0 ? 0 : gray > 255 ? 255 : gray;
-  if (g_flatMeasure) {
-    g_flatHist[gray]++;
-    return 0;
-  }
-  if (g_flatLo != 0 || g_flatHi != 255) {
-    gray = (gray - g_flatLo) * 255 / (g_flatHi - g_flatLo);
-    gray = gray < 0 ? 0 : gray > 255 ? 255 : gray;
-  }
-  return gray < 43 ? 0 : gray < 128 ? 1 : gray < 213 ? 2 : 3;
-}
-
-void flatLevelsBeginMeasure() {
-  memset(g_flatHist, 0, sizeof(g_flatHist));
-  g_flatMeasure = true;
-}
-
-void flatLevelsFinishMeasure() {
-  g_flatMeasure = false;
-  uint64_t total = 0;
-  for (const uint32_t n : g_flatHist) total += n;
-  g_flatLo = 0;
-  g_flatHi = 255;
-  if (total == 0) return;
-  uint64_t acc = 0;
-  int lo = 0, hi = 255;
-  for (int i = 0; i < 256; ++i) {
-    acc += g_flatHist[i];
-    if (acc * 100 >= total) {
-      lo = i;
-      break;
-    }
-  }
-  acc = 0;
-  for (int i = 0; i < 256; ++i) {
-    acc += g_flatHist[i];
-    if (acc * 100 >= total * 99) {
-      hi = i;
-      break;
-    }
-  }
-  // Caps keep near-uniform or very dark pictures from being stretched into noise.
-  if (lo > 80) lo = 80;
-  if (hi < 176) hi = 176;
-  g_flatLo = lo;
-  g_flatHi = hi;
-}
-
-void flatLevelsReset() {
-  g_flatMeasure = false;
-  g_flatLo = 0;
-  g_flatHi = 255;
-}
+uint8_t quantizeFlat(int gray) { return gray < 43 ? 0 : gray < 128 ? 1 : gray < 213 ? 2 : 3; }
 
 int adjustPixel(int gray) {
   if (!USE_BRIGHTNESS || g_bitmapFlatGray) return gray;

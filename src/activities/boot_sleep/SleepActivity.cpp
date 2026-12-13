@@ -772,26 +772,16 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
     const std::string key = path + '|' + std::to_string(file.size()) + '|' + std::to_string(file.modificationTime()) +
                             '|' + std::to_string(renderer.getScreenWidth()) + 'x' +
                             std::to_string(renderer.getScreenHeight()) + (crop ? "|c" : "|f") +
-                            (thresholds ? "|t" : "") + "|flat2";
+                            (thresholds ? "|t" : "") + "|flat";
     const std::string cachePath = "/.crosspoint/sleep_" + std::to_string(std::hash<std::string>{}(key)) + ".bmp";
     if (!Storage.exists(cachePath.c_str())) {
       const std::string tmpPath = cachePath + ".tmp";
       HalFile out;
-      // Owner: sleep images in plain grayscale, without the dot pattern (nearest of the 4 panel grays), after an
-      // auto-levels pass measured on the same conversion (output discarded).
-      struct NullPrint : Print {
-        size_t write(uint8_t) override { return 1; }
-        size_t write(const uint8_t*, size_t n) override { return n; }
-      } sink;
+      // Owner: sleep images in plain grayscale, without the dot pattern (nearest of the 4 panel grays).
       g_bitmapFlatGray = true;
-      flatLevelsBeginMeasure();
-      const bool measured = file.seek(0) && BmpToBmpConverter::bmpFileToBmpStream(file, sink, crop, thresholds);
-      if (measured) flatLevelsFinishMeasure();
-      else flatLevelsReset();
-      bool ok = file.seek(0) && Storage.openFileForWrite("SLP", tmpPath, out) &&
+      bool ok = Storage.openFileForWrite("SLP", tmpPath, out) &&
                 BmpToBmpConverter::bmpFileToBmpStream(file, out, crop, thresholds);
       g_bitmapFlatGray = false;
-      flatLevelsReset();
       if (out.isOpen()) ok = out.close() && ok;
       ok = ok && Storage.rename(tmpPath.c_str(), cachePath.c_str());
       if (!ok) Storage.remove(tmpPath.c_str());

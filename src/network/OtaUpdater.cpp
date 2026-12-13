@@ -25,29 +25,33 @@ namespace {
 constexpr char latestReleaseUrl[] = "https://api.github.com/repos/35elementos/elementx/releases/latest";
 // Beta channel files (plain text manifest + one image per board), served raw from the public repository.
 constexpr char betaBaseUrl[] = "https://raw.githubusercontent.com/35elementos/elementx/beta/";
+// Stable channel: same layout as the beta branch (stable.txt + the .bin), so a release can be published with a plain
+// git push. The GitHub release stays as the fallback (devices before 1.0.3 only look there).
+constexpr char stableBaseUrl[] = "https://raw.githubusercontent.com/35elementos/elementx/stable/";
 // Release tags may be written "v1.0.1" or "1.0.1".
 const char* bareVersion(const char* tag) { return (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag; }
 }  // namespace
 
-// beta.txt: "key=value" lines -- build=43, version=1.0.2, size=<bytes of the .bin>.
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
+// Channel manifest (beta.txt / stable.txt): "key=value" lines -- build=43, version=1.0.2, size=<bytes of the .bin>.
+OtaUpdater::OtaUpdaterError OtaUpdater::fetchManifest(const char* baseUrl, const char* file, int& build,
+                                                      std::string& version, long& size) {
   std::string body;
   // A throwaway query makes the CDN in front of raw.githubusercontent.com (5 min cache) serve the manifest just
   // published instead of its cached copy.
-  const std::string manifestUrl = std::string(betaBaseUrl) + "beta.txt?t=" + std::to_string(millis());
+  const std::string manifestUrl = std::string(baseUrl) + file + "?t=" + std::to_string(millis());
   const bool ok = HttpDownloader::fetchUrl(manifestUrl, [&](const uint8_t* data, size_t len) {
     if (body.size() + len > 512) return false;  // a manifest is a few lines; anything bigger is not one
     body.append(reinterpret_cast<const char*>(data), len);
     return true;
   });
   if (!ok) {
-    LOG_ERR("OTA", "Beta manifest fetch failed");
-    // 404: nothing published on the beta branch yet -- nothing to install, not a failure.
+    LOG_ERR("OTA", "Manifest fetch failed: %s", file);
+    // 404: nothing published on that branch yet -- nothing to install, not a failure.
     return HttpDownloader::lastStatus() == 404 ? NO_UPDATE : HTTP_ERROR;
   }
-  int build = 0;
-  long size = 0;
-  std::string version;
+  build = 0;
+  size = 0;
+  version.clear();
   size_t pos = 0;
   while (pos < body.size()) {
     size_t end = body.find('\n', pos);
@@ -60,15 +64,30 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
     else if (line.rfind("version=", 0) == 0) version = line.substr(8, 16);
   }
   if (build <= 0 || version.empty()) {
-    LOG_ERR("OTA", "Malformed beta manifest");
+    LOG_ERR("OTA", "Malformed manifest: %s", file);
     return JSON_PARSE_ERROR;
   }
+  return OK;
+}
+
+namespace {
+std::string boardAsset() {
   char asset[48];
   snprintf(asset, sizeof(asset), "elementx-%.*s.bin", static_cast<int>(board_tag::boardNameLen()),
            board_tag::boardName());
+  return asset;
+}
+}  // namespace
+
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
+  int build = 0;
+  long size = 0;
+  std::string version;
+  const auto res = fetchManifest(betaBaseUrl, "beta.txt", build, version, size);
+  if (res != OK) return res;
   latestBuild_ = build;
   latestVersion = version + " (teste " + std::to_string(build) + ")";
-  otaUrl = std::string(betaBaseUrl) + asset;
+  otaUrl = std::string(betaBaseUrl) + boardAsset();
   otaSize = size > 0 ? static_cast<size_t>(size) : 0;
   totalSize = otaSize;
   updateAvailable = true;
@@ -79,6 +98,28 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   LOG_DBG("OTA", "Checking for update (current: %s)", ELEMENTX_VERSION);
   if (beta_) return checkForBetaUpdate();
+
+  // Stable branch first; when it has nothing newer, the latest GitHub release decides.
+  {
+    int build = 0;
+    long size = 0;
+    std::string version;
+    if (fetchManifest(stableBaseUrl, "stable.txt", build, version, size) == OK) {
+      latestVersion = version;
+      otaUrl = std::string(stableBaseUrl) + boardAsset();
+      otaSize = size > 0 ? static_cast<size_t>(size) : 0;
+      totalSize = otaSize;
+      updateAvailable = true;
+      if (isUpdateNewer()) {
+        LOG_DBG("OTA", "Stable branch: %s, %zu bytes", version.c_str(), otaSize);
+        return OK;
+      }
+      updateAvailable = false;
+      latestVersion.clear();
+      otaUrl.clear();
+      otaSize = totalSize = 0;
+    }
+  }
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
   // Buffering the whole body in a std::string would add a growing allocation

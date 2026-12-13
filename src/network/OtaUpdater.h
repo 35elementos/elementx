@@ -40,6 +40,9 @@ class OtaUpdater {
   const std::string& getLatestVersion() const;
   OtaUpdaterError checkForUpdate();
   OtaUpdaterError checkForBetaUpdate();
+  // Reads a channel manifest (beta.txt / stable.txt) from a branch served raw by GitHub.
+  static OtaUpdaterError fetchManifest(const char* baseUrl, const char* file, int& build, std::string& version,
+                                       long& size);
   // HTTP status of the last request (0 = no response: Wi-Fi, DNS, TLS).
   static int lastHttpStatus();
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);

@@ -21,6 +21,10 @@
 #include <BitmapHelpers.h>
 #include <PngToBmpConverter.h>
 #include <Txt.h>
+#ifndef ELEMENTX_HOST_PREVIEW
+#include <Epub/converters/JpegToFramebufferConverter.h>
+#include <Epub/converters/PngToFramebufferConverter.h>
+#endif
 #endif
 
 namespace wallpaper {
@@ -109,13 +113,91 @@ std::string cachePathFor(const char* prefix, const std::string& path) {
   return std::string("/.crosspoint/") + prefix + std::to_string(std::hash<std::string>{}(key)) + ".bmp";
 }
 
+#ifndef ELEMENTX_HOST_PREVIEW
+// Owner: the lock screen must look like the image viewer. Same pipeline: the framebuffer decoders (fine 4x4 ordered
+// dither over the 4 panel grays), written as a screen-sized 2-bit BMP that the sleep screen draws as is.
+bool screenBmpLikeViewer(GfxRenderer& r, const std::string& src, const std::string& dst, bool crop) {
+  const bool jpeg = FsHelpers::hasJpgExtension(src);
+  JpegToFramebufferConverter jpegDecoder;
+  PngToFramebufferConverter pngDecoder;
+  ImageToFramebufferDecoder& decoder =
+      jpeg ? static_cast<ImageToFramebufferDecoder&>(jpegDecoder) : static_cast<ImageToFramebufferDecoder&>(pngDecoder);
+  ImageDimensions dim;
+  if (!decoder.getDimensions(src, dim) || dim.width <= 0 || dim.height <= 0) return false;
+  const int sw = r.getScreenWidth(), sh = r.getScreenHeight();
+  const float ratio = static_cast<float>(dim.width) / dim.height;
+  const float screenRatio = static_cast<float>(sw) / sh;
+  RenderConfig cfg{0, 0, sw, sh};
+  cfg.useExactDimensions = true;
+  if (crop) {
+    if (ratio > screenRatio) cfg.sourceCropX = 1.0f - screenRatio / ratio;
+    else cfg.sourceCropY = 1.0f - ratio / screenRatio;
+  } else if (ratio > screenRatio) {
+    cfg.maxHeight = std::max(1, std::min(sh, static_cast<int>(sw / ratio + 0.5f)));
+  } else {
+    cfg.maxWidth = std::max(1, std::min(sw, static_cast<int>(sh * ratio + 0.5f)));
+  }
+  const int iw = cfg.maxWidth, ih = cfg.maxHeight;
+  const int ox = (sw - iw) / 2, oy = (sh - ih) / 2;
+  const std::string pxc = dst + ".pxc";
+  Storage.remove(pxc.c_str());
+  cfg.cachePath = pxc;
+  r.clearScreen();
+  bool cacheWritten = true;
+  bool ok = jpeg ? jpegDecoder.decodeToFramebuffer(src, r, cfg, cacheWritten) : pngDecoder.decodeToFramebuffer(src, r, cfg);
+  ok = ok && cacheWritten;
+  r.clearScreen();
+  HalFile in, out;
+  const size_t inRow = (iw + 3) / 4;
+  const size_t outRow = (sw + 15) / 16 * 4;
+  uint16_t w = 0, h = 0;
+  ok = ok && Storage.openFileForRead("WLP", pxc, in) && in.read(&w, 2) == 2 && in.read(&h, 2) == 2 && w == iw &&
+       h == ih && in.size() == 4 + inRow * ih;
+  std::vector<uint8_t> src2(inRow), row(outRow);
+  if (ok && Storage.openFileForWrite("WLP", dst, out)) {
+    static constexpr uint8_t kPalette[] = {0, 0, 0, 0, 85, 85, 85, 0, 170, 170, 170, 0, 255, 255, 255, 0};
+    BmpHeader header;
+    createBmpHeader(&header, sw, sh, BmpRowOrder::TopDown);
+    header.infoHeader.biBitCount = 2;
+    header.infoHeader.biClrUsed = header.infoHeader.biClrImportant = 4;
+    header.infoHeader.biSizeImage = outRow * sh;
+    header.fileHeader.bfOffBits = sizeof(header) - sizeof(header.colors) + sizeof(kPalette);
+    header.fileHeader.bfSize = header.fileHeader.bfOffBits + header.infoHeader.biSizeImage;
+    ok = out.write(&header, sizeof(header) - sizeof(header.colors)) == sizeof(header) - sizeof(header.colors) &&
+         out.write(kPalette, sizeof(kPalette)) == sizeof(kPalette);
+    for (int y = 0; ok && y < sh; ++y) {
+      const bool inside = y >= oy && y < oy + ih;
+      if (inside) ok = in.read(src2.data(), inRow) == static_cast<int>(inRow);
+      std::fill(row.begin(), row.end(), 0xFF);  // white margins (index 3)
+      if (inside) {
+        for (int x = 0; x < iw; ++x) {
+          const uint8_t v = (src2[x >> 2] >> (6 - 2 * (x & 3))) & 3;
+          const int dx = ox + x;
+          const int sh2 = 6 - 2 * (dx & 3);
+          row[dx >> 2] = static_cast<uint8_t>((row[dx >> 2] & ~(3 << sh2)) | (v << sh2));
+        }
+      }
+      ok = ok && out.write(row.data(), outRow) == static_cast<int>(outRow);
+    }
+    ok = out.close() && ok;
+  } else {
+    ok = false;
+  }
+  in.close();
+  Storage.remove(pxc.c_str());
+  return ok;
+}
+
+GfxRenderer* g_sleepRenderer = nullptr;
+#endif
+
 // BMP to draw as thumbnail / sleep image for a custom file; converts JPG/PNG on first use.
 std::string derived(const std::string& path, bool thumb) {
   if (FsHelpers::hasBmpExtension(path)) return Storage.exists(path.c_str()) ? path : "";
 #ifdef ELEMENTX_HOST_PREVIEW
   return "";
 #else
-  const std::string dst = cachePathFor(thumb ? "wpt2_" : "wps2_", path);
+  const std::string dst = cachePathFor(thumb ? "wpt2_" : "wps3_", path);
   if (Storage.exists(dst.c_str())) return dst;
   if (!Storage.exists(path.c_str())) return "";
   Storage.ensureDirectoryExists("/.crosspoint");
@@ -131,10 +213,14 @@ std::string derived(const std::string& path, bool thumb) {
     out.close();
   } else {
     const bool crop = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
-    // Owner: wallpapers in plain grayscale, no dot pattern (nearest of the 4 panel grays, tones untouched).
-    g_bitmapFlatGray = true;
-    ok = Txt::convertCoverImageToBmp(path, tmp, 0, crop, false);
-    g_bitmapFlatGray = false;
+    if (g_sleepRenderer) {
+      ok = screenBmpLikeViewer(*g_sleepRenderer, path, tmp, crop);
+    } else {
+      // No renderer to decode with: the plain 4-gray conversion as a fallback.
+      g_bitmapFlatGray = true;
+      ok = Txt::convertCoverImageToBmp(path, tmp, 0, crop, false);
+      g_bitmapFlatGray = false;
+    }
   }
   ok = ok && Storage.rename(tmp.c_str(), dst.c_str());
   if (!ok) {
@@ -369,7 +455,7 @@ bool ownedFile(const std::string& path) {
 void deleteImage(const std::string& path) {
   if (path.empty()) return;
   // Cache names are keyed on the file size, so work them out before the file goes away.
-  for (const char* prefix : {"wpt2_", "wps2_", "wps_"}) {
+  for (const char* prefix : {"wpt2_", "wps3_", "wps2_", "wps_"}) {
     const std::string cached = cachePathFor(prefix, path);
     if (Storage.exists(cached.c_str())) Storage.remove(cached.c_str());
   }
@@ -389,7 +475,13 @@ void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int 
   drawDiffused(r, builtinBmp(index), x, y, w, h, true);
 }
 
-std::string pickForSleep() {
+std::string pickForSleep(GfxRenderer& r) {
+#ifndef ELEMENTX_HOST_PREVIEW
+  g_sleepRenderer = &r;
+  struct Reset { ~Reset() { g_sleepRenderer = nullptr; } } reset;
+#else
+  (void)r;
+#endif
   const int n = activeCount();
   if (n <= 0) return "";
   int idx = SETTINGS.wallpaperLast < n ? SETTINGS.wallpaperLast : -1;
@@ -412,7 +504,11 @@ std::string pickForSleep() {
   return "";
 }
 
-bool drawFull(const GfxRenderer& r, int index) {
+bool drawFull(GfxRenderer& r, int index) {
+#ifndef ELEMENTX_HOST_PREVIEW
+  g_sleepRenderer = &r;
+  struct Reset { ~Reset() { g_sleepRenderer = nullptr; } } reset;
+#endif
   const int n = activeCount();
   if (n <= 0) return false;
   const int idx = index >= 0 && index < n ? index : SETTINGS.wallpaperLast < n ? SETTINGS.wallpaperLast : 0;

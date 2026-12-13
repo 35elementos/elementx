@@ -807,7 +807,7 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
 
 void SleepActivity::renderCustomSleepScreen() const {
   // Ferramentas > Papeis de parede: the chosen (or rotating) /wallpaper image wins over the stock sources below.
-  const std::string wallpaperBmp = wallpaper::pickForSleep();
+  const std::string wallpaperBmp = wallpaper::pickForSleep(renderer);
   if (!wallpaperBmp.empty() && renderCustomSleepBmp(wallpaperBmp)) return;
 
   // /sleep.bmp on the SD root takes priority over both custom sleep directories.

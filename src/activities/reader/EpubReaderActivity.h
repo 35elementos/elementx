@@ -188,6 +188,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void openReaderMenuList();
   // Toolbar reader menu (see Overlay above).
   bool usesToolbarMenu() const;
+  // Landscape: the tap menu sheets are portrait-only, so the classic menu opens instead.
+  bool landscapeReader() const;
   bool handleHomeGesture() override;
   void openOverlay(Overlay target);
   void closeOverlayToPage();

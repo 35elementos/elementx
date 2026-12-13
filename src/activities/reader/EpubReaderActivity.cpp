@@ -338,7 +338,7 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 
 void EpubReaderActivity::openReaderMenu() {
   pendingManualTurn = 0;
-  if (usesToolbarMenu()) {
+  if (usesToolbarMenu() && !landscapeReader()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
     // go-to-percent... cancelled back to the menu), so the framebuffer holds
     // that screen, not the page: re-render the page and let renderBook() put
@@ -2747,6 +2747,8 @@ void EpubReaderActivity::renderStatusBar() const {
 // ---------------------------------------------------------------------------
 
 
+bool EpubReaderActivity::landscapeReader() const { return renderer.getScreenWidth() > renderer.getScreenHeight(); }
+
 bool EpubReaderActivity::usesToolbarMenu() const {
   // Both board classes drive the same chrome: touch through the FreeInkUI tap
   // targets, buttons through the focused-tool pill and the panel cursor.
@@ -2934,6 +2936,14 @@ void EpubReaderActivity::fillSheetData() {
 }
 
 void EpubReaderActivity::openOverlay(Overlay target) {
+  // Owner report: the tap menu and its Luz / Capitulos / Buscar sheets are laid out for portrait, so in landscape
+  // they opened off-screen and a centre tap seemed to do nothing. There the classic full-screen menu (it follows the
+  // orientation) stands in for them; the Fonte sheet has its own landscape layout and stays.
+  if (target != Overlay::Text && target != Overlay::None && landscapeReader()) {
+    if (overlay != Overlay::None) closeOverlayToPage();
+    openReaderMenuList();
+    return;
+  }
   mappedInput.resetHomeButtonInput();
   // Leaving the Fonte sheet with a change still waiting for its debounce: apply it now (the page is re-built below).
   if (textApplyPending && target != Overlay::Text) commitPendingText(true);

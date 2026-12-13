@@ -4,7 +4,8 @@
 #include "components/elementx/ExUi.h"
 
 // Full-screen preview of the lock-screen wallpapers. A bottom bar (tap the picture to hide/show it) carries
-// Voltar, the position in the album and, for the user's own images, Excluir. Swipes and the side keys step
+// back, the position in the album, Aplicar (this picture on the next lock screen) and, for the user's own images,
+// Excluir. Swipes and the side keys step
 // through the album; Back returns.
 class WallpaperPreviewActivity final : public Activity {
  public:
@@ -20,6 +21,9 @@ class WallpaperPreviewActivity final : public Activity {
   void askDelete();
   ex::Box backBox() const;
   ex::Box deleteBox() const;
+  ex::Box applyBox() const;
+  bool isApplied() const;
+  void apply();
   int barTop() const;
 
   int index_ = 0;

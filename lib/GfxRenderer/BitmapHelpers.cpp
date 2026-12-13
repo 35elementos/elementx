@@ -44,6 +44,16 @@ bool g_bitmapFlatGray = false;
 
 uint8_t quantizeFlat(int gray) { return gray < 43 ? 0 : gray < 128 ? 1 : gray < 213 ? 2 : 3; }
 
+bool g_bitmapViewerDither = false;
+
+uint8_t quantizeBayer(int gray, int x, int y) {
+  static const uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  int v = gray + (kBayer[y & 3][x & 3] - 8) * 5;  // +/-40, half a quantization step
+  if (v < 0) v = 0;
+  if (v > 255) v = 255;
+  return v < 64 ? 0 : v < 128 ? 1 : v < 192 ? 2 : 3;
+}
+
 int adjustPixel(int gray) {
   if (!USE_BRIGHTNESS || g_bitmapFlatGray) return gray;
 

@@ -112,6 +112,8 @@ Confira também se a **Trava de toque** não está ligada na barra rápida.
 
 ### Menu do leitor (toque no centro)
 
+Com a tela **deitada** (horizontal), o toque no centro abre o menu completo em tela cheia, com Capítulos, Ir para %, marcadores e os demais itens. O painel Fonte continua abrindo deslizando de baixo para cima.
+
 - **Biblioteca:** volta para a lista de livros.
 - **Fonte:** abre o painel de texto.
 - **Luz:** brilho e temperatura.
@@ -173,7 +175,7 @@ Na barra rápida, toque em **Girar**: a tela gira 90° a cada toque (retrato, pa
     - Cada página avançada conta uma página; o tempo para de contar se você ficar mais de 3 minutos sem virar a página.
     - Para ver o gráfico por dia, a data e a hora precisam estar certas (Ajustes › Geral › Data e hora).
 - **Destaques e vocabulário:** veja a seção 5.
-- **Papéis de parede:** imagens da tela de bloqueio. As fotos aparecem na tela de bloqueio exatamente como no visualizador de imagens (degradês suaves, com uma textura fina). Tocar numa imagem abre ela em tela cheia, com **Voltar**, a posição no álbum e, nas suas imagens, **Excluir** (pede confirmação; imagens da Loja ou enviadas pelo Wi-Fi são apagadas do cartão, fotos das suas pastas só saem da lista). Deslize ou use as teclas laterais para passar de uma imagem para outra; tocar na foto esconde ou mostra a barra. Ao abrir uma imagem por **Arquivos**, o botão redondo **‹** no canto de cima volta para a pasta e **Aplicar** coloca a imagem em Minhas imagens como a próxima da tela de bloqueio (segurar o dedo na imagem faz o mesmo) e **Excluir** apaga a imagem do cartão, depois de confirmar.
+- **Papéis de parede:** imagens da tela de bloqueio. As fotos aparecem na tela de bloqueio exatamente como no visualizador de imagens (degradês suaves, com uma textura fina). Tocar numa imagem abre ela em tela cheia, com o botão de voltar **‹**, a posição no álbum, **Aplicar** (essa imagem aparece no próximo bloqueio; com "Trocar a cada bloqueio" ligado, o álbum segue a partir dela) e, nas suas imagens, **Excluir** (pede confirmação; imagens da Loja ou enviadas pelo Wi-Fi são apagadas do cartão, fotos das suas pastas só saem da lista). Deslize ou use as teclas laterais para passar de uma imagem para outra; tocar na foto esconde ou mostra a barra. Ao abrir uma imagem por **Arquivos**, o botão redondo **‹** no canto de cima volta para a pasta e **Aplicar** coloca a imagem em Minhas imagens como a próxima da tela de bloqueio (segurar o dedo na imagem faz o mesmo) e **Excluir** apaga a imagem do cartão, depois de confirmar.
     - *Padrão:* as imagens do ElementX, trocando a cada bloqueio.
     - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**), envie pelo Wi-Fi ou baixe da **Loja**
       (fotos de @35elementos, já prontas para a tela; precisa de Wi-Fi).

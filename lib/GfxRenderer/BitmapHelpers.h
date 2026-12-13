@@ -18,6 +18,10 @@ int adjustPixel(int gray);
 // the 4 panel grays (flat areas stay flat, no dot pattern). Set only around a conversion; single-threaded use.
 extern bool g_bitmapFlatGray;
 uint8_t quantizeFlat(int gray);
+// ElementX: the image viewer's look (4x4 ordered dither over the 4 panel grays, see Epub DitherUtils.h) for BMPs
+// converted while g_bitmapViewerDither is set (sleep / lock screen). x, y: output pixel.
+extern bool g_bitmapViewerDither;
+uint8_t quantizeBayer(int gray, int x, int y);
 
 struct GrayPlanePixel {
   bool write;

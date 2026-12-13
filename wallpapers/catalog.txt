@@ -18,3 +18,21 @@ ramo-florido	Ramo florido
 textura	Textura
 torre	Torre
 via-lactea	Via Láctea
+arvore-e-grade	Árvore e grade
+ceu	Céu
+claraboia	Claraboia
+estacao	Estação
+folha-na-parede	Folha na parede
+lenha	Lenha
+luzes-da-noite	Luzes da noite
+madeira-trancada	Madeira trançada
+monstera	Monstera
+mural-de-folhas	Mural de folhas
+nuvem	Nuvem
+passaros	Pássaros
+pinheiro	Pinheiro
+predio-branco	Prédio branco
+predios	Prédios
+rua-sem-saida	Rua sem saída
+sabia	Sabiá
+silos	Silos

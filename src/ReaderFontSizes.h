@@ -19,6 +19,12 @@
 // The built-in Noto Sans family is compiled in at exactly these
 // point sizes (see the global font objects in main.cpp).
 inline constexpr uint8_t BUILTIN_READER_POINT_SIZES[] = {12, 14, 16, 18};
+inline constexpr uint8_t BUILTIN_READER_MAX_POINT_SIZE = 18;
+
+// ElementX (owner): the built-in Noto Sans grows past its flash sizes with an optional SD folder
+// /fonts/NotoSans (.cpfont 20-31 pt, same typeface). While the built-in font is selected, sizes above 18 pt load
+// from that folder; it is hidden from the font pickers.
+inline constexpr const char NOTO_EXTENSION_FAMILY[] = "NotoSans";
 
 // Selects a built-in size without loading it; returns 0 for other font families.
 inline int builtinReaderFontVariant(const int fontId, const float scale) {

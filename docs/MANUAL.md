@@ -130,7 +130,7 @@ Na primeira parte:
   A estrela é o **Meu estilo**: segure para salvar o jeito atual (fonte, tamanho, espaçamento, margem) e toque para aplicar.
 - **Fontes:** a primeira, com borda mais grossa, é a **Noto Sans** embutida (a padrão e a mais rápida).
   As outras vêm do cartão SD: Inter, Montserrat, Garamond e Libron (veja a seção 8).
-- **Tamanho:** barra de 70 % a 220 %, com botões **−** e **+** nas pontas que mudam de 10 em 10 %. O livro é reorganizado um instante depois que você solta o dedo; voltar a um tamanho já usado no capítulo é imediato.
+- **Tamanho:** barra de 70 % a 220 %, com botões **−** e **+** nas pontas que mudam de 10 em 10 %. O livro é reorganizado um instante depois que você solta o dedo; voltar a um tamanho já usado no capítulo é imediato. A Noto Sans embutida vai até 128 %; com a pasta `NotoSans` do pacote de fontes no cartão SD, ela continua crescendo até 221 % (mesma letra, carregada do cartão).
 - **Espaçamento entre linhas:** três opções.
 
 Em **Mais ›**:
@@ -173,7 +173,7 @@ Na barra rápida, toque em **Girar**: a tela gira 90° a cada toque (retrato, pa
     - Cada página avançada conta uma página; o tempo para de contar se você ficar mais de 3 minutos sem virar a página.
     - Para ver o gráfico por dia, a data e a hora precisam estar certas (Ajustes › Geral › Data e hora).
 - **Destaques e vocabulário:** veja a seção 5.
-- **Papéis de parede:** imagens da tela de bloqueio.
+- **Papéis de parede:** imagens da tela de bloqueio. As fotos aparecem em tons de cinza lisos, sem pontilhado.
     - *Padrão:* as imagens do ElementX, trocando a cada bloqueio.
     - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**), envie pelo Wi-Fi ou baixe da **Loja**
       (fotos de @35elementos, já prontas para a tela; precisa de Wi-Fi).

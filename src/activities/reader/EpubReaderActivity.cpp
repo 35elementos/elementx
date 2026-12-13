@@ -2843,7 +2843,9 @@ std::vector<int> sheetFamilyOrder(const Families& families) {
     for (size_t i = 0; i < families.size(); i++)
       if (families[i].name == name) order.push_back(static_cast<int>(i));
   for (size_t i = 0; i < families.size(); i++)
-    if (std::find(order.begin(), order.end(), static_cast<int>(i)) == order.end()) order.push_back(static_cast<int>(i));
+    if (families[i].name != NOTO_EXTENSION_FAMILY &&
+        std::find(order.begin(), order.end(), static_cast<int>(i)) == order.end())
+      order.push_back(static_cast<int>(i));
   return order;
 }
 }  // namespace

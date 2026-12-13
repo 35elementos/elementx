@@ -936,7 +936,7 @@ void buildSobre(ex::Page& p, const Env& e) {
 void buildFirmware(ex::Page& p, const Env& e) {
   p.title = "Atualizar firmware";
   Row ver = mk(Row::Info, "Vers\xC3\xA3o atual", "");
-  ver.value = [] { return std::string("ElementX ") + ELEMENTX_VERSION + " \xC2\xB7 teste " + std::to_string(ELEMENTX_BUILD); };
+  ver.value = [] { return std::string("ElementX ") + ELEMENTX_VERSION + " \xC2\xB7 build " + std::to_string(ELEMENTX_BUILD); };
   Row bld = mk(Row::Info, "Compila\xC3\xA7\xC3\xA3o", "");
   bld.value = [] { return std::string(__DATE__); };
   p.blocks.push_back(card({ver, bld,

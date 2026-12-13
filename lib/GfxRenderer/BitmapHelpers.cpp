@@ -40,8 +40,12 @@ static inline int applyContrast(int gray) {
   return adjusted;
 }
 // Combined brightness/contrast/gamma adjustment
+bool g_bitmapFlatGray = false;
+
+uint8_t quantizeFlat(int gray) { return gray < 43 ? 0 : gray < 128 ? 1 : gray < 213 ? 2 : 3; }
+
 int adjustPixel(int gray) {
-  if (!USE_BRIGHTNESS) return gray;
+  if (!USE_BRIGHTNESS || g_bitmapFlatGray) return gray;
 
   // Order: contrast first, then brightness, then gamma
   gray = applyContrast(gray);
@@ -85,6 +89,7 @@ static inline uint8_t quantizeNoise(int gray, int x, int y) {
 
 // Main quantization function - selects between methods based on config
 uint8_t quantize(int gray, int x, int y) {
+  if (g_bitmapFlatGray) return quantizeFlat(gray);
   if (USE_NOISE_DITHERING) {
     return quantizeNoise(gray, x, y);
   } else {

@@ -638,6 +638,11 @@ int CrossPointSettings::getReaderFontId() const {
     if (id != 0) return id;
     // Fall through to built-in if SD font not found
   }
+  // Built-in Noto above its flash sizes: the SD extension family, when ensureLoaded() has it resident.
+  if (sdFontFamilyName[0] == '\0' && fontPointSize > BUILTIN_READER_MAX_POINT_SIZE && sdFontIdResolver) {
+    const int id = sdFontIdResolver(sdFontResolverCtx, NOTO_EXTENSION_FAMILY, fontPointSize);
+    if (id != 0) return id;
+  }
 
   // A built-in family only exists at BUILTIN_READER_POINT_SIZES, so a size
   // carried over from an SD family may not be one of them. ensureLoaded()

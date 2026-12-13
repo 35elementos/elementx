@@ -12,7 +12,17 @@ std::vector<uint8_t> readerFontPointSizes(const SdCardFontRegistry* registry, co
       if (!sizes.empty()) return sizes;
     }
   }
-  return {std::begin(BUILTIN_READER_POINT_SIZES), std::end(BUILTIN_READER_POINT_SIZES)};
+  std::vector<uint8_t> sizes(std::begin(BUILTIN_READER_POINT_SIZES), std::end(BUILTIN_READER_POINT_SIZES));
+  if (registry && (!sdFamilyName || sdFamilyName[0] == '\0')) {
+    if (const auto* ext = registry->findFamily(NOTO_EXTENSION_FAMILY)) {
+      if (!ext->vector) {
+        for (const uint8_t pt : ext->availableSizes()) {
+          if (pt > BUILTIN_READER_MAX_POINT_SIZE) sizes.push_back(pt);
+        }
+      }
+    }
+  }
+  return sizes;
 }
 
 uint8_t snapToNearestPointSize(const uint8_t* sizes, const size_t count, const uint8_t pt) {

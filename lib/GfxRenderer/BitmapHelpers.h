@@ -14,6 +14,10 @@ uint8_t quantize(int gray, int x, int y);
 uint8_t quantizeSimple(int gray);
 uint8_t quantize1bit(int gray, int x, int y);
 int adjustPixel(int gray);
+// ElementX: when set, the 2-bit image converters skip dithering and tone tweaks and map each pixel to the nearest of
+// the 4 panel grays (flat areas stay flat, no dot pattern). Set only around a conversion; single-threaded use.
+extern bool g_bitmapFlatGray;
+uint8_t quantizeFlat(int gray);
 
 struct GrayPlanePixel {
   bool write;

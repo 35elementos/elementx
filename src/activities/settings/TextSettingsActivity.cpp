@@ -49,12 +49,12 @@ const char* presetName(int i) {
 
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
   if (sdFontFamilyName[0] != '\0' && registry) {
-    const auto& families = registry->getFamilies();
-    const auto family = std::find_if(families.begin(), families.end(), [sdFontFamilyName](const auto& candidate) {
-      return candidate.name == sdFontFamilyName;
-    });
-    if (family != families.end()) {
-      return CrossPointSettings::BUILTIN_FONT_COUNT + static_cast<int>(family - families.begin());
+    // List position: the hidden Noto extension folder (ReaderFontSizes.h) takes no row.
+    int row = 0;
+    for (const auto& candidate : registry->getFamilies()) {
+      if (candidate.name == NOTO_EXTENSION_FAMILY) continue;
+      if (candidate.name == sdFontFamilyName) return CrossPointSettings::BUILTIN_FONT_COUNT + row;
+      row++;
     }
   }
 
@@ -106,6 +106,7 @@ void TextSettingsActivity::onEnter() {
   if (registry_) {
     const auto& families = registry_->getFamilies();
     for (int i = 0; i < static_cast<int>(families.size()); i++) {
+      if (families[i].name == NOTO_EXTENSION_FAMILY) continue;
       fonts_.push_back({families[i].name, false, static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + i)});
     }
   }

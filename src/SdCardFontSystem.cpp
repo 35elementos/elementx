@@ -169,7 +169,26 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
   const std::string& currentFamily = manager_.currentFamilyName();
 
   if (wantedFamily[0] == '\0') {
-    if (!currentFamily.empty()) {
+    // Built-in Noto past 18 pt: load the same typeface from the SD extension folder (ReaderFontSizes.h).
+    const auto* ext =
+        SETTINGS.fontPointSize > BUILTIN_READER_MAX_POINT_SIZE ? registry_.findFamily(NOTO_EXTENSION_FAMILY) : nullptr;
+    const auto* extSize = ext && !ext->vector ? ext->findNearestSize(SETTINGS.fontPointSize) : nullptr;
+    if (extSize && extSize->pointSize > BUILTIN_READER_MAX_POINT_SIZE) {
+      if (!registryWasDirty && manager_.currentFamilyName() == NOTO_EXTENSION_FAMILY &&
+          manager_.currentPointSize() == extSize->pointSize) {
+        snapFontPointSizeTo(extSize->pointSize);
+        return;
+      }
+      if (!manager_.currentFamilyName().empty()) unloadCpfonts(renderer);
+      if (manager_.loadFamily(*ext, renderer, extSize->pointSize)) {
+        snapFontPointSizeTo(manager_.currentPointSize());
+        setupUiFallbacks(renderer);
+        LOG_DBG("SDFS", "Loaded Noto extension at %u pt", manager_.currentPointSize());
+        return;
+      }
+      LOG_ERR("SDFS", "Failed to load Noto extension; using built-in sizes");
+    }
+    if (!manager_.currentFamilyName().empty()) {
       unloadCpfonts(renderer);
     }
     // Back on a built-in family, which exists only at BUILTIN_READER_POINT_SIZES:

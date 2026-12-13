@@ -18,6 +18,7 @@
 #include <JpegToBmpConverter.h>
 #include <Memory.h>
 #include <PNGdec.h>
+#include <BitmapHelpers.h>
 #include <PngToBmpConverter.h>
 #include <Txt.h>
 #endif
@@ -114,7 +115,7 @@ std::string derived(const std::string& path, bool thumb) {
 #ifdef ELEMENTX_HOST_PREVIEW
   return "";
 #else
-  const std::string dst = cachePathFor(thumb ? "wpt2_" : "wps_", path);
+  const std::string dst = cachePathFor(thumb ? "wpt2_" : "wps2_", path);
   if (Storage.exists(dst.c_str())) return dst;
   if (!Storage.exists(path.c_str())) return "";
   Storage.ensureDirectoryExists("/.crosspoint");
@@ -130,7 +131,10 @@ std::string derived(const std::string& path, bool thumb) {
     out.close();
   } else {
     const bool crop = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
+    // Owner: wallpapers in plain grayscale, no dot pattern (nearest of the 4 panel grays, tones untouched).
+    g_bitmapFlatGray = true;
     ok = Txt::convertCoverImageToBmp(path, tmp, 0, crop, false);
+    g_bitmapFlatGray = false;
   }
   ok = ok && Storage.rename(tmp.c_str(), dst.c_str());
   if (!ok) {

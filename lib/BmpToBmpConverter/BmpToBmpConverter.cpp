@@ -163,6 +163,8 @@ bool BmpToBmpConverter::bmpFileToBmpStream(HalFile& bmpFile, Print& bmpOut, cons
       const int x = reverse ? dstW - 1 - k : k;
       if (oneBit) {
         outRow[x / 8] |= dither1->processPixel(accum[x], x) << (7 - x % 8);
+      } else if (g_bitmapFlatGray) {  // ElementX: nearest panel gray, no dot pattern (BitmapHelpers.h)
+        outRow[x / 4] |= quantizeFlat(accum[x]) << (6 - (x % 4) * 2);
       } else {
         outRow[x / 4] |= dither2->processPixel(adjustPixel(accum[x]), x) << (6 - (x % 4) * 2);
       }

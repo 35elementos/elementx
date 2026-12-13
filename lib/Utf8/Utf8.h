@@ -4,7 +4,17 @@
 #include <string>
 #define REPLACEMENT_GLYPH 0xFFFD
 
-uint32_t utf8NextCodepoint(const unsigned char** string);
+uint32_t utf8NextCodepointSlow(const unsigned char** string);
+// Decodes one codepoint and advances *string (0 at the terminator). ASCII, nearly every byte of Latin text, is
+// decoded inline: text measurement calls this for every glyph of every word.
+inline uint32_t utf8NextCodepoint(const unsigned char** string) {
+  const unsigned char c = **string;
+  if (static_cast<unsigned>(c) - 1U < 0x7FU) {
+    ++*string;
+    return c;
+  }
+  return utf8NextCodepointSlow(string);
+}
 // Appends a Unicode codepoint to a std::string in UTF-8 encoding.
 void utf8AppendCodepoint(uint32_t cp, std::string& out);
 // Remove the last UTF-8 codepoint from a std::string and return the new size.

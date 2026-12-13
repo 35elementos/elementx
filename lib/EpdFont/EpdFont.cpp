@@ -3,6 +3,8 @@
 #include <Utf8.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 
 void EpdFont::getTextBounds(const char* string, const int startX, const int startY, int* minX, int* minY, int* maxX,
                             int* maxY) const {
@@ -114,7 +116,50 @@ static uint8_t lookupKernClass(const EpdKernClassEntry* entries, const uint16_t 
   return 0;
 }
 
+EpdFont::LookupCache* EpdFont::lookupCache() const {
+  if (cache_) return cache_->owner == data ? cache_ : nullptr;
+  // Built-in fonts only: SD / TTF fonts swap glyphs in and out (miss handler) or kern through a handler.
+  if (!data || data->glyphMissHandler || data->kernHandler || data->coverageHandler || !data->kernLeftCodepoints ||
+      data->kernLeftClassCount == 0xFF || data->kernRightClassCount == 0xFF) {
+    return nullptr;
+  }
+  auto* c = static_cast<LookupCache*>(malloc(sizeof(LookupCache)));
+  if (!c) return nullptr;
+  c->owner = data;
+  memset(c->leftClass, 0xFF, sizeof(c->leftClass));
+  memset(c->rightClass, 0xFF, sizeof(c->rightClass));
+  memset(c->glyph, 0xFF, sizeof(c->glyph));
+  cache_ = c;
+  return c;
+}
+
 int8_t EpdFont::getKerning(const uint32_t leftCp, const uint32_t rightCp) const {
+  if (leftCp < 256 && rightCp < 256 && data->kernRowOffsets) {
+    if (LookupCache* c = lookupCache()) {
+      uint8_t lc = c->leftClass[leftCp];
+      if (lc == 0xFF) {
+        lc = lookupKernClassSplit(data->kernLeftCodepoints, data->kernLeftClassIds, data->kernLeftEntryCount, leftCp);
+        c->leftClass[leftCp] = lc;
+      }
+      if (lc == 0) return 0;
+      uint8_t rc = c->rightClass[rightCp];
+      if (rc == 0xFF) {
+        rc = lookupKernClassSplit(data->kernRightCodepoints, data->kernRightClassIds, data->kernRightEntryCount,
+                                  rightCp);
+        c->rightClass[rightCp] = rc;
+      }
+      if (rc == 0) return 0;
+      const uint16_t begin = data->kernRowOffsets[lc - 1];
+      const uint16_t end = data->kernRowOffsets[lc];
+      const auto target = static_cast<uint8_t>(rc - 1);
+      const uint8_t* cols = data->kernSparseCols;
+      for (uint16_t i = begin; i < end; i++) {
+        if (cols[i] == target) return data->kernSparseValues[i];
+        if (cols[i] > target) break;
+      }
+      return 0;
+    }
+  }
   if (utf8IsCjkBreakable(leftCp) || utf8IsCjkBreakable(rightCp)) {
     return 0;
   }
@@ -212,6 +257,29 @@ uint32_t EpdFont::applyLigatures(uint32_t cp, const char*& text) const {
 }
 
 const EpdGlyph* EpdFont::getGlyph(const uint32_t cp) const {
+  if (cp < 256) {
+    if (LookupCache* c = lookupCache()) {
+      const uint16_t g = c->glyph[cp];
+      if (g < 0xFFFE) return &data->glyph[g];
+      if (g == 0xFFFE) return getGlyphSlow(cp);
+      const int count = data->intervalCount;
+      const EpdUnicodeInterval* intervals = data->intervals;
+      const auto it = std::upper_bound(intervals, intervals + count, cp, [](uint32_t value, const EpdUnicodeInterval& in) {
+        return value < in.first;
+      });
+      if (it != intervals && cp <= (it - 1)->last && (it - 1)->offset + (cp - (it - 1)->first) < 0xFFFE) {
+        const uint32_t idx = (it - 1)->offset + (cp - (it - 1)->first);
+        c->glyph[cp] = static_cast<uint16_t>(idx);
+        return &data->glyph[idx];
+      }
+      c->glyph[cp] = 0xFFFE;
+      return getGlyphSlow(cp);
+    }
+  }
+  return getGlyphSlow(cp);
+}
+
+const EpdGlyph* EpdFont::getGlyphSlow(const uint32_t cp) const {
   const int count = data->intervalCount;
   if (count == 0 && !data->glyphMissHandler) return nullptr;
 

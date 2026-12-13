@@ -4,6 +4,22 @@
 class EpdFont {
   void getTextBounds(const char* string, int startX, int startY, int* minX, int* minY, int* maxX, int* maxY) const;
 
+  // Lookup cache for codepoints < 256 (ASCII + Latin-1: nearly every glyph of a Latin-script book). Text layout
+  // measures every word glyph by glyph; without it each glyph costs a binary search over the interval table and
+  // each letter pair two over the kerning class tables, all read through the flash cache. Built lazily (1 KB) and
+  // only for built-in fonts (static data, split kerning arrays, no miss handler); entries are filled idempotently,
+  // so a race between the render task and the main loop can only redo a lookup. Never freed: built-in fonts live
+  // for the whole run.
+  struct LookupCache {
+    const EpdFontData* owner;
+    uint8_t leftClass[256];   // 0xFF = not looked up yet
+    uint8_t rightClass[256];  // 0xFF = not looked up yet
+    uint16_t glyph[256];      // index into data->glyph; 0xFFFF = not looked up, 0xFFFE = not in the interval table
+  };
+  mutable LookupCache* cache_ = nullptr;
+  LookupCache* lookupCache() const;
+  const EpdGlyph* getGlyphSlow(uint32_t cp) const;
+
  public:
   const EpdFontData* data;
   explicit EpdFont(const EpdFontData* data) : data(data) {}

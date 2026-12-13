@@ -133,7 +133,7 @@ int utf8CodepointLen(const unsigned char c) {
   return 1;                        // fallback for invalid
 }
 
-uint32_t utf8NextCodepoint(const unsigned char** string) {
+uint32_t utf8NextCodepointSlow(const unsigned char** string) {
   if (**string == 0) {
     return 0;
   }

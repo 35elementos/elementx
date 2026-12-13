@@ -398,9 +398,12 @@ bool BmpViewerActivity::saveJpegSleepCover() {
 }
 
 namespace {
-constexpr int kCtlTop = 12, kCtlH = 52, kApplyW = 150;
+constexpr int kCtlTop = 12, kCtlH = 52, kApplyW = 150, kDeleteW = 140;
 ex::Box viewerBackBox() { return ex::Box{12, kCtlTop, kCtlH, kCtlH}; }
 ex::Box viewerApplyBox(const GfxRenderer& r) { return ex::Box{r.getScreenWidth() - 12 - kApplyW, kCtlTop, kApplyW, kCtlH}; }
+ex::Box viewerDeleteBox(const GfxRenderer& r) {
+  return ex::Box{r.getScreenWidth() - 12 - kApplyW - 10 - kDeleteW, kCtlTop, kDeleteW, kCtlH};
+}
 }  // namespace
 
 bool BmpViewerActivity::canApplyWallpaper() const {
@@ -414,6 +417,10 @@ void BmpViewerActivity::drawControls(const bool canApply) const {
   ex::roundBox(renderer, b, kCtlH / 2, true, 2, 3);
   ex::iconCenter(renderer, ex::Ic::ChevronLeft, 20, b.x + b.w / 2, b.y + b.h / 2);
   if (!canApply) return;
+  const ex::Box d = viewerDeleteBox(renderer);
+  ex::roundBox(renderer, d, kCtlH / 2, true, 2, 3);
+  ex::iconCenter(renderer, ex::Ic::Close, 20, d.x + 28, d.y + d.h / 2);
+  ex::textCY(renderer, ex::F_17_SB, d.x + 48, d.y + d.h / 2, ex::T("Excluir", "Delete"));
   const ex::Box a = viewerApplyBox(renderer);
   const bool done = !appliedPath.empty() && appliedPath == filePath;
   ex::roundBox(renderer, a, kCtlH / 2, true, 2, 3);
@@ -436,6 +443,40 @@ void BmpViewerActivity::applyWallpaper() {
   SETTINGS.saveToFile();
   appliedPath = filePath;
   onEnter();  // redraw: the button now reads "Aplicado"
+}
+
+// Owner: delete the picture from the card (with confirmation). It also leaves the wallpaper album and its cached
+// conversions. The viewer then shows the next picture of the folder, or returns to the folder when none is left.
+// Redraws happen from loop() (redrawPending), never inside the result handler.
+void BmpViewerActivity::askDeleteFile() {
+  const std::string name = filePath.substr(filePath.find_last_of('/') + 1);
+  const std::string path = filePath;
+  startActivityForResult(
+      std::make_unique<ConfirmationActivity>(renderer, mappedInput, ex::T("Excluir esta imagem?", "Delete this image?"),
+                                             name + ex::T(" ser\xC3\xA1 apagada do cart\xC3\xA3o.", " will be deleted from the card."),
+                                             ex::T("Cancelar", "Cancel"), ex::T("Excluir", "Delete")),
+      [this, path](const ActivityResult& result) {
+        redrawPending = true;
+        if (result.isCancelled) return;
+        wallpaper::deleteImage(path);
+        if (Storage.exists(path.c_str())) Storage.remove(path.c_str());
+        if (appliedPath == path) appliedPath.clear();
+        const std::string name = path.substr(path.find_last_of('/') + 1);
+        const auto it = std::find(siblingImages.begin(), siblingImages.end(), name);
+        if (it != siblingImages.end()) siblingImages.erase(it);
+        if (siblingImages.empty() || currentImageIndex < 0) {
+          redrawPending = false;
+          std::string dir = FsHelpers::extractFolderPath(path);
+          activityManager.goToFileBrowser(dir, FileBrowserActivity::fromTools);
+          return;
+        }
+        if (currentImageIndex >= static_cast<int>(siblingImages.size())) {
+          currentImageIndex = static_cast<int>(siblingImages.size()) - 1;
+        }
+        std::string dirPath = FsHelpers::extractFolderPath(path);
+        if (dirPath.back() != '/') dirPath += "/";
+        filePath = dirPath + siblingImages[currentImageIndex];
+      });
 }
 
 void BmpViewerActivity::doSetSleepCover() {
@@ -525,6 +566,12 @@ void BmpViewerActivity::loop() {
     return;
   }
 
+  if (redrawPending) {
+    redrawPending = false;
+    onEnter();
+    return;
+  }
+
   int touchX = 0;
   int touchY = 0;
   // ElementX: on-screen back and "Aplicar" buttons; a long press applies too. Applying feeds the wallpaper album
@@ -536,6 +583,7 @@ void BmpViewerActivity::loop() {
       return;
     }
     if (canApplyWallpaper() && viewerApplyBox(renderer).contains(touchX, touchY)) applyWallpaper();
+    else if (canApplyWallpaper() && viewerDeleteBox(renderer).contains(touchX, touchY)) askDeleteFile();
     return;
   }
   if (mappedInput.wasScreenLongPress(touchX, touchY) ||

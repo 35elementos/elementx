@@ -25,6 +25,8 @@ class BmpViewerActivity final : public Activity {
   void drawControls(bool canApply) const;
   bool canApplyWallpaper() const;
   void applyWallpaper();
+  void askDeleteFile();
+  bool redrawPending = false;
   int backBoxX() const { return 12; }
   std::string appliedPath;
 

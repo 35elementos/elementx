@@ -1939,7 +1939,9 @@ void EpubReaderActivity::renderBook() {
       reflowtiming::marks.loaded = millis();
       reflowtiming::marks.cacheHit = cacheLoaded;
     }
-    if (cacheLoaded) {
+    // A layout loaded from the cache after a style change (a size used before, see Section stash slots) still
+    // opens at the reading position: keep the visible-text offset remembered by applyReaderTextSettings().
+    if (cacheLoaded && !styleReflowPending) {
       cachedChapterTotalPageCount = 0;
       cachedVisibleTextOffset.reset();
     }

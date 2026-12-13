@@ -32,7 +32,10 @@ const char* bareVersion(const char* tag) { return (tag[0] == 'v' || tag[0] == 'V
 // beta.txt: "key=value" lines -- build=43, version=1.0.2, size=<bytes of the .bin>.
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForBetaUpdate() {
   std::string body;
-  const bool ok = HttpDownloader::fetchUrl(std::string(betaBaseUrl) + "beta.txt", [&](const uint8_t* data, size_t len) {
+  // A throwaway query makes the CDN in front of raw.githubusercontent.com (5 min cache) serve the manifest just
+  // published instead of its cached copy.
+  const std::string manifestUrl = std::string(betaBaseUrl) + "beta.txt?t=" + std::to_string(millis());
+  const bool ok = HttpDownloader::fetchUrl(manifestUrl, [&](const uint8_t* data, size_t len) {
     if (body.size() + len > 512) return false;  // a manifest is a few lines; anything bigger is not one
     body.append(reinterpret_cast<const char*>(data), len);
     return true;

@@ -321,6 +321,7 @@ bool HalGPIO::wasTouchDown(float&, float&) const { return false; }
 bool HalGPIO::wasTouchReleased() const { return false; }
 bool HalGPIO::isTouchTapCandidate(float&, float&, unsigned long&) const { return false; }
 bool HalGPIO::isTouchHeldAt(float&, float&) const { return false; }
+bool HalGPIO::isTouchContactDown() const { return false; }
 bool HalGPIO::wasTouchLongPress(float&, float&) const { return false; }
 void HalGPIO::suppressTouchContact() {}
 unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }

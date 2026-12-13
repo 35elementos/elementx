@@ -342,7 +342,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // hold) in the light-shortcut hub; the stock double-tap-to-toggle-light
   // binding is gone from the factory default.
   uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Back);
-  uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleTouch);
+  // Owner: no default shortcut toggles reader touch (a quick double Back press switched it off by accident); the
+  // touch lock is only switched on purpose, from the quick bar or a button the owner maps in Ajustes > Botoes.
+  uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
   uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
   // ElementX configurable side-button map: one action per physical side
   // button (left = BTN_UP, right = BTN_DOWN on the X4 Pro) and gesture, plus
@@ -366,6 +368,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // One-time ElementX center double-tap migration flag (persisted manually,
   // see toJson). 0 = the stock-file adoption in fromJson has not run yet.
   uint8_t elementxHomeDoubleTapMigrated = 0;
+  uint8_t elementxTouchShortcutRemoved = 0;  // one-shot: old ToggleTouch double-tap default dropped, touch back on
   // True when any per-button ElementX map entry is configured: the map owns
   // the side buttons and the legacy layout/long-press paths stand down. With
   // every entry at Ignore the map is off and stock behavior applies. The

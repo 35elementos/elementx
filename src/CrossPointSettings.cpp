@@ -127,6 +127,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["elementxTouchGestureMigrated"] = elementxTouchGestureMigrated;
   // ElementX center double-tap migration flag — not in SettingsList, save manually.
   doc["elementxHomeDoubleTapMigrated"] = elementxHomeDoubleTapMigrated;
+  doc["elementxTouchShortcutRemoved"] = elementxTouchShortcutRemoved;
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
   doc["longPressMenuFunction"] = longPressMenuFunction;
@@ -439,6 +440,18 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       needsResave = true;
     }
     elementxHomeDoubleTapMigrated = 1;
+    needsResave = true;
+  }
+  // Owner (1.0.2): the Home double-tap no longer toggles reader touch by default. Drop the old ElementX default once
+  // and switch reader touch back on, since that shortcut is how it got switched off unnoticed. A double-tap mapped
+  // to anything else is the user's choice and stays.
+  elementxTouchShortcutRemoved = doc["elementxTouchShortcutRemoved"] | (uint8_t)0;
+  if (!elementxTouchShortcutRemoved) {
+    if (homeButtonDoubleTapAction == static_cast<uint8_t>(HomeButtonAction::ToggleTouch)) {
+      homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
+      touchReaderControls = TOUCH_READER_ON;
+    }
+    elementxTouchShortcutRemoved = 1;
     needsResave = true;
   }
 

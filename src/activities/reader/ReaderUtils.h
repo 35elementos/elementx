@@ -247,6 +247,18 @@ inline EdgeEvent trackEdgeLight(const GfxRenderer& renderer, const MappedInputMa
     return EdgeEvent::Dragging;
   }
   if (!g.contact) return EdgeEvent::None;
+  // Held position gone but a finger is still down: a second finger landed
+  // (pinch) or another handler suppressed the contact. Back off without
+  // suppressing anything, so the pinch release still reaches wasPinch(), and
+  // undo a light change the first finger may already have made.
+  if (gpio.isTouchContactDown()) {
+    if (g.dragging) {
+      if (g.brightness) Frontlight.setBrightness(static_cast<uint8_t>(g.baseVal));
+      else Frontlight.setWarmth(static_cast<uint8_t>(g.baseVal));
+    }
+    g = EdgeLightGesture{};
+    return EdgeEvent::None;
+  }
   const bool wasDragging = g.dragging;
   g = EdgeLightGesture{};
   if (!wasDragging) return EdgeEvent::None;

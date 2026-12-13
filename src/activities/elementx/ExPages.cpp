@@ -1,6 +1,7 @@
 #include "ExPages.h"
 #include "components/elementx/ExLogo.h"
 #include "ElementXVersion.h"
+#include "util/ReflowTiming.h"
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
@@ -958,6 +959,22 @@ void buildSobreInfo(ex::Page& p, const Env& e) {
   mod.value = [] { return std::string("Xteink X4 Pro"); };
   p.blocks.push_back(card({nm, mod, bat, navTo(e, "Dispositivo", "Chip, mem\xC3\xB3ria, tela e toque", P_SOBRE_DEV),
                            navTo(e, "Sistema", "Firmware, luz, rel\xC3\xB3gio e rede", P_SOBRE_SYS)}));
+  // Test builds: stopwatch of the last font-size change in the reader (see util/ReflowTiming.h).
+  const auto& t = reflowtiming::last;
+  if (t.valid) {
+    const auto ms = [](uint32_t v) { return std::to_string(v) + " ms"; };
+    const auto info = [](const char* title, std::string value) {
+      Row r = mk(Row::Info, title, "");
+      r.value = [value] { return value; };
+      return r;
+    };
+    p.blocks.push_back(card({info("Troca de fonte (total)", ms(t.total)),
+                             info("Espera ap\xC3\xB3s o toque", ms(t.wait)),
+                             info("Salvar ajustes e fonte", ms(t.apply + t.queue)),
+                             info(t.cacheHit ? "P\xC3\xA1ginas (guardadas)" : "Montar p\xC3\xA1ginas",
+                                  ms(t.load + t.build) + " \xC2\xB7 " + std::to_string(t.pages) + " p\xC3\xA1g"),
+                             info("Desenhar e mostrar", ms(t.draw + t.progress + t.refresh))}));
+  }
 }
 
 // Hardware facts, as in the original About screens (labels stay English on purpose: support reads screenshots).

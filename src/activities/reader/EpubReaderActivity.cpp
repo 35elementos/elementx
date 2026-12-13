@@ -1,5 +1,7 @@
 #include "EpubReaderActivity.h"
 
+#include "util/ReflowTiming.h"
+
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
@@ -1923,6 +1925,7 @@ void EpubReaderActivity::renderBook() {
   if (!section) {
     const auto filepath = epub->getSpineItem(currentSpineIndex).href;
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
+    if (reflowtiming::marks.active) reflowtiming::marks.renderStart = millis();
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     partialRebuildStartFailed = false;
     sectionSettingsKey = textSettingsKey();
@@ -1932,6 +1935,10 @@ void EpubReaderActivity::renderBook() {
     // footer is the only hint while the first page is being laid out.
     if (styleReflowPending && overlay == Overlay::None) showReflowDot();
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
+    if (reflowtiming::marks.active) {
+      reflowtiming::marks.loaded = millis();
+      reflowtiming::marks.cacheHit = cacheLoaded;
+    }
     if (cacheLoaded) {
       cachedChapterTotalPageCount = 0;
       cachedVisibleTextOffset.reset();
@@ -2116,6 +2123,10 @@ void EpubReaderActivity::renderBook() {
     }
   }
   styleReflowPending = false;
+  if (reflowtiming::marks.active && reflowtiming::marks.built == 0) {
+    reflowtiming::marks.built = millis();
+    reflowtiming::marks.pages = section->pageCount;
+  }
   if (section->isBuilding()) {
     while (!section->isBuildComplete() && section->currentPage >= static_cast<int>(section->pageCount)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) {
@@ -2197,6 +2208,7 @@ void EpubReaderActivity::renderBook() {
 
     const auto start = millis();
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
+    if (reflowtiming::marks.active) reflowtiming::marks.drawn = millis();
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
     markPageRendered();
@@ -2211,6 +2223,7 @@ void EpubReaderActivity::renderBook() {
     }
   }
 
+  if (reflowtiming::marks.active) reflowtiming::marks.progress = millis();
   showPendingSyncSaveError();
 
   if (pendingScreenshot) {
@@ -2263,6 +2276,7 @@ void EpubReaderActivity::renderBook() {
     // through the sheet (see #2190 for the mechanism).
     pushOverlayRefresh();
   }
+  if (reflowtiming::marks.active && reflowtiming::marks.drawn != 0) reflowtiming::finish(millis());
 }
 
 void EpubReaderActivity::onEndOfBookRendered() {
@@ -3027,7 +3041,12 @@ void EpubReaderActivity::applyTextSettingLive() {
 void EpubReaderActivity::scheduleTextApply() {
   textApplyPending = true;
   textApplyAt = millis() + kTextApplyDebounceMs;
+  reflowtiming::marks.tap = millis();
+  // The "..." busy hint rides on this repaint: the commit then starts laying out at once instead of first waiting
+  // for a separate hint refresh.
+  sheetBusy = true;
   repaintOverlay();
+  sheetBusy = false;
 }
 
 // Apply (relayout) or just persist (no relayout, e.g. leaving to Ajustes) a pending Fonte change.
@@ -3039,10 +3058,13 @@ void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint)
     SETTINGS.saveToFile();
     return;
   }
-  if (hint && overlay == Overlay::Text && sheets.kind == rs::Kind::Text) {
-    sheetBusy = true;  // "..." hint on the sheet while the chapter re-paginates
-    repaintOverlay();
-    sheetBusy = false;
+  (void)hint;  // the "..." hint was already pushed with the tap repaint (scheduleTextApply)
+  {
+    const uint32_t tap = reflowtiming::marks.tap;
+    reflowtiming::marks = {};
+    reflowtiming::marks.tap = tap;
+    reflowtiming::marks.active = true;
+    reflowtiming::marks.commit = millis();
   }
   if (rotatePending) {
     // The rotated frame is 800x480: the sheet changes layout, so close it and show the page. Rotation
@@ -3057,6 +3079,7 @@ void EpubReaderActivity::commitPendingText(const bool relayout, const bool hint)
     lastPageTurnTime = millis();
   }
   applyReaderTextSettings();
+  reflowtiming::marks.applied = millis();
   discardOverlayPage();  // the stored page is laid out with the old settings
   requestUpdate();
 }
@@ -3073,7 +3096,11 @@ void EpubReaderActivity::stepFontSize(const int steps) {
   if (next == idx) return;  // already at the smallest / largest size
   SETTINGS.fontPointSize = points[next];
   haptic_feedback::touchAction();
+  reflowtiming::marks = {};
+  reflowtiming::marks.active = true;
+  reflowtiming::marks.commit = millis();
   applyReaderTextSettings();
+  reflowtiming::marks.applied = millis();
   requestUpdate();
 }
 

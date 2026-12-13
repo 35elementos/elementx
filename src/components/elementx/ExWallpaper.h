@@ -20,6 +20,15 @@ const char* builtinName(int i);
 std::vector<std::string> selection();
 void addToSelection(const std::vector<std::string>& paths);
 void removeFromSelection(const std::string& path);
+// True while the lock screen uses the user's own images (mode "Minhas imagens" with at least one image).
+bool customActive();
+// Path of album entry `index` of the custom list ("" when the built-ins are active or out of range).
+std::string customPath(int index);
+// True when the file lives in a folder only wallpapers use (Store downloads, Wi-Fi uploads): deleting it is safe.
+bool ownedFile(const std::string& path);
+// Owner's "Excluir": drops the image from the album and its cached conversions; the file itself is deleted only
+// when ownedFile() (pictures from the user's own folders stay on the card).
+void deleteImage(const std::string& path);
 // Display name (file name without extension) of a path.
 std::string baseName(const std::string& path);
 

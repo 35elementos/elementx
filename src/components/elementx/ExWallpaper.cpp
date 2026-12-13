@@ -353,6 +353,32 @@ void removeFromSelection(const std::string& path) {
   writeList(cur);
 }
 
+bool customActive() { return useCustom(); }
+
+std::string customPath(int index) {
+  if (!useCustom()) return "";
+  const auto sel = selection();
+  return index >= 0 && index < static_cast<int>(sel.size()) ? sel[index] : "";
+}
+
+bool ownedFile(const std::string& path) {
+  const std::string dir = std::string(kUploadDir) + "/";
+  return path.compare(0, dir.size(), dir) == 0;
+}
+
+void deleteImage(const std::string& path) {
+  if (path.empty()) return;
+  // Cache names are keyed on the file size, so work them out before the file goes away.
+  for (const char* prefix : {"wpt2_", "wps2_", "wps_"}) {
+    const std::string cached = cachePathFor(prefix, path);
+    if (Storage.exists(cached.c_str())) Storage.remove(cached.c_str());
+  }
+  removeFromSelection(path);
+  if (ownedFile(path) && Storage.exists(path.c_str())) Storage.remove(path.c_str());
+  SETTINGS.wallpaperLast = 255;
+  SETTINGS.saveToFile();
+}
+
 int activeCount() { return useCustom() ? static_cast<int>(selection().size()) : kBuiltinCount; }
 
 void drawThumb(const GfxRenderer& r, const std::string& path, int x, int y, int w, int h) {

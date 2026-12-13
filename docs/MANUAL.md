@@ -173,7 +173,7 @@ Na barra rápida, toque em **Girar**: a tela gira 90° a cada toque (retrato, pa
     - Cada página avançada conta uma página; o tempo para de contar se você ficar mais de 3 minutos sem virar a página.
     - Para ver o gráfico por dia, a data e a hora precisam estar certas (Ajustes › Geral › Data e hora).
 - **Destaques e vocabulário:** veja a seção 5.
-- **Papéis de parede:** imagens da tela de bloqueio. As fotos aparecem em tons de cinza lisos, sem pontilhado.
+- **Papéis de parede:** imagens da tela de bloqueio. As fotos aparecem em tons de cinza lisos, sem pontilhado. Tocar numa imagem abre ela em tela cheia, com **Voltar**, a posição no álbum e, nas suas imagens, **Excluir** (pede confirmação; imagens da Loja ou enviadas pelo Wi-Fi são apagadas do cartão, fotos das suas pastas só saem da lista). Deslize ou use as teclas laterais para passar de uma imagem para outra; tocar na foto esconde ou mostra a barra.
     - *Padrão:* as imagens do ElementX, trocando a cada bloqueio.
     - *Minhas imagens:* escolha imagens do cartão SD (**Adicionar**), envie pelo Wi-Fi ou baixe da **Loja**
       (fotos de @35elementos, já prontas para a tela; precisa de Wi-Fi).

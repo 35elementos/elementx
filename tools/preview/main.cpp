@@ -1,3 +1,4 @@
+#include <cstdlib>
 // ElementX host-side screen preview.
 //   preview <screen> [--lang pt|en] [--clock-style N] [--time H:M] [--name NAME] [--clock-format 0|1] [--theme N]
 //                    [--sd DIR] [--gray] -o out.png
@@ -159,7 +160,7 @@ int main(int argc, char** argv) {
   g_host.now = {};
   g_host.now.tm_year = 2026 - 1900; g_host.now.tm_mon = 11; g_host.now.tm_mday = 10;
   g_host.now.tm_hour = hour; g_host.now.tm_min = minute; g_host.now.tm_wday = 4; g_host.now.tm_yday = 343;
-  g_host.battery = 99;
+  g_host.battery = std::getenv("PREVIEW_BATTERY") ? std::atoi(std::getenv("PREVIEW_BATTERY")) : 99;  // PREVIEW_BATTERY=40
   g_host.sdRoot = sdDir;
   Storage.begin();
   halClock.begin();

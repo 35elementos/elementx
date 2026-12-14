@@ -5,6 +5,7 @@
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <BlePageTurner.h>
 #include <WiFi.h>
@@ -170,9 +171,21 @@ void statusBar(const GfxRenderer& r) {
   const int body = bw - 2;
   r.fillRoundedRect(bx, by, body, bh, 3, Color::Black);
   r.fillRoundedRect(bx + 1, by + 1, body - 2, bh - 2, 2, Color::White);
-  const int fillW = (body - 4) * level / 100;
-  if (fillW > 0) r.fillRoundedRect(bx + 2, by + 2, std::max(fillW, 2), bh - 4, 1, Color::Black);
   r.fillRect(bx + body, by + bh / 2 - 2, 2, 4, true);
+  if (!gpio.isUsbConnected()) {
+    const int fillW = (body - 4) * level / 100;
+    if (fillW > 0) r.fillRoundedRect(bx + 2, by + 2, std::max(fillW, 2), bh - 4, 1, Color::Black);
+  } else {
+    // Owner: a lightning bolt in the battery while the USB cable is plugged in. The battery is too small to show the
+    // bolt over a level bar, so it replaces the bar; the percentage next to it still gives the level.
+    static constexpr const char* kBolt[] = {".....##", "....##.", "...##..", "..##...", ".######",
+                                            "######.", "...##..", "..##...", ".##....", "##....."};
+    constexpr int kBoltW = 7, kBoltH = 10;
+    const int ox = bx + (body - kBoltW) / 2, oy = by + (bh - kBoltH) / 2;
+    for (int yy = 0; yy < kBoltH; ++yy)
+      for (int xx = 0; xx < kBoltW; ++xx)
+        if (kBolt[yy][xx] == '#') r.drawPixel(ox + xx, oy + yy, true);
+  }
   // Radio icons, right to left of the battery. Wi-Fi shows whenever the radio is on: weak (inner arc and dot
   // cleared) while it is not linked yet, full when linked. Bluetooth likewise, with a dot when a remote is linked.
   statusBarOwner = statusBarContext;

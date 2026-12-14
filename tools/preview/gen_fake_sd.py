@@ -53,7 +53,7 @@ wp("Montanhas ao amanhecer", "mont"); wp("Ondas concentricas", "ondas"); wp("Geo
 os.makedirs(os.path.join(out, ".crosspoint"), exist_ok=True)
 import glob
 rootdir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-for i, f in enumerate(sorted(glob.glob(os.path.join(rootdir, "assets/wallpapers/*.png")))):
+for i, f in enumerate(sorted(glob.glob(os.path.join(rootdir, "assets/wallpapers/*.jpg")))):
     Image.open(f).convert("L").save(os.path.join(out, ".crosspoint", "wpd_%d.bmp" % i))
 with open(os.path.join(out, ".crosspoint", "wallpapers.txt"), "w") as fh:
     for n in ("Montanhas ao amanhecer", "Ondas concentricas", "Geometria ElementX"):

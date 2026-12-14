@@ -1,3 +1,4 @@
+#include <cstdlib>
 // Host implementations of the hardware-facing HAL pieces for the preview tool.
 // Everything here replaces code that talks to real hardware; the UI drawing
 // code itself is compiled unmodified from the firmware tree.
@@ -99,7 +100,7 @@ HalGPIO gpio;
 bool HalGPIO::hasTouch() const { return true; }
 bool HalGPIO::hasToggleSwitch() const { return false; }
 bool HalGPIO::hasEdgeSideButtons() const { return false; }
-bool HalGPIO::isUsbConnected() const { return false; }
+bool HalGPIO::isUsbConnected() const { return std::getenv("PREVIEW_USB") != nullptr; }  // PREVIEW_USB=1: cable plugged in
 HalPowerManager powerManager;
 uint16_t HalPowerManager::getBatteryPercentage() const { return g_host.battery; }
 

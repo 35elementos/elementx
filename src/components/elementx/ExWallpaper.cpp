@@ -17,7 +17,6 @@
 #ifndef ELEMENTX_HOST_PREVIEW
 #include <JpegToBmpConverter.h>
 #include <Memory.h>
-#include <PNGdec.h>
 #include <BitmapHelpers.h>
 #include <PngToBmpConverter.h>
 #include <Txt.h>
@@ -33,7 +32,9 @@ namespace {
 constexpr int kThumbW = 232, kThumbH = 232;
 constexpr char kListFile[] = "/.crosspoint/wallpapers.txt";
 constexpr int kMaxSelection = 60;
-const char* const kNames[kBuiltinCount] = {"Flux", "Axis", "Contour", "Arch", "Orbit", "Intersections"};
+// Owner's photos from the store (assets/wallpapers, in file order).
+const char* const kNames[kBuiltinCount] = {"Esta\xC3\xA7\xC3\xA3o", "Via L\xC3\xA1""ctea", "Ramo florido", "Capim",
+                                           "\xC3\x81rvore", "Lenha"};
 static_assert(kBuiltinWallpapers == kBuiltinCount, "assets/wallpapers count must match kBuiltinCount");
 
 std::string builtinPath(int i) { return std::string("/.crosspoint/wpx_") + std::to_string(i) + ".bmp"; }
@@ -46,65 +47,29 @@ uint32_t sizeOf(const std::string& path) {
   return s;
 }
 
-#ifndef ELEMENTX_HOST_PREVIEW
-void writeLE(HalFile& f, uint32_t v, int bytes) {
-  for (int i = 0; i < bytes; ++i) f.write(static_cast<uint8_t>(v >> (8 * i)));
-}
-
-int pngRow(PNGDRAW* d) {
-  HalFile* f = static_cast<HalFile*>(d->pUser);
-  f->write(d->pPixels, 120);  // 480 px at 2 bits: palette index == gray level
-  return 1;
-}
-
-// Decodes the embedded PNG into a top-down 2-bit BMP (palette 0/85/170/255) on the SD.
-bool buildBuiltin(int i, const std::string& path) {
-  Storage.ensureDirectoryExists("/.crosspoint");
-  const std::string tmp = path + ".tmp";
-  HalFile out;
-  if (!Storage.openFileForWrite("WLP", tmp, out)) return false;
-  const uint32_t pix = 120u * 800u;
-  const uint8_t hdr[2] = {'B', 'M'};
-  out.write(hdr, 2);
-  writeLE(out, 54 + 16 + pix, 4);
-  writeLE(out, 0, 4);
-  writeLE(out, 54 + 16, 4);
-  writeLE(out, 40, 4);
-  writeLE(out, 480, 4);
-  writeLE(out, static_cast<uint32_t>(-800), 4);
-  writeLE(out, 1, 2);
-  writeLE(out, 2, 2);
-  writeLE(out, 0, 4);
-  writeLE(out, pix, 4);
-  writeLE(out, 2835, 4);
-  writeLE(out, 2835, 4);
-  writeLE(out, 4, 4);
-  writeLE(out, 4, 4);
-  for (int g = 0; g < 4; ++g) writeLE(out, (g * 85u) | (g * 85u) << 8 | (g * 85u) << 16, 4);
-  bool ok = false;
-  auto png = makeUniqueNoThrow<PNG>();
-  if (png) {
-    if (png->openFLASH(const_cast<uint8_t*>(kWallpaperData[i]), static_cast<int>(kWallpaperLen[i]), pngRow) == PNG_SUCCESS &&
-        png->getWidth() == 480 && png->getHeight() == 800 && png->getBpp() == 2) {
-      ok = png->decode(&out, 0) == PNG_SUCCESS;
-    }
-    png->close();
-  }
-  ok = out.close() && ok;
-  ok = ok && Storage.rename(tmp.c_str(), path.c_str());
-  if (!ok) Storage.remove(tmp.c_str());
-  return ok;
-}
-#endif
-
-// BMP of built-in i (cached on the SD); "" when it cannot be prepared.
-std::string builtinBmp(int i) {
-  const std::string p = builtinPath(i);
+// The embedded JPEG of built-in i, written to the SD once (the name carries its size, so new pictures in a later
+// version get new files); "" when it cannot be written.
+std::string builtinJpg(int i) {
+  const std::string p =
+      std::string("/.crosspoint/wpx3_") + std::to_string(i) + "_" + std::to_string(kWallpaperLen[i]) + ".jpg";
   if (Storage.exists(p.c_str())) return p;
 #ifdef ELEMENTX_HOST_PREVIEW
   return "";
 #else
-  return buildBuiltin(i, p) ? p : "";
+  Storage.ensureDirectoryExists("/.crosspoint");
+  // The 2-bit BMPs of the earlier built-in pictures are no longer used.
+  for (int k = 0; k < 6; ++k) {
+    const std::string old = std::string("/.crosspoint/wpx_") + std::to_string(k) + ".bmp";
+    if (Storage.exists(old.c_str())) Storage.remove(old.c_str());
+  }
+  const std::string tmp = p + ".tmp";
+  HalFile out;
+  if (!Storage.openFileForWrite("WLP", tmp, out)) return "";
+  bool ok = out.write(kWallpaperData[i], kWallpaperLen[i]) == static_cast<int>(kWallpaperLen[i]);
+  ok = out.close() && ok;
+  ok = ok && Storage.rename(tmp.c_str(), p.c_str());
+  if (!ok) Storage.remove(tmp.c_str());
+  return ok ? p : "";
 #endif
 }
 
@@ -229,6 +194,14 @@ std::string derived(const std::string& path, bool thumb) {
   }
   return dst;
 #endif
+}
+
+// BMP of built-in i for the lock screen / full screen (thumb = false) or the grid (thumb = true): the embedded
+// photo goes through the same conversion as the user's own photos.
+std::string builtinBmp(int i, bool thumb = false) {
+  if (i < 0 || i >= kBuiltinCount) return "";
+  const std::string jpg = builtinJpg(i);
+  return jpg.empty() ? "" : derived(jpg, thumb);
 }
 
 // Draws a BMP into the box on the 1-bit UI: area-averaged from the source grays, then Floyd-Steinberg error diffusion,
@@ -472,7 +445,7 @@ void drawThumb(const GfxRenderer& r, const std::string& path, int x, int y, int 
 }
 
 void drawBuiltinThumb(const GfxRenderer& r, int index, int x, int y, int w, int h) {
-  drawDiffused(r, builtinBmp(index), x, y, w, h, true);
+  drawDiffused(r, builtinBmp(index, true), x, y, w, h, true);
 }
 
 std::string pickForSleep(GfxRenderer& r) {

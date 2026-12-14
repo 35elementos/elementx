@@ -6,7 +6,8 @@
 class GfxRenderer;
 
 // Lock-screen wallpapers (Ferramentas > Papeis de parede).
-//  - Descanso padrao: 6 built-in wallpapers (Flux, Axis, Contour, Arch, Orbit, Intersections) embedded in flash (PNG, decoded once into a cached 2-bit BMP on the SD).
+//  - Descanso padrao: 6 built-in photos from the store (Estacao, Via Lactea, Ramo florido, Capim, Arvore, Lenha) embedded in
+//    flash as JPEG, written to the SD once and converted like the user's own photos.
 //  - Descanso personalizado: the user's own images (BMP/JPG/PNG from any SD folder), kept as a list of paths in
 //    /.crosspoint/wallpapers.txt (one per line). JPG/PNG are converted once into cached BMPs under /.crosspoint.
 // On every sleep/lock the next image of the active list is shown (sequential), or the same one when rotation is off.
